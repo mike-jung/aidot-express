@@ -10,7 +10,7 @@ and hot-reload that means you almost never restart.
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Node](https://img.shields.io/badge/node-%3E%3D22.19-brightgreen)
-![Version](https://img.shields.io/badge/version-1.43.3-orange)
+![Version](https://img.shields.io/badge/version-1.43.4-orange)
 
 </div>
 
@@ -60,7 +60,7 @@ That is a working REST endpoint. No route table, no manual DI container, no rest
 ```bash
 git clone https://github.com/mike-jung/aidot-express.git
 cd aidot-express
-npm install
+npm ci
 cp .env.example .env        # set DB_HOST, DB_USER, DB_PASSWORD, DB_DATABASE
 npm start
 ```
@@ -97,7 +97,7 @@ admin-client/         the console (Vue 3)
 docs/                 tutorial deck, guides, licensing
 ```
 
-For this release, follow [the current upgrade guide](docs/UPGRADE_1.43.3.md) before replacing files. `workspace/` and `.env` are yours and are
+For this release, follow [the current upgrade guide](docs/UPGRADE.md) before replacing files. `workspace/` and `.env` are yours and are
 never included in a release archive — that separation is deliberate.
 
 ---
@@ -146,11 +146,12 @@ Run these checks before a release:
 npm test          # unit and regression tests
 npm run check     # syntax, unresolved references, SQL name collisions
 npm run check:security # security boundary and concurrency regressions
-npm run smoke     # opens every console screen in a real browser and checks for errors
+npm run check:sfc # compile Vue components
 ```
 
-The smoke test needs a browser runtime and a running test server. A successful
-syntax check does not replace browser, database, or installer testing.
+Use a separate test server for manual browser checks. A successful syntax check
+does not replace browser, database or installer testing. See
+[Build and run](docs/BUILD_AND_RELEASE.md) for the available Public commands.
 
 ---
 
@@ -163,7 +164,7 @@ edition rather than in this repository:
 | | |
 |---|---|
 | **Middleware integration** | Connect to hospital middleware over persistent socket sessions, with connection pooling, telegram templates and a per-channel abbreviation dictionary. |
-| **High availability** | Two-node active/standby with automatic failover and manual failback — no third witness machine required, because a spare server is not always something you can ask for. |
+| **High availability** | Active/standby operation with witness-backed automatic failover and controlled recovery. Operation without a witness requires manual takeover. |
 | **Backup and restore** | Snapshot controllers, services and SQL to a zip and roll back to it. |
 | **Column encryption** | Store sensitive columns encrypted at rest, with key rotation. |
 

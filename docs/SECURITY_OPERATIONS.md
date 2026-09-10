@@ -1,11 +1,10 @@
 # Security operations
 
-Applies to 1.43.0. Read the upgrade guide before changing an existing deployment.
+Applies to the Public edition. Read [Upgrading](UPGRADE.md) before changing an existing deployment.
 
 ## Deployment settings
 
-Run a supported Node.js LTS release satisfying `engines`; Node 24 was used for this
-review. Install with `npm ci`, including the separate `admin-client` lockfile.
+Run a supported Node.js LTS release satisfying `engines`; check the minimum version in `package.json`. Install with `npm ci`, including the separate `admin-client` lockfile.
 Do not expose the development console to untrusted users. Use TLS and a restricted
 administration network or an authenticated reverse proxy. Keep the control listener
 on loopback unless an explicitly secured management network requires otherwise.
@@ -70,13 +69,11 @@ and an explicit content-type policy.
 
 ## Backups, logs and secrets
 
-Back up the database, workspace, environment configuration and encryption keys through
-separate protected channels before upgrading. Protect keys independently from data.
-Restore now rejects unsafe names, duplicate paths, symlink entries, existing symlink
-parents, files above 16 MiB and a total declared uncompressed size above 100 MiB.
-Compressed input and entry-count limits also apply. Restore into an OS-protected
-working directory; local processes that can concurrently replace directory entries
-are outside the restore guard's isolation boundary.
+Back up the database, workspace and environment configuration through protected
+channels before upgrading. Keep any application-managed encryption keys separate
+from the data. The Public edition does not include the Enterprise backup/restore
+console or column-encryption implementation; use your database and operating-system
+backup tools and verify a restore before relying on the backup.
 
 Query credentials and SSE tickets are redacted in HTTP URLs, referrers and request
 context. Arbitrary application messages and SQL-driver error payloads can still
@@ -84,12 +81,9 @@ contain business data. Limit log access and retention, and configure service-spe
 field redaction. The Public scanner is heuristic and skips binary content such as
 PDFs; manually review documentation and third-party artifacts before publication.
 
-## Dependency advisory
+## Dependencies
 
-The review's root `npm audit` reports a moderate `adm-zip` advisory,
-[GHSA-vwc7-r8mq-g2x9](https://github.com/advisories/GHSA-vwc7-r8mq-g2x9).
-The application uses guarded reads and writes rather than `extractAllTo` and now
-rejects pre-existing symlink parents. The package-level advisory remains; it is not
-waived or represented as fixed upstream. Do not apply the suggested downgrade to an
-older release without checking other archive vulnerabilities. Track an upstream
-fixed release or replace the ZIP reader and rerun adversarial restore tests.
+Install from the supplied root and console lockfiles with `npm ci`. Check dependency
+advisories before deployment and review the affected code path before changing a
+package version. A dependency scan, file hash or successful build does not by itself
+establish that the application is safe for a particular deployment.
