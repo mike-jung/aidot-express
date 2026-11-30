@@ -15,6 +15,7 @@ const cases = [
   ['timeout', 'a stalled async import times out without allowing a late registration'],
   ['bulk', 'bulk workspace loading reports individual failures and really retries corrected files'],
   ['metadata', 'failed console edits and renames restore source and metadata without reconstructing live code'],
+  ['deletion', 'console deletion removes the exact live controller and preserves other controllers on the same base path'],
   ['startup', 'the real HTTP server stays available with broken controllers/services'],
 ];
 for (const [scenario, label] of cases) {

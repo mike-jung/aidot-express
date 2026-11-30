@@ -13,6 +13,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const hash = b => crypto.createHash('sha256').update(b).digest('hex');
 const runtime = name => ['package.json', 'package-lock.json', 'LICENSE', 'NOTICE', '.env.example'].includes(name)
   || /^(src|lib|public|mci-server)\//.test(name)
+  || ['client/socket-rest.mjs', 'scripts/bxp-adapter.mjs', 'scripts/bxp-inspect.mjs'].includes(name)
+  || name === 'scripts/startup-dependencies.mjs'
   || /^scripts\/server\/(?:config|run|health)\.mjs$/.test(name);
 export function selectFiles(sourceRoot, edition) {
   const pkg = JSON.parse(fs.readFileSync(path.join(sourceRoot, 'package.json'), 'utf8'));
@@ -39,6 +41,18 @@ function exec(command, args, cwd, env = process.env) {
   if (r.status !== 0) throw new Error(path.basename(command) + ' failed: ' + r.status);
 }
 function npm(args, cwd) { const c = npmCommand(args); exec(c.command, c.args, cwd); }
+function copyNpmRuntime(runtimeDir) {
+  const cli = npmCommand([]).args[0];
+  const source = path.dirname(path.dirname(cli));
+  const pkg = JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8'));
+  if (pkg.name !== 'npm' || !/^\d+\.\d+\.\d+/.test(pkg.version)) throw new Error('Cannot identify the builder npm distribution');
+  const target = path.join(runtimeDir, 'node_modules/npm');
+  // npm's bundled dependencies and license travel with its CLI. Resolve command
+  // links while copying so release verification never accepts filesystem links.
+  fs.cpSync(source, target, { recursive: true, dereference: true });
+  if (!fs.existsSync(path.join(target, 'bin/npm-cli.js'))) throw new Error('Bundled npm CLI is missing');
+  return pkg.version;
+}
 async function download(url, expected) {
   const response = await fetch(url, { signal: AbortSignal.timeout(120000) });
   if (!response.ok) throw new Error('Download failed: HTTP ' + response.status);
@@ -65,14 +79,16 @@ function manifest(directory) {
 export async function main(args=process.argv.slice(2)) {
   const { values } = parseArgs({args,options:{
     full:{type:'boolean'},platform:{type:'string',default:process.platform},plan:{type:'boolean'},
-    'skip-console-build':{type:'boolean'},'winsw-file':{type:'string'},installer:{type:'boolean'},'output':{type:'string'}
+    'skip-console-build':{type:'boolean'},'winsw-file':{type:'string'},installer:{type:'boolean'},'output':{type:'string'},
+    dependencies:{type:'string',default:'offline'}
   }});
-  const edition=values.full?'full':'public', platform=values.platform;
+  const edition=values.full?'full':'public', platform=values.platform, dependenciesMode=values.dependencies;
   if (!['win32','linux'].includes(platform)) throw new Error('Supported targets: win32 and linux');
+  if (!['offline','online'].includes(dependenciesMode)) throw new Error('Use --dependencies offline or online');
   if (process.arch !== 'x64' && !values.plan) throw new Error('This release supports x64 builders only');
   const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));
   if (values.full && pkg.aidotEdition === 'public') throw new Error('Full sources are not present');
-  if (values.plan) { console.log(JSON.stringify({edition,platform,version:pkg.version,files:selectFiles(root,edition).map(e=>e.destination),electron:false},null,2)); return; }
+  if (values.plan) { console.log(JSON.stringify({edition,platform,version:pkg.version,dependenciesMode,bundledNode:true,bundledNpm:true,files:selectFiles(root,edition).map(e=>e.destination),electron:false},null,2)); return; }
   if (platform !== process.platform) throw new Error('Build on the target OS so native modules match Node.js; use Windows for win32 and Linux/WSL for linux');
   if (values.installer && platform !== 'win32') throw new Error('--installer requires a Windows builder with standalone NSIS installed');
   if (!values['skip-console-build']) {
@@ -86,7 +102,7 @@ export async function main(args=process.argv.slice(2)) {
   if (parent===root || parent===path.parse(parent).root || (parent!==path.join(root,'dist-server') && inside!=='..' && !inside.startsWith('..'+path.sep) && !path.isAbsolute(inside))) throw new Error('Use dist-server or an output directory outside the source tree');
   fs.mkdirSync(parent,{recursive:true});
   const stage=fs.mkdtempSync(path.join(parent,'.build-'));
-  const name='aidot-express-server-'+pkg.version+'-'+edition+'-'+platform+'-x64';
+  const name='aidot-express-server-'+pkg.version+'-'+edition+'-'+platform+'-x64-'+dependenciesMode;
   const bundle=path.join(stage,name), app=path.join(bundle,'app');
   fs.mkdirSync(app,{recursive:true});
   try {
@@ -98,19 +114,30 @@ export async function main(args=process.argv.slice(2)) {
     fs.writeFileSync(path.join(app,'package.json'),JSON.stringify(runtimePkg,null,2)+'\n');
     const lock=JSON.parse(fs.readFileSync(path.join(app,'package-lock.json'),'utf8')); delete lock.packages[''].devDependencies;
     fs.writeFileSync(path.join(app,'package-lock.json'),JSON.stringify(lock,null,2)+'\n');
-    // Fresh runtime dependency tree: never prune/rebuild the source tree or reuse Electron ABI binaries.
+    // Resolve the production lock for either mode. Only offline releases carry
+    // an installed application tree; online bootstrap installs the locked tree.
     npm(['install','--package-lock-only','--ignore-scripts','--omit=dev','--no-audit','--no-fund'],app);
-    npm(['ci','--omit=dev','--no-audit','--no-fund'],app);
-    for (const n of ['electron','electron-builder','app-builder-lib']) if(fs.existsSync(path.join(app,'node_modules',n))) throw new Error('Desktop dependency in server bundle: '+n);
-    exec(process.execPath,['--input-type=module','-e',"import Database from 'better-sqlite3'; import argon2 from 'argon2'; const d=new Database(':memory:'); if(d.prepare('select 1 as n').get().n!==1) throw Error('SQLite'); d.close(); const h=await argon2.hash('native-package-test'); if(!await argon2.verify(h,'native-package-test')) throw Error('Argon2');"],app);
+    if (dependenciesMode === 'offline') {
+      // Never prune/rebuild source dependencies or reuse Electron ABI binaries.
+      npm(['ci','--omit=dev','--no-audit','--no-fund'],app);
+      for (const n of ['electron','electron-builder','app-builder-lib']) if(fs.existsSync(path.join(app,'node_modules',n))) throw new Error('Desktop dependency in server bundle: '+n);
+      if (!installedDependenciesMatch(app)) throw new Error('Packaged runtime dependencies do not match the production lock');
+      exec(process.execPath,['--input-type=module','-e',"import Database from 'better-sqlite3'; import argon2 from 'argon2'; const d=new Database(':memory:'); if(d.prepare('select 1 as n').get().n!==1) throw Error('SQLite'); d.close(); const h=await argon2.hash('native-package-test'); if(!await argon2.verify(h,'native-package-test')) throw Error('Argon2');"],app);
+    } else if (fs.existsSync(path.join(app, 'node_modules'))) throw new Error('Online release must not contain application dependencies');
     const runtimeDir=path.join(bundle,'runtime'); fs.mkdirSync(runtimeDir);
     const nodeName=platform==='win32'?'node.exe':'node';
     fs.copyFileSync(process.execPath,path.join(runtimeDir,nodeName)); fs.chmodSync(path.join(runtimeDir,nodeName),0o755);
+    const npmVersion=copyNpmRuntime(runtimeDir);
+    exec(path.join(runtimeDir,nodeName),[path.join(runtimeDir,'node_modules/npm/bin/npm-cli.js'),'--version'],bundle);
     const license=await fetch('https://raw.githubusercontent.com/nodejs/node/'+process.version+'/LICENSE',{signal:AbortSignal.timeout(30000)});
     if(!license.ok) throw new Error('Cannot obtain the matching Node.js license');
     fs.writeFileSync(path.join(runtimeDir,'NODE-LICENSE.txt'),await license.text());
     const deploy=path.join(bundle,'service'); fs.mkdirSync(deploy);
     for(const n of platform==='win32'?['install.ps1','uninstall.ps1','common.ps1']:['install.sh','uninstall.sh','verify.py']) fs.copyFileSync(path.join(root,'scripts/server',n),path.join(deploy,n));
+    const launcher=platform==='win32'?'start.ps1':'start.sh';
+    fs.copyFileSync(path.join(root,'scripts/server',launcher),path.join(bundle,launcher));
+    if (platform==='win32') fs.copyFileSync(path.join(root,'scripts/server/start.cmd'),path.join(bundle,'start.cmd'));
+    if (platform==='linux') fs.chmodSync(path.join(bundle,launcher),0o755);
     if(platform==='win32') {
       const locked=JSON.parse(fs.readFileSync(path.join(root,'scripts/server/assets-lock.json'),'utf8')).winsw;
       const bytes=values['winsw-file']?fs.readFileSync(path.resolve(values['winsw-file'])):await download(locked.url,locked.sha256);
@@ -123,7 +150,7 @@ export async function main(args=process.argv.slice(2)) {
     const guide=edition==='public'?publicEntries(root).find(e=>e.destination==='docs/SERVER_INSTALL.md')?.source:'docs/SERVER_INSTALL.md';
     if(!guide) throw new Error('Missing reviewed server installation guide');
     fs.copyFileSync(path.join(root,guide),path.join(bundle,'README.md'));
-    const release={schema:1,version:pkg.version,edition,platform,arch:'x64',node:process.version,files:manifest(bundle)};
+    const release={schema:1,version:pkg.version,edition,platform,arch:'x64',node:process.version,npm:npmVersion,dependenciesMode,files:manifest(bundle)};
     fs.writeFileSync(path.join(bundle,'SERVER_MANIFEST.json'),JSON.stringify(release,null,2)+'\n');
     const finalDir=path.join(parent,name);
     if(fs.existsSync(finalDir)) throw new Error('This version already exists; choose a new --output directory. Prior builds are preserved.');
@@ -135,7 +162,7 @@ export async function main(args=process.argv.slice(2)) {
         exec(process.env.MAKENSIS_EXE || 'makensis.exe',['/DRELEASE_DIR='+finalDir,'/DOUTPUT_FILE='+path.join(parent,name+'-Setup.exe'),'/DVERSION='+pkg.version,'/DEDITION='+edition,nsi],root);
       }
     } else exec('tar',['-czf',path.join(parent,name+'.tar.gz'),'-C',parent,name],parent);
-    console.log(JSON.stringify({directory:finalDir,version:pkg.version,edition,node:process.version,electron:false},null,2));
+    console.log(JSON.stringify({directory:finalDir,version:pkg.version,edition,node:process.version,npm:npmVersion,dependenciesMode,electron:false},null,2));
   } finally { fs.rmSync(stage,{recursive:true,force:true}); }
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) main().catch(e=>{console.error('Server package: '+e.message);process.exitCode=1;});

@@ -13,8 +13,11 @@ id="aidot-express-server-$edition"
 unit="/etc/systemd/system/$id.service"
 [[ ! -e "$unit" ]] || { echo 'A service already exists. Back up the database and use the documented manual upgrade procedure.' >&2; exit 1; }
 [[ "$(realpath -m -- "$data_dir")" == "$data_dir" ]] || { echo 'Use a canonical data path without links or traversal.' >&2; exit 1; }
-[[ -f "$data_dir/.env" ]] || { echo 'Initialize the data directory with the bundled config.mjs first.' >&2; exit 1; }
-[[ -z "$(find "$bundle" "$data_dir" -type l -print -quit)" ]] || { echo 'Linked files are not supported in installed server trees.' >&2; exit 1; }
+[[ -z "$(find "$bundle" -type l -print -quit)" ]] || { echo 'Linked files are not supported in installed server trees.' >&2; exit 1; }
+# Prepare online dependencies before the application becomes root-owned and
+# read-only to the unprivileged service account. Existing settings are retained.
+"$node" "$bundle/app/scripts/server/run.mjs" --data-dir "$data_dir" --prepare-only
+[[ -z "$(find "$data_dir" -type l -print -quit)" ]] || { echo 'Linked data files are not supported in installed server trees.' >&2; exit 1; }
 getent passwd "$id" >/dev/null || useradd --system --user-group --home-dir "$data_dir" --shell /usr/sbin/nologin "$id"
 chown -R root:root "$bundle"
 chmod -R go-w "$bundle"

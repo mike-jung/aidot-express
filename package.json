@@ -1,6 +1,6 @@
 {
   "name": "aidot-express",
-  "version": "1.45.11",
+  "version": "1.47.0",
   "description": "A Spring Boot style Node.js and Express web server framework",
   "type": "module",
   "engines": {
@@ -69,6 +69,7 @@
     "reflect-metadata": "0.2.2",
     "winston": "^3.19.0",
     "winston-daily-rotate-file": "^5.0.0",
+    "ws": "8.23.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.4.3"
   },
@@ -186,5 +187,12 @@
     "url": "https://github.com/mike-jung/aidot-express/issues"
   },
   "author": "Aidot Link Co., Ltd. <mike.jung.global@gmail.com>",
-  "aidotEdition": "public"
+  "aidotEdition": "public",
+  "aidotSecurityRevision": "superapp-stage17-common-20261116",
+  "allowScripts": {
+    "argon2@0.45.1": true,
+    "better-sqlite3@13.0.3": true,
+    "esbuild@0.28.2": true,
+    "electron-winstaller@5.4.0": false
+  }
 }

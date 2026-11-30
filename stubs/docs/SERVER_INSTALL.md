@@ -1,91 +1,149 @@
-# Node.js server installation (1.45.0)
+# Node.js server installation
 
-This distribution runs a Node.js HTTPS service with the existing browser console. Electron, Chromium and electron-builder are absent from the server package. Existing desktop build commands remain available in source distributions.
+This distribution runs a Node.js HTTPS service and its browser console. Electron, Chromium and desktop build dependencies are absent from server packages.
+
+## Choose the distribution
+
+Each edition has two distributions. Filenames end in -offline or -online; SERVER_MANIFEST.json records dependenciesMode.
+
+| Distribution | Included | First start | Dependency changes |
+| --- | --- | --- | --- |
+| Offline | Node.js, npm, production node_modules, prebuilt console | Validates supplied dependencies and starts without downloads | Rebuild and transfer a compatible Offline package |
+| Online | Node.js, npm, prebuilt console; no application node_modules | Installs production dependencies, then starts | Reconciles changed manifests/lockfiles and installs missing or outdated dependencies |
+
+The package selects its mode automatically. A conflicting --dependencies argument is rejected: an Offline package cannot silently become Online. --no-install also forbids installation in an Online package and requires its existing dependency tree to be valid. Offline startup never invokes npm to repair dependencies or falls back to downloading. Missing, incompatible or damaged dependencies produce an error; transfer a rebuilt package for the same operating system, architecture and bundled Node.js.
+
+Online installation requires access to package sources in package-lock.json, including non-registry tarball URLs. It invokes npm only when preparation is needed. Installation first disables lifecycle scripts; only reviewed packages with exact-version allowScripts approval are rebuilt for native-module setup. Unapproved install hooks produce an error. Ordinary packages without install hooks need no manual installation step. Keep application code and dependency manifests protected from untrusted changes.
+
+The Offline guarantee concerns bootstrap dependency installation. Configured application connections, such as MariaDB, still need their intended network access. SQLite needs no external database.
 
 ## Build on the target operating system
 
-Use x64 Node.js 22.19 or later, including npm. Native SQLite and Argon2 modules are installed and exercised against the builder's Node.js. The same Node executable is bundled. Cross compilation is rejected: build Windows packages on Windows and Linux packages on Linux or WSL. Native build tools may be needed if an upstream prebuilt module is unavailable.
+Use x64 Node.js 22.19 or later, including npm. Build Windows packages on Windows and Linux packages on Linux or WSL; cross compilation is rejected. Native SQLite and Argon2 modules must match the platform and bundled Node.js. Native build tools may be needed when upstream prebuilt modules are unavailable.
 
 ~~~powershell
 npm ci --omit=dev
-npm run dist:server:win
-# Optional standalone NSIS installer; install NSIS and expose makensis.exe on PATH first.
-npm run dist:server:win -- --installer
+npm run dist:server:win -- --dependencies offline
+npm run dist:server:win -- --dependencies online
+# Optional standalone NSIS installer; expose makensis.exe on PATH first.
+npm run dist:server:win -- --dependencies offline --installer
 ~~~
 
 ~~~bash
 npm ci --omit=dev
-npm run dist:server:linux
+npm run dist:server:linux -- --dependencies offline
+npm run dist:server:linux -- --dependencies online
 ~~~
 
-The console build installs its own development dependencies. The source root does not need Electron development dependencies. Outputs go to dist-server with version, edition, platform and architecture in each name. Every build uses a fresh staging directory; older outputs are never included as build inputs. Rebuilding an existing version fails without deleting it; use a new --output directory.
+The default build mode is Offline. Building either distribution can use the Internet; Offline deployment startup does not download dependencies. The console build prepares its own development dependencies. The source root does not need Electron development dependencies. --skip-console-build requires an already built console with the correct edition and version.
 
-The ZIP/tar.gz contains app/, runtime/, service/, README.md and SERVER_MANIFEST.json. Dependencies are installed at build time; an installed service never invokes npm, Vite or an Internet download. The manifest detects changed or damaged files; it does not authenticate an unsigned package. Verify release checksums from a trusted channel. Production publishers should sign their Windows installer.
+Outputs go to dist-server. The archive root is `aidot-express-server-<version>-public-<platform>-x64-<mode>`. It contains app/, runtime/, service/, launchers, README.md and SERVER_MANIFEST.json. Windows has start.cmd and start.ps1; Linux has start.sh. Both distributions bundle Node.js and npm. Builds use fresh staging and preserve earlier outputs. An existing output name is rejected; choose a new --output directory instead of overwriting an installed release.
 
-## Windows: first installation
+The manifest detects altered or damaged release files; it does not authenticate unsigned packages. Verify release checksums through a trusted channel. Publishers should sign Windows installers. Dependencies generated by Online installation are runtime state rather than publisher-signed package files.
 
-The independent NSIS installer installs versioned server files and removal support. It does not automatically change an existing service, generate a certificate authority trusted by Windows, or migrate an existing database. Its installation directory must be inside Program Files for service registration. Configuration and service registration use the following commands in an administrator PowerShell session.
+## One-command first start
 
-Extract the ZIP, or use the NSIS installer, so that the release root contains runtime, app and service. Use a new version directory under C:/Program Files/AidotExpressServer-public/. Configure a separate directory under C:/ProgramData/.
+Extract the complete archive and run a launcher from its root. The target needs no separate Node/npm installation, manual npm install, .env creation or migration command.
 
 ~~~powershell
-Set-Location 'C:\Program Files\AidotExpressServer-public\1.45.0'
-& .\runtime\node.exe .\app\scripts\server\config.mjs --data-dir C:/ProgramData/AidotExpressServer-public --hosts localhost,127.0.0.1,::1 --port 7901 --control-port 7902
-# Inspect the generated .env; select your database and actual network interface.
-notepad C:\ProgramData\AidotExpressServer-public\.env
-.\service\install.ps1 -Plan
-.\service\install.ps1
+# Windows: no PowerShell execution-policy change is needed.
+./start.cmd
+# Equivalent PowerShell launcher:
+./start.ps1
 ~~~
 
-Initialization only accepts an empty data directory and generates a random authentication secret and a private CA/server certificate. It defaults to SQLite with samples disabled, HTTPS, loopback binding, and closed registration. For MariaDB, select --database mariadb then edit DB_HOST, DB_USER, DB_PASSWORD and DB_DATABASE before installation. Existing .env files, passwords, database files and certificates are never imported from a desktop profile automatically.
+~~~bash
+bash ./start.sh
+~~~
 
-For remote access, use your actual DNS name/IP in --hosts and select --bind 0.0.0.0 (or a specific local interface). Set HTTPS_SERVER_NAME to the client-facing certificate name. Add a narrowly scoped Windows firewall rule according to your network policy. The installer does not open a firewall port.
+Startup validates dependencies first. For a fresh data directory it generates .env, a unique random authentication secret, a private CA/server certificate, and writable workspace/log directories. It validates production HTTPS settings, then starts the supervisor and application. Database migrations run automatically during application startup; readiness requires successful initialization.
 
-The service runs as NT SERVICE/AidotExpressServer-public, a distinct virtual service account. Application files are read/execute only for that account; the data directory is writable. Administrators and SYSTEM retain access. Control API access remains on loopback. Missing, expired, mismatched or disabled HTTPS prevents startup. Main readiness, including database/migration state, must succeed before installation reports success.
-
-WinSW 2.12.0 is downloaded only while building and checked against the SHA256 pinned in assets-lock.json. No executable is downloaded by the elevated installer. Changing the vendor binary requires reviewing and updating that pin. The installer first creates a stopped service, configures its virtual identity and ACLs, and only then starts it.
-
-## Browser console and API tests
-
-Open the HTTPS URL printed during configuration. Trust only the generated public ca.crt on authorized client devices through your organization or browser/OS certificate settings. Do not distribute server.key or the server .env. Never turn off TLS verification to use the console.
-
-On first startup, read initial-admin-credentials.json in the protected data directory, sign in, and change the password. The bootstrap file is removed after that password change. Browser API tests use the current HTTPS origin and the application's authenticated routes; no desktop process or server private key is required on the client. The console HTTPS settings screen can rotate certificates and save TLS settings. Restart the complete Windows service after changing TLS; restarting only the worker does not change the supervisor's TLS configuration. Service mode rejects disabling HTTPS.
+The default data directory is data/ beside app/ in the extracted bundle. Choose a dedicated external directory for persistent installations:
 
 ~~~powershell
-& .\runtime\node.exe .\app\scripts\server\health.mjs --data-dir C:/ProgramData/AidotExpressServer-public --wait 30
+./start.cmd --data-dir C:/ProgramData/AidotExpressServer-public --hosts localhost,127.0.0.1,::1 --port 7901 --control-port 7902
+# Prepare dependencies and settings without opening application listeners:
+./start.ps1 --data-dir C:/ProgramData/AidotExpressServer-public --prepare-only
+~~~
+
+~~~bash
+bash ./start.sh --data-dir /var/lib/aidot-express-server-public --prepare-only
+bash ./start.sh --data-dir /var/lib/aidot-express-server-public
+~~~
+
+Defaults are SQLite, samples disabled, HTTPS, loopback binding, distinct main/control ports 7901/7902, and closed registration. --data-dir, --prepare-only and --no-install also work with runtime/node[.exe] app/scripts/server/run.mjs.
+
+--hosts, --port, --control-port, --bind and --database apply only when generating a new configuration. Later starts preserve existing .env, secret, database, certificates and workspace; initialization arguments do not overwrite them. A nonempty data directory without a valid .env is rejected rather than replaced. Invalid existing certificates produce an error rather than silent rotation.
+
+For MariaDB, initially select --database mariadb --prepare-only. Edit DB_HOST, DB_PORT, DB_USER, DB_PASSWORD and DB_DATABASE in the generated .env, then start again. Bootstrap does not install MariaDB or create database accounts, and does not fall back to SQLite.
+
+For remote clients, initialize with the actual DNS name/IP in --hosts and --bind 0.0.0.0 or a specific interface. Set HTTPS_SERVER_NAME to the client-facing certificate name. Update existing configuration/certificates explicitly. Apply narrowly scoped firewall rules according to your network policy; launchers and installers do not open ports. The control API stays on loopback.
+
+From a source checkout, npm start runs the development workflow; `node scripts/server/run.mjs --data-dir <absolute-path>` runs production server mode. Source server mode defaults to Online and permits --dependencies offline for strict validation. Its default data directory is a sibling named `<project-directory>-server-data`, outside the application tree. Packages always follow their manifest mode.
+
+## Browser console
+
+Open the HTTPS URL printed during startup. Trust only the public ca.crt on authorized client devices using your organization or browser/OS certificate settings. Never distribute server.key, .env or bootstrap credentials. Do not disable TLS verification.
+
+On first application startup, read initial-admin-credentials.json in the protected data directory, sign in and change the password. The bootstrap file is removed after that password change. Browser API tests use the current HTTPS origin and authenticated routes; clients need neither a desktop process nor the server private key.
+
+The console HTTPS settings screen can rotate certificates and save TLS settings. Restart the complete service after changing TLS; restarting only the worker does not update supervisor TLS. Service mode rejects disabling HTTPS.
+
+~~~powershell
+& ./runtime/node.exe ./app/scripts/server/health.mjs --data-dir C:/ProgramData/AidotExpressServer-public --wait 30
+~~~
+
+Health verifies CA trust, certificate name and readiness. It reads the public CA, never the private key. The local .env identifies the service; this is an operator diagnostic.
+
+## Windows service installation
+
+Foreground launchers do not register a service. For managed operation, extract to a new version directory under C:/Program Files/AidotExpressServer-public/ and keep data under C:/ProgramData/. Use administrator PowerShell:
+
+~~~powershell
+./service/install.ps1 -DataDir C:/ProgramData/AidotExpressServer-public -Plan
+./service/install.ps1 -DataDir C:/ProgramData/AidotExpressServer-public
 Restart-Service AidotExpressServer-public
 ~~~
 
-The health command verifies CA trust, certificate name and readiness, and only reads public CA bytes for its TLS request. It never opens the private key. The local .env is still required to identify the configured service; this command is an operator diagnostic, not a browser client.
+Installation prepares dependencies and creates or validates configuration before application ACLs become read-only, allowing Online installation to finish. -Initialize remains compatible but is not required for fresh setup. Use --prepare-only first when database/network settings need editing. -Plan only displays the plan.
 
-## Upgrade and removal
+The service uses the virtual account `NT SERVICE\AidotExpressServer-public`. Application files are read/execute only; the data directory is writable. Administrators and SYSTEM retain access. Prepare new Online dependencies before switching a service to a new locked application tree. Missing, expired, mismatched or disabled HTTPS prevents startup. Main readiness, including database/migrations, must succeed before installation reports success.
 
-Back up the database and the entire protected data directory first. Stop writes if your database backup method requires it. Install new files in a separate version directory. Run its service/install.ps1 -Upgrade with the same DataDir. It preflights configuration before stopping the old service and changes the existing SCM registration without deleting it. If startup fails, it restores the prior executable path and prior running state. It keeps both application versions and all data. Application rollback does not reverse database migrations; restore your database backup when required.
+WinSW 2.12.0 is obtained at build time and checked against assets-lock.json. No service executable is downloaded by the elevated installer. It creates a stopped service, assigns identity/ACLs, then starts it.
 
-~~~powershell
-.\service\install.ps1 -Upgrade -DataDir C:/ProgramData/AidotExpressServer-public
-.\service\uninstall.ps1
-~~~
-
-Uninstall removes this installation's service registration and preserves configuration, keys, databases and workspace files. The NSIS uninstaller additionally removes unchanged manifest-listed application files. A newer version's service is not stopped by removing an older version. Unknown or modified application files are preserved. Do not copy an older ZIP over an installed version.
+The optional NSIS installer installs versioned server files and removal support. It does not register the service, import desktop state, trust a CA in Windows or open firewall ports. Continue with the service commands above.
 
 ## Linux / systemd
 
-Extract the tar.gz directly under /opt using its generated aidot-express-server-* folder name. Bash, Python 3, systemd, useradd, runuser and standard GNU utilities are required for installation. Configure with the bundled runtime before registering a service; root-owned application files and the service-owned data directory remain separate.
+Extract under /opt/ using the generated archive root name. Installation requires Bash, Python 3, systemd, useradd, runuser and standard GNU utilities.
 
 ~~~bash
-sudo ./runtime/node ./app/scripts/server/config.mjs --data-dir /var/lib/aidot-express-server-public
 sudo bash ./service/install.sh /var/lib/aidot-express-server-public
 sudo systemctl status aidot-express-server-public
 sudo bash ./service/uninstall.sh public
 ~~~
 
-The unit uses an unprivileged dedicated account, NoNewPrivileges, PrivateTmp, ProtectSystem=strict, ProtectHome and a single writable data tree. It restarts a failed process and forwards graceful shutdown to the supervisor. Linux automatic upgrades are not implemented: back up state, stop and unregister the unit, install the new version with the same data directory, then register it. Data and service accounts are preserved by removal.
+The installer prepares dependencies/configuration before locking application permissions and assigning the unprivileged account. Prepare configuration separately when editing is needed. The unit uses NoNewPrivileges, PrivateTmp, ProtectSystem=strict, ProtectHome and one writable data tree. It restarts failed processes and forwards graceful shutdown to the supervisor.
 
-## Migration and verification boundaries
+## Upgrade and removal
 
-Keep the old desktop profile and data until you have verified the new server. Copy only operator-selected settings, database and workspace data while both applications are stopped; update all absolute paths and regenerate or explicitly migrate certificates with appropriate ACLs. Never start both against the same SQLite file during migration. Source JS configuration under the installed app is intentionally read-only to the service; use .env and the external workspace for routine changes. Backups of external workspace assets use relative workspace paths.
+Back up the database and complete protected data directory first. Stop writes if the backup method requires it. Extract a new release to a separate version directory; do not copy over an installed release. Keep the same external data directory. Prepare new Online dependencies before application permissions become read-only.
 
-Windows service registration, SCM recovery and reboot acceptance require administrator execution. A normal-user package build or HTTPS test does not prove these behaviors. WinSW/systemd recovery is local process recovery; it does not provide machine/network/database high availability. Real HA needs separate hosts, shared database/fencing design and failure-injection acceptance tests.
+On Windows, run the new installer's -Upgrade with the existing DataDir. It preflights the release before stopping the old service. If startup fails, it restores the previous executable path and running state; both versions and all data remain. Application rollback does not reverse migrations; restore the database backup when required.
+
+~~~powershell
+./service/install.ps1 -Upgrade -DataDir C:/ProgramData/AidotExpressServer-public
+./service/uninstall.ps1
+~~~
+
+Linux automatic upgrades are not implemented: back up state, stop/unregister the unit, install the new release with the existing data directory, and register it again. Data and service accounts are preserved.
+
+Service removal preserves configuration, keys, databases and workspace files. The NSIS uninstaller additionally removes unchanged manifest-listed application files. Unknown/modified files are preserved. Removing an older version does not stop a newer version's service.
+
+## Verification boundaries
+
+Keep the old desktop profile until the server is verified. Move only selected settings/database/workspace data while both applications are stopped, update absolute paths, and explicitly migrate/regenerate certificates. Never open one SQLite file concurrently from desktop and server. Routine changes belong in .env and the external workspace.
+
+Offline validation and foreground HTTPS checks do not prove SCM recovery, reboot behavior or systemd registration. Those acceptance tests need the relevant administrator environment. WinSW/systemd recovery restores a local process; HA requires separate hosts, a database/fencing design and failure-injection tests.
 
 References: [WinSW configuration](https://github.com/winsw/winsw/blob/v2.12.0/doc/xmlConfigFile.md), [Windows service accounts](https://learn.microsoft.com/en-us/windows/win32/services/service-user-accounts), [NSIS](https://nsis.sourceforge.io/Docs/Chapter4.html), [systemd sandboxing](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html).

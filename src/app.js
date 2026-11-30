@@ -2,6 +2,7 @@ import { createServer, bootStatus, readiness } from './server.js';
 import config, { activeTransport } from './config/index.js';
 import transport from './core/transport.cjs';
 import { configureHttpServer } from './core/httpLimits.js';
+import { SOCKET_PATH } from './core/socketConfig.mjs';
 import logger from './util/logger.js';
 import db from './database/db.js';
 import { versionLine } from './util/version.js';
@@ -13,8 +14,6 @@ import metricsStream from '../lib/admin/service/MetricsStream.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { migrateLegacyMetaFiles } from '../lib/admin/service/metaStorage.js';
-import { initSecureColumns } from './secure/index.js';
-import { installDbInterceptor } from './secure/dbInterceptor.js';
 /* ★ v1.11.0 — v1.10.45 의 종료 코드가 traceWriter.drain() 을 부르지만 import 가 빠져 있었다.
    try/catch 안이라 조용히 실패해 "정상 종료 때 추적 기록을 비운다" 가 실제로는 동작하지 않았다.
    (이번 판에서 종료 절차를 손보다 발견) */
@@ -32,6 +31,7 @@ const __filename = fileURLToPath(import.meta.url);
 const projectRoot = path.resolve(path.dirname(__filename), '..');
 
 async function main() {
+  const socketOptions = config.server.socket;
   // 레거시 `.xxx.meta.json` → `meta/xxx.meta.json` 자동 이동
   try {
     const r = migrateLegacyMetaFiles([
@@ -48,22 +48,16 @@ async function main() {
     logger.warn(`[meta] migration failed (ignored): ${e.message}`);
   }
 
-  // 컬럼 암호화 초기화 (aidot-securedb 내장 + aidot-kms 키 공급)
-  try {
-    await initSecureColumns(config.secure, logger);
-    // db.execute 자동 암복호화 인터셉터 설치 (Service 코드 수정 없이 정책 적용)
-    installDbInterceptor(db, logger);
-  } catch (e) {
-    logger.error(`[secure] column encryption failed to start: ${e.message}`);
-    throw e;   // 키가 준비 안 되면 암호화 컬럼을 평문 저장할 위험 → 부팅 중단
-  }
-
   const app = await createServer();
   const port = config.server.port;
 
   const server = transport.createListener(app, activeTransport);
+  const socketTransport = socketOptions
+    ? await (await import('./core/socketTransport.mjs')).attachSocketTransport(server, app, socketOptions)
+    : null;
   server.listen(port, config.server.host, () => {
     logger.info(`server started ${transport.urlFor(activeTransport.protocol, activeTransport.hostname, port)}  ${versionLine()}  (env=${config.env}, db=${db.currentAdapter()})`);
+    if (socketTransport) logger.info(`[socket] binary REST transport enabled at ${SOCKET_PATH}`);
     printBootSummary(port);
     // Electron 으로 실행된 경우, 부모 프로세스에 ready 시그널 전송.
     //   server-bridge.cjs 가 이 메시지를 대기하고 스플래시를 닫는다.
@@ -90,6 +84,7 @@ async function main() {
        새 요청을 보냈고 그 요청들이 종료 도중에 잘렸다. /health/ready 가 503 을 돌려주면
        앞단이 이 인스턴스를 뺀다. */
     readiness.markDraining();
+    void socketTransport?.close();
 
     // 열려 있는 SSE 스트림을 먼저 닫는다. (안 닫으면 server.close() 가 끝나지 않는다)
     try { sseHub.closeAll(signal); } catch (e) { logger.warn(`[sse] stop handled failed: ${e.message}`); }

@@ -1,0 +1,23 @@
+{
+  "name": "@aidot/kms-sdk",
+  "version": "0.3.1-security.1",
+  "description": "AiDot KMS Node.js SDK for encryption and envelope encryption",
+  "main": "src/index.js",
+  "type": "commonjs",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
+  "files": [
+    "src/",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "test": "node --test test/http.test.js",
+    "example": "node examples/url-consent.js",
+    "test:tls": "node --test test/tls-hardening.test.js"
+  },
+  "license": "Apache-2.0",
+  "dependencies": {}
+}

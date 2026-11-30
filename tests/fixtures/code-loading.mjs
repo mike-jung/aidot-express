@@ -18,7 +18,7 @@ await fs.mkdir(path.join(workspace, 'service'), { recursive: true });
 await fs.mkdir(path.join(workspace, 'sql'), { recursive: true });
 Object.assign(process.env, {
   NODE_ENV: 'development', DB_TYPE: 'sqlite', DB_FILE: path.join(dir, 'app.db'),
-  APP_WORKSPACE: workspace, AIDOT_ENV_FILE: path.join(dir, 'test.env'), AIDOT_DATA_DIR: dir,
+  APP_WORKSPACE: workspace, AIDOT_ENV_FILE: path.join(dir, 'test.env'), AIDOT_ENV_EXCLUSIVE: 'true', AIDOT_DATA_DIR: dir,
   AUTH_ACCESS_SECRET: crypto.randomBytes(48).toString('base64url'),
   LOG_DIR: path.join(dir, 'logs'), SECURE_ENABLED: 'false', MCI_ENABLED: 'false',
   EAI_ENABLED: 'false', HA_ENABLED: 'false', RATE_LIMIT_ENABLED: 'false',
@@ -240,6 +240,34 @@ try {
     await assert.rejects(services.create({ ...sMeta, name: 'FailedService' }, 'throw null;'));
     await assert.rejects(fs.access(path.join(workspace, 'service', 'FailedService.js')));
     await assert.rejects(fs.access(metaPathFor(path.join(workspace, 'service', 'FailedService.js'))));
+  } else if (scenario === 'deletion') {
+    const { default: ControllerMetaService, setApp } = await import('../../lib/admin/service/ControllerMetaService.js');
+    const { metaPathFor } = await import('../../lib/admin/service/metaStorage.js');
+    setApp(app);
+    const controllers = new ControllerMetaService();
+    const basePath = '/shared-deletion';
+    const deletionSource = (name, route) => source + `@Controller('${basePath}') export default class ${name} {
+      @GetMapping('${route}') async index() { return { value: '${name}' }; }
+    }`;
+    const removed = await controllers.create({ name: 'RemovedController', basePath,
+      routes: [{ method: 'GET', path: '/removed', handler: 'index', type: 'custom' }],
+    }, deletionSource('RemovedController', '/removed'));
+    // The file loader supports controllers sharing a base path even though the
+    // console creation form rejects duplicate base paths.
+    const keptFile = await write('controller', 'KeptController', deletionSource('KeptController', '/kept'));
+    await loader.loadSingleControllerFile(app, keptFile);
+    const wrongFile = path.join(workspace, 'controller', 'UnregisteredController.js');
+    assert.equal(loader.unregisterControllerByBasePath(app, basePath, wrongFile), false);
+    assert.throws(() => loader.unregisterControllerByBasePath(app, basePath), { status: 409 });
+    assert.equal((await get(basePath + '/removed')).status, 200);
+    assert.equal((await get(basePath + '/kept')).status, 200);
+    await controllers.remove('RemovedController');
+    assert.equal((await get(basePath + '/removed')).status, 404, 'a deleted controller must not remain live');
+    assert.equal((await get(basePath + '/kept')).body.data.value, 'KeptController');
+    await assert.rejects(fs.access(removed.filePath));
+    await assert.rejects(fs.access(metaPathFor(removed.filePath)));
+    await fs.access(keptFile);
+    assert.deepEqual(loader.listRegisteredControllers().filter(c => c.basePath === basePath).map(c => c.name), ['KeptController']);
   } else if (scenario === 'startup') {
     await write('service', 'ABadPrimitiveService', 'throw null;');
     await write('service', 'BBadAsyncService', 'await Promise.reject(undefined);');
@@ -266,7 +294,7 @@ try {
     let output = '';
     child = spawn(process.execPath, ['--import', './src/loader/register.mjs', 'src/app.js'], {
       cwd: root, env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DB_SAMPLES: 'none' },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     });
     child.stdout.on('data', text => { output += text; });
     child.stderr.on('data', text => { output += text; });
@@ -297,7 +325,7 @@ try {
       assert.ok(failures.some(p => path.basename(p.file) === name + '.js'), 'Missing diagnostic: ' + name);
     }
     const exit = once(child, 'exit');
-    child.kill('SIGTERM');
+    child.send({type:'aidot:shutdown'});
     const [code] = await exit;
     assert.equal(code, 0, 'Real server did not shut down cleanly:\n' + output);
   } else {

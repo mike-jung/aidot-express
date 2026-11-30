@@ -1,7 +1,9 @@
+import {initializeJobs} from './core/backgroundJobs.js';
 import express from './core/httpApp.js';
 import { requireHttps } from './core/requireHttps.js';
 import { consoleAccessGuard } from './core/consoleAccess.js';
 import { originPolicy } from './core/originPolicy.js';
+import { socketRequest } from './core/socketConfig.mjs';
 import { redactUrl } from './core/logRedaction.js';
 import helmet from 'helmet';
 import compression from 'compression';
@@ -15,11 +17,14 @@ import fs from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import config from './config/index.js';
+import {initializeSecureHost} from './secure/hostBootstrap.js';
+import {initializeIdentityRuntime} from './security/runtime.js';
+import {renderSampleTokens} from './database/tablePrefix.js';
 import { getVersionInfo } from './util/version.js';
 import { createContext, runWith, setUser, setRoute, addStep } from './core/requestContext.js';
 import traceStore from './core/traceStore.js';
 import logger from './util/logger.js';
-import { loadSqlFiles, loadSqlFilesFromDir } from './core/sqlLoader.js';
+import sqlRegistry, { loadSqlFiles, loadSqlFilesFromDir } from './core/sqlLoader.js';
 import {
   loadServices, loadControllers,
   loadServicesFromDir, loadControllersFromDir,
@@ -83,7 +88,7 @@ export function summarizeMci() {
   };
 }
 
-export async function createServer() {
+export async function createServer({includeApplicationRoutes=true}={}) {
   const app = express();
   app.set('bodyLimit', config.server.bodyLimit);
   startLoopLagMonitor();
@@ -125,6 +130,7 @@ export async function createServer() {
     res.set('traceparent', `00-${ctx.traceId}-${ctx.spanId}-01`);
 
     runWith(ctx, () => {
+      if (req[socketRequest]) addStep('note', 'BXP', { detail: req[socketRequest] });
       // ⚠ 'finish' 리스너는 요청 컨텍스트 안에서 등록해야 한다.
       //   AsyncLocalStorage 의 대표적인 함정이 바로 이것 — 밖에서 등록하면 getStore() 가 비어 있다.
       res.on('finish', () => {
@@ -151,6 +157,7 @@ export async function createServer() {
   //    → SSE 응답은 압축에서 제외한다. (그 외에는 compression 기본 필터를 그대로 사용)
   app.use(compression({
     filter(req, res) {
+      if (req[socketRequest]) return false;
       const ct = String(res.getHeader('Content-Type') || '');
       if (ct.includes('text/event-stream')) return false;
       if (req.headers.accept && String(req.headers.accept).includes('text/event-stream')) return false;
@@ -427,6 +434,7 @@ export async function createServer() {
         bootStatus.migration = { ok: true };
       }
     } catch (e) {
+      if(config.identity?.required===true||config.secure?.required===true)throw e;
       bootStatus.migration = { ok: false, error: e.message };
       logger.error(`[migration] failed — ${e.message}`);
       process.stderr.write([
@@ -443,6 +451,11 @@ export async function createServer() {
       ].join('\n') + '\n');
     }
   }
+
+  await initializeJobs();
+
+  await initializeSecureHost({db,secure:config.secure,policyRenderer:renderSampleTokens,logger});
+  await initializeIdentityRuntime({db,config,sqlRegistry,logger});
 
   // 서비스 로딩 (일반 + admin)
   await loadServices();
@@ -500,6 +513,7 @@ export async function createServer() {
   }
   const adminControllerDir = path.resolve(projectRoot, 'lib/admin/controller');
   await loadControllersFromDir(app, adminControllerDir);
+  if((config.identity?.required===true||config.secure?.required===true)&&bootProblems.length)throw new Error('SECURITY_APPLICATION_LOAD_FAILED');
 
   // ControllerMetaService 에 app 인스턴스 주입 (동적 컨트롤러 로딩용)
   try {
@@ -542,7 +556,7 @@ export async function createServer() {
 
   // ★ 동적으로 추가되는 컨트롤러 전용 라우터 (404 핸들러 이전에 등록)
   try {
-    const { dynamicRouter } = await import('./core/controllerLoader.js');
+    const { dynamicRouter, applicationRouter } = await import('./core/controllerLoader.js');
 
     // ─────────────────────────────────────────────────────────────────
     // legacy (ubiaccess) 컨트롤러 로딩 — app.use(dynamicRouter) 이전에 실행
@@ -570,6 +584,7 @@ export async function createServer() {
     }
 
     app.use(dynamicRouter);
+    if(includeApplicationRoutes)app.use(applicationRouter);
     logger.info('[admin] dynamicRouter registered (for dynamic controllers)');
   } catch (e) {
     logger.warn(`[admin] could not register dynamicRouter: ${e.message}`);
@@ -716,6 +731,7 @@ export async function createServer() {
   // production 에서는 스택 / 내부 에러 메시지를 절대 노출하지 않음 (정보 누설 방지)
   app.use((err, req, res, _next) => {
     if (res.headersSent) return _next(err);
+    if (err.type === 'entity.parse.failed') err = Object.assign(new Error('Malformed JSON request.'), {status:400});
     const candidate = Number(err.status || err.statusCode || 500);
     const status = Number.isInteger(candidate) && candidate >= 400 && candidate <= 599 ? candidate : 500;
     // ★ v1.11.0 — "잠깐 뒤 다시" 를 앞단이 알 수 있게 (MCI 차단기·대기열 초과 → 503 + Retry-After 초)

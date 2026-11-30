@@ -1,7 +1,8 @@
 import db from '../database/db.js';
+import {identityRuntime} from '../security/runtime.js';
 
 /** Check persistent state so revocations survive restarts and cross process boundaries. */
-export async function assertCurrentAccount(user, { executor = db } = {}) {
+export async function assertCurrentAccount(user, { executor = db,activity=false,recentMfa=false } = {}) {
   const realm = user?.realm;
   if (!['admin', 'user'].includes(realm)) throw Object.assign(new Error('Invalid account realm'), { status: 401 });
   const id = Number(user.id ?? user.sub);
@@ -18,9 +19,8 @@ export async function assertCurrentAccount(user, { executor = db } = {}) {
     || Number(account.token_version) !== Number(user.ver ?? user.token_version ?? 0)) {
     throw Object.assign(new Error('Session revoked. Please sign in again.'), { status: 401, code: 'ACCOUNT_REVOKED' });
   }
-  // Compatibility contract: must_change_password is an advisory console flag.
-  // Keep it in the account/login/refresh data so the warning remains visible,
-  // while authorized API, control and SSE operations continue to work.
-  // Role, account status and token-version validation above still apply.
+  const runtime=identityRuntime();
+  if(recentMfa&&!runtime)throw Object.assign(new Error('MFA security profile is required'),{status:503,code:'MFA_PROFILE_REQUIRED'});
+  if(runtime)await runtime.run(core=>core.assertSession(realm,String(id),user,{activity,recentMfa}));
   return account;
 }

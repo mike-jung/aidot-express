@@ -17,6 +17,7 @@ async function mciGeneratorGuard() {
 }
 
 const routes = [
+  {path:'/security',name:'security',component:()=>import('../views/SecurityConsole.vue'),meta:{requiresAuth:true}},
   {
     path: '/login',
     name: 'login',
@@ -88,6 +89,7 @@ router.beforeEach((to) => {
   if (to.meta.requiresAuth && !auth.isLoggedIn) {
     return { name: 'login', query: { redirect: to.fullPath } };
   }
+  if(auth.isLoggedIn && auth.user?.consoleMode==='operations' && to.name!=='security')return {name:'security'};
   if (to.meta.guestOnly && auth.isLoggedIn) {
     return { name: 'home' };
   }

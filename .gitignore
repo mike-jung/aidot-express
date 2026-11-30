@@ -6,6 +6,7 @@ data
 .env.*.local
 .cache
 .tmp
+.local/
 dist-electron
 src/secure/.keyguard.json
 .DS_Store
@@ -35,3 +36,8 @@ certs/
 
 # Independent Node.js server packages
 dist-server/
+
+# Local project security evidence and review deliverables
+/docs/security/*
+!/docs/security/APPLY-SECURITY-KO.md
+/docs/*Security-Test-Guide*.pptx

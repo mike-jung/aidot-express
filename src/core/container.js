@@ -11,6 +11,7 @@ export class Container {
     this.instances = new Map();
     this.factories = new Map();
     this.registrations = new AsyncLocalStorage();
+    this.applicationScopes = new AsyncLocalStorage();
     this.resolving = [];
   }
   register(name, instance) {
@@ -33,7 +34,20 @@ export class Container {
     const tx = this._transaction(false);
     return !!(tx?.instances.has(name) || tx?.factories.has(name)) || this.instances.has(name) || this.factories.has(name);
   }
+  createApplicationScope(values={}) { return {instances:new Map(Object.entries(values)),factories:new Map(),resolving:[]}; }
+  runInApplicationScope(scope,work) { return this.applicationScopes.run(scope,work); }
   resolve(name) {
+    const scope=this.applicationScopes.getStore();
+    if(scope && !this._transaction(false)) {
+      const factory=this.factories.get(name);
+      if(scope.instances.has(name)&&(!factory||scope.factories.get(name)===factory))return scope.instances.get(name);
+      if(factory){
+        if(scope.resolving.includes(name))throw new Error('[DI] Circular dependency: '+[...scope.resolving,name].join(' -> '));
+        scope.resolving.push(name);
+        try{const instance=factory();scope.instances.set(name,instance);scope.factories.set(name,factory);return instance;}
+        finally{scope.resolving.pop();}
+      }
+    }
     const tx = this._transaction(false);
     if (tx?.instances.has(name)) return tx.instances.get(name);
     const staged = tx?.factories.has(name);

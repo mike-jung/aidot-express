@@ -67,7 +67,30 @@ test('service configuration generates HTTPS credentials and the probe reads only
     assert.throws(()=>readServiceConfig(dir),/HTTPS_ENABLED/);
   } finally { if(server) await new Promise(r=>server.close(r)); fs.rmSync(dir,{recursive:true,force:true}); }
 });
-test('a service cannot silently fall back to defaults when its configuration is missing', () => {
-  const r=spawnSync(process.execPath,['scripts/server/run.mjs','--data-dir',path.join(os.tmpdir(),'aidot-missing-'+Date.now())],{cwd:root,encoding:'utf8'});
-  assert.notEqual(r.status,0); assert.match(r.stderr,/Configure the service first/);
+test('one-command preparation creates isolated settings and preserves them on later starts', t => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'aidot server & space '));
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+  const dataDir = path.join(parent, '한글 데이터');
+  const run = extra => spawnSync(process.execPath, [path.join(root, 'scripts/server/run.mjs'),
+    '--data-dir', dataDir, '--dependencies', 'offline', '--prepare-only', ...extra], {
+    cwd: parent, encoding: 'utf8', timeout: 30000,
+    env: { ...process.env, AIDOT_DATA_DIR: dataDir, AIDOT_ENV_FILE: path.join(dataDir, '.env'),
+      AIDOT_ENV_EXCLUSIVE: 'true', DB_TYPE: 'sqlite' },
+  });
+  const first = run([]);
+  assert.equal(first.status, 0, first.stderr + first.stdout);
+  const cfg = readServiceConfig(dataDir);
+  assert.equal(cfg.env.DB_TYPE, 'sqlite');
+  assert.equal(cfg.env.HTTPS_ENABLED, 'true');
+  assert.ok(cfg.env.AUTH_ACCESS_SECRET.length >= 64);
+  assert.equal((first.stdout + first.stderr).includes(cfg.env.AUTH_ACCESS_SECRET), false);
+  const envBefore = fs.readFileSync(cfg.envFile);
+  const certBefore = fs.readFileSync(cfg.env.HTTPS_CERT_FILE);
+  fs.writeFileSync(path.join(dataDir, 'workspace', 'sentinel'), 'preserve workspace');
+  const again = run(['--database', 'mariadb', '--port', '19991', '--control-port', '19992', '--hosts', 'changed.example']);
+  assert.equal(again.status, 0, again.stderr + again.stdout);
+  assert.deepEqual(fs.readFileSync(cfg.envFile), envBefore);
+  assert.deepEqual(fs.readFileSync(cfg.env.HTTPS_CERT_FILE), certBefore);
+  assert.equal(fs.readFileSync(path.join(dataDir, 'workspace', 'sentinel'), 'utf8'), 'preserve workspace');
+  assert.equal(fs.existsSync(path.join(dataDir, 'app.db')), false, 'prepare-only must not run migrations or start the application');
 });

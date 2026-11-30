@@ -1,3 +1,4 @@
+import {registerJob,runJob} from './backgroundJobs.js';
 import container from './container.js';
 import { addStep } from './requestContext.js';
 import sqlRegistry from './sqlLoader.js';
@@ -295,4 +296,18 @@ export function Log(target, propertyKey) {
       return injected;
     },
   });
+}
+
+/** @Job marks a background execution boundary. Its scheduler/lifecycle stays explicit.
+ * Calling this method directly still creates a fresh root trace, including self calls.
+ */
+export function Job(options={}) {
+ return function(target,key,descriptor) {
+  const id=options.id||target.constructor.name+'.'+key;
+  const targetName=target.constructor.name+'.'+key;
+  registerJob({...options,id,target:targetName});
+  const original=descriptor.value;
+  descriptor.value=function(...args){return runJob(id,()=>original.apply(this,args),{trigger:args.at(-1)?.trigger||'scheduled'});};
+  return descriptor;
+ };
 }

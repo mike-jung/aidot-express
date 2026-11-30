@@ -42,6 +42,15 @@ function Read-Release([string]$Root, [switch]$Verify) {
     foreach ($required in @('runtime/node.exe','service/aidot-service.exe','app/scripts/server/run.mjs','app/scripts/server/config.mjs','app/scripts/server/health.mjs')) {
         if (-not $seen.ContainsKey($required)) { throw "Missing runtime file: $required" }
     }
+    # Old releases have no dependency mode and remain readable for upgrades.
+    if ($m.PSObject.Properties.Name -contains 'dependenciesMode') {
+        if ($m.dependenciesMode -notin @('offline','online')) { throw 'Invalid server dependency mode.' }
+        foreach ($required in @('runtime/node_modules/npm/bin/npm-cli.js','app/scripts/startup-dependencies.mjs','start.ps1','start.cmd')) {
+            if (-not $seen.ContainsKey($required)) { throw "Missing bootstrap file: $required" }
+        }
+        if ($m.dependenciesMode -eq 'offline' -and -not $seen.ContainsKey('app/node_modules/.package-lock.json')) { throw 'Offline release has no installed dependency lock.' }
+        if ($m.dependenciesMode -eq 'online' -and @($seen.Keys | Where-Object { $_.StartsWith('app/node_modules/') }).Count) { throw 'Online release contains application dependencies.' }
+    }
     return $m
 }
 function Set-RestrictedTree([string]$Root, [string]$ServiceSid, [bool]$Writable) {

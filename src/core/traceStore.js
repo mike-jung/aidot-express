@@ -319,7 +319,10 @@ export function narrate(rec) {
     `${rec.method} ${rec.path} arrived`);
 
   for (const s of rec.steps || []) {
-    if (s.kind === 'auth') {
+    if (s.kind === 'note' && s.name === 'BXP') {
+      push(s.at, 'bi-arrow-left-right',
+        `BXP 연결로 받았습니다 (${s.detail})`, `received over BXP (${s.detail})`, 'muted');
+    } else if (s.kind === 'auth') {
       push(s.at, 'bi-shield-check',
         s.ok ? `${s.name} 으로 인증되었습니다` : `인증에 실패했습니다 — ${s.detail || s.name}`,
         s.ok ? `authenticated as ${s.name}` : `authentication failed — ${s.detail || s.name}`,
