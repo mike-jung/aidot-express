@@ -10,7 +10,7 @@ and hot-reload that means you almost never restart.
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Node](https://img.shields.io/badge/node-%3E%3D22.19-brightgreen)
-![Version](https://img.shields.io/badge/version-1.45.11-orange)
+![Version](https://img.shields.io/badge/version-1.47.0-orange)
 
 </div>
 
@@ -62,8 +62,6 @@ That is a working REST endpoint. No route table, no manual DI container, no rest
 ```bash
 git clone https://github.com/mike-jung/aidot-express.git
 cd aidot-express
-npm ci
-cp .env.example .env        # set DB_HOST, DB_USER, DB_PASSWORD, DB_DATABASE
 npm start
 ```
 
@@ -71,7 +69,21 @@ Open **http://localhost:7901** and log in with `admin` / `admin1234`
 (development only). The initial-password banner is a reminder: you can keep using
 all console features permitted by your account without changing the password.
 You can change it later in Settings. Refreshing a page restores your signed-in session.
-For production, set `ADMIN_INITIAL_PASSWORD` before the first start.
+`npm start` prepares missing dependencies, creates a fresh development `.env`
+with SQLite and a unique authentication secret, builds the console when needed,
+applies pending database migrations, and starts the server. Existing configuration
+and data are preserved. SQLite needs no separate database installation. For MariaDB,
+set the initial `DB_TYPE` and connection environment variables, or edit the active
+`.env`; an existing database selection is never replaced automatically.
+
+Production server archives come in **Offline** (installed dependencies included)
+and **Online** (dependencies installed or reconciled on startup) forms. Both include
+Node.js, npm and a prebuilt console. Run `./start.cmd` on Windows or
+`bash ./start.sh` on Linux to prepare production HTTPS configuration and start.
+Offline startup validates without downloading; Online startup installs only when
+the dependency tree needs preparation. Production initial credentials are generated
+in the protected data directory. See [server installation](docs/SERVER_INSTALL.md)
+for build commands, persistent data directories and service registration.
 
 ### Your first endpoint, in about a minute
 
@@ -316,3 +328,4 @@ Configure HTTPS from **Settings > HTTPS / Certificates** or generate a private c
 ## Independent server distribution
 
 Build an Electron-free Node.js service with npm run dist:server:win or npm run dist:server:linux. See [server installation](docs/SERVER_INSTALL.md) for HTTPS, WinSW, standalone NSIS, systemd and upgrade procedures. Desktop commands remain available.
+

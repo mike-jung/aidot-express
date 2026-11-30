@@ -35,6 +35,9 @@ export async function load(url, context, nextLoad) {
 
   if (!TRANSFORM_EXT.has(ext)) return nextLoad(url, context);
   if (filePath.includes(`${sep}node_modules${sep}`)) return nextLoad(url, context);
+  // A bundled SDK has its own CommonJS package scope. Preserve Node's format
+  // before looking for decorators in comments or optional chaining in its code.
+  if (context.format === 'commonjs') return nextLoad(url, context);
 
   const source = await readFile(filePath, 'utf8');
 

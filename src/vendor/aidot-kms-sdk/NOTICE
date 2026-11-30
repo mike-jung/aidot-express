@@ -1,0 +1,11 @@
+AiDot KMS
+Copyright 2026 U&S Networks Inc.
+
+The AiDot KMS open-source core is licensed under the Apache License,
+Version 2.0. See LICENSE. The name and marks of AiDot KMS and U&S Networks
+Inc. are not licensed for endorsement by the Apache License.
+
+Third-party components retain their own copyright and license notices.
+Native release builds include THIRD_PARTY_NOTICES.txt and sbom.cdx.json.
+This SDK is Apache-2.0 and contains no Enterprise modules.
+

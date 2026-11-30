@@ -4,9 +4,11 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
+import dotenv from 'dotenv';
 import certificates from '../../src/core/certificates.cjs';
 import envFiles from '../../src/core/httpsConfig.cjs';
 import transport from '../../src/core/transport.cjs';
+import secretPolicy from '../../src/core/secretPolicy.cjs';
 
 export const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export function absoluteDirectory(value) {
@@ -29,7 +31,7 @@ export function readServiceConfig(dataDirectory) {
   if (env.NODE_ENV !== 'production') throw new Error('Service mode requires NODE_ENV=production');
   if (!/^(true|1)$/i.test(env.HTTPS_ENABLED || '')) throw new Error('Service mode requires HTTPS_ENABLED=true');
   if ((env.AIDOT_DATA_DIR && path.resolve(env.AIDOT_DATA_DIR) !== dataDir) || (env.AIDOT_ENV_FILE && path.resolve(env.AIDOT_ENV_FILE) !== envFile)) throw new Error('The service data directory disagrees with .env');
-  if (!env.AUTH_ACCESS_SECRET || env.AUTH_ACCESS_SECRET.length < 32) throw new Error('Configure a random AUTH_ACCESS_SECRET with at least 32 characters');
+  if (secretPolicy.isPlaceholderSecret(env.AUTH_ACCESS_SECRET)) throw new Error('Configure a random AUTH_ACCESS_SECRET with at least 32 characters');
   const hostname = transport.hostname(env.HTTPS_SERVER_NAME || 'localhost');
   return { dataDir, envFile, env, port, controlPort, hostname, url: transport.urlFor('https', hostname, port) };
 }
@@ -40,32 +42,56 @@ export async function configure({ dataDir, hosts = 'localhost,127.0.0.1,::1', po
   if (!['sqlite', 'mariadb'].includes(database)) throw new Error('Use --database sqlite or mariadb');
   if (![Number(port), Number(controlPort)].every(p => Number.isInteger(p) && p > 0 && p < 65536) || Number(port) === Number(controlPort)) throw new Error('Use distinct valid ports');
   transport.hostname(bind);
-  certificates.normalizeHosts(hosts);
+  const normalizedHosts = certificates.normalizeHosts(hosts);
   if (fs.existsSync(dataDir) && fs.readdirSync(dataDir).length) throw new Error('Initialization requires an empty data directory; existing settings and data are preserved');
-  fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  envFiles.protectPath(dataDir, true);
-  for (const rel of ['log', 'workspace/controller', 'workspace/service', 'workspace/sql', 'workspace/scenarios']) fs.mkdirSync(path.join(dataDir, rel), { recursive: true, mode: 0o700 });
-  const generated = await certificates.generateCertificate({ baseDir: dataDir, hosts });
   const env = {
     NODE_ENV: 'production', PORT: String(port), HOST: bind, CONTROL_PORT: String(controlPort), CONTROL_HOST: '127.0.0.1',
     CONTROL_ENABLED: 'true', AIDOT_DATA_DIR: dataDir, APP_WORKSPACE: path.join(dataDir, 'workspace'), LOG_DIR: path.join(dataDir, 'log'),
-    DB_TYPE: database, DB_FILE: path.join(dataDir, 'app.db'), DB_HOST: '127.0.0.1', DB_PORT: '3306', DB_USER: 'aidot', DB_PASSWORD: '',
-    DB_DATABASE: 'aidot_express', DB_FALLBACK_TO_SQLITE: 'false', DB_SAMPLES: 'false',
+    DB_TYPE: database, DB_FILE: path.join(dataDir, 'app.db'),
+    DB_HOST: database === 'mariadb' ? (process.env.DB_HOST || '127.0.0.1') : '127.0.0.1',
+    DB_PORT: database === 'mariadb' ? (process.env.DB_PORT || '3306') : '3306',
+    DB_USER: database === 'mariadb' ? (process.env.DB_USER || 'aidot') : 'aidot',
+    DB_PASSWORD: database === 'mariadb' ? (process.env.DB_PASSWORD || '') : '',
+    DB_DATABASE: database === 'mariadb' ? (process.env.DB_DATABASE || 'aidot_express') : 'aidot_express',
+    DB_FALLBACK_TO_SQLITE: 'false', DB_SAMPLES: 'none', DB_APP_SCHEMA: '', DB_SAMPLE_SCHEMA_SEPARATE: 'false', DB_SAMPLE_SCHEMA: '',
     AUTH_ACCESS_SECRET: randomBytes(48).toString('hex'), AUTH_COOKIE_SECURE: 'true', AUTH_COOKIE_SAMESITE: 'lax',
     AUTH_SIGNUP_OPEN: 'false', ADMIN_SIGNUP_OPEN: 'false', ADMIN_INITIAL_USERNAME: 'admin', ADMIN_INITIAL_PASSWORD: '',
-    CORS_ORIGIN: '', TRUST_PROXY: 'false', ALLOWED_HOSTS: [...new Set([...generated.hosts.map(h => isIP(h) === 6 ? '[' + h + ']' : h), 'localhost', '127.0.0.1', '[::1]'])].join(','),
+    CONSOLE_ACCESS: process.env.CONSOLE_ACCESS || 'all', CORS_ORIGIN: '', TRUST_PROXY: 'false', ALLOWED_HOSTS: [...new Set([...normalizedHosts.map(h => isIP(h) === 6 ? '[' + h + ']' : h), 'localhost', '127.0.0.1', '[::1]'])].join(','),
     HA_ENABLED: 'false', HA_MODE: 'standalone', MCI_ENABLED: 'false', SECURE_ENABLED: 'false'
   };
   const envFile = path.join(dataDir, '.env');
-  // JSON string syntax needs escaped backslashes decoded; dotenv single quotes preserve Windows paths.
+  // Validate and round-trip all values before touching the data directory.
+  // Alternative quote delimiters preserve apostrophes and Windows backslashes.
   const quote = v => {
-    if (/[\r\n\0']/.test(String(v))) throw new Error('Configuration values cannot contain newlines or single quotes');
-    return "'" + v + "'";
+    v = String(v);
+    if (/[\x00-\x1f\x7f]/.test(v)) throw new Error('Configuration values cannot contain control characters or newlines');
+    for (const delimiter of ["'", '`', '"']) {
+      if (v.includes(delimiter)) continue;
+      const candidate = delimiter + v + delimiter;
+      if (dotenv.parse('VALUE=' + candidate).VALUE === v) return candidate;
+    }
+    throw new Error('A configuration value cannot be represented safely in dotenv syntax');
   };
-  fs.writeFileSync(envFile, Object.entries(env).map(([k,v]) => k + '=' + quote(v)).join('\n') + '\n', { flag: 'wx', mode: 0o600 });
-  envFiles.protectPath(envFile);
+  const content = Object.entries(env).map(([k,v]) => k + '=' + quote(v)).join('\n') + '\n';
+  fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  envFiles.protectPath(dataDir, true);
+  for (const rel of ['log', 'workspace/controller', 'workspace/service', 'workspace/sql', 'workspace/scenarios']) fs.mkdirSync(path.join(dataDir, rel), { recursive: true, mode: 0o700 });
+  const generated = await certificates.generateCertificate({ baseDir: dataDir, hosts: normalizedHosts });
+  const descriptor = fs.openSync(envFile, 'wx', 0o600);
+  try { envFiles.protectPath(envFile); fs.writeFileSync(descriptor, content); }
+  finally { fs.closeSync(descriptor); }
   envFiles.saveTlsSettings(envFile, generated.settings);
   return { dataDir, envFile, url: transport.urlFor('https', generated.settings.serverName, port), caFile: generated.settings.caFile, database };
+}
+/** First start is automatic; an existing installation is validated without rewriting it. */
+export async function ensureServiceConfig(options) {
+  const dataDir = absoluteDirectory(options.dataDir);
+  const envFile = path.join(dataDir, '.env');
+  if (!fs.existsSync(envFile)) {
+    await configure({ ...options, dataDir });
+    return { ...readServiceConfig(dataDir), created: true };
+  }
+  return { ...readServiceConfig(dataDir), created: false };
 }
 export async function main(args = process.argv.slice(2)) {
   const { values } = parseArgs({ args, options: {

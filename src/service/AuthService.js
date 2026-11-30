@@ -1,3 +1,4 @@
+import {identityRuntime} from '../security/runtime.js';
 import { rotateToken, revokeRefreshFamily } from '../core/refreshRotation.js';
 /**
  * AuthService — 회원가입, 로그인, 토큰 회전(rotation), 로그아웃.
@@ -66,6 +67,19 @@ export default class AuthService {
 
   /* ==================== 회원가입 ==================== */
   async signup(input) {
+    if(config.auth.registrationOpen===false)throw Object.assign(new Error('Registration is disabled'),{status:403});
+    const runtime=identityRuntime();
+    if(runtime){
+      runtime.checkPassword('user',input.password,input);
+      return runtime.run(async()=>db.transaction(async tx=>{
+        const password_hash=await runtime.hasher.hash(input.password);
+        const res=await runtime.directory.create('user',{name:input.name,username:input.username,email:input.email,password_hash,role:'user'},tx);
+        const id=Number(res.insertId||0);
+        await runtime.store.provision('user',{id,password_hash},tx,{mustChange:false});
+        return{id};
+      }));
+    }
+
     if (config.auth.registrationOpen === false) {
       throw Object.assign(new Error('Registration is disabled'), { status: 403 });
     }
@@ -90,7 +104,10 @@ export default class AuthService {
   }
 
   /* ==================== 로그인 ==================== */
+  async continueLogin(input){const runtime=identityRuntime();if(!runtime)throw Object.assign(new Error('Identity security is required'),{status:503});return runtime.run(core=>core.continue('user',input.challengeToken,input));}
+
   async login(input, meta = {}) {
+    const runtime=identityRuntime();if(runtime)return runtime.run(core=>core.login('user',input));
     // DB 접속 자체가 실패하면 "Invalid credentials" 가 아니라 원인을 명시해 반환.
     let rows;
     try {
@@ -164,6 +181,7 @@ export default class AuthService {
 
   /* ==================== 토큰 회전 ==================== */
   async rotate(rawToken, meta = {}) {
+    const runtime=identityRuntime();if(runtime)return runtime.rotate('user',rawToken,meta);
     const parsed = parseRefreshToken(rawToken);
     if (!parsed) {
       throw Object.assign(new Error('Invalid refresh token'), { status: 401 });
@@ -221,6 +239,7 @@ export default class AuthService {
     ).rows;
     const rt = rows[0];
     if (rt && !rt.revoked_at) {
+      const runtime=identityRuntime();if(runtime)await runtime.run(core=>core.logout('user',String(rt.user_id),rt.family_id));
       await db.execute(this.authSql.get('revokeRefreshToken'), {
         id: rt.id,
         replaced_by_id: null,
@@ -241,6 +260,7 @@ export default class AuthService {
 
   /* ==================== 전체 세션 로그아웃 ==================== */
   async logoutAll(userId) {
+    const runtime=identityRuntime();if(runtime)await runtime.run(core=>core.revokeAll('user',String(userId),'self:'+userId));
     await db.execute(this.authSql.get('invalidateAccessTokens'), { user_id: userId });
     await db.execute(this.authSql.get('revokeAllUserTokens'), {
       user_id: userId,

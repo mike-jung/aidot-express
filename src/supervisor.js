@@ -91,7 +91,10 @@ class Supervisor {
        --inspect-port 만으로는 인스펙터가 **켜지지 않는다.** 나중에 watchdog 이 process._debugProcess(pid) 로
        켤 때 어느 포트를 쓸지만 정해 둔다 (127.0.0.1 전용). 평소에는 아무 포트도 열리지 않는다.
        (--report-on-signal 은 쓰지 않는다 — 실측 결과 보고서는 이벤트 루프가 풀린 **뒤에야** 써진다.) */
-    this.inspectPort = Number(config.control?.watchdog?.inspectPort) || (this.mainPort + 2000);
+    const configuredInspectPort = Number(config.control?.watchdog?.inspectPort);
+    const defaultInspectPort = this.mainPort <= 63535 ? this.mainPort + 2000 : this.mainPort - 2000;
+    this.inspectPort = Number.isInteger(configuredInspectPort) && configuredInspectPort >= 1024 && configuredInspectPort <= 65535
+      ? configuredInspectPort : defaultInspectPort;
     if (config.control?.watchdog?.hangDump !== false) {
       args.unshift(`--inspect-port=127.0.0.1:${this.inspectPort}`);
     }

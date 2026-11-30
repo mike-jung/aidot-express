@@ -48,6 +48,7 @@ import config from '../config/index.js';
 let queue = [];
 let timer = null;
 let flushing = false;
+let flushDone = null;
 
 /* 안전장치 — 이 값을 넘으면 기다리지 않고 바로 쓴다 */
 const MAX_QUEUE = 500;
@@ -102,7 +103,7 @@ function buildBulk(baseSql, rows, cols) {
 
 /** 큐를 비운다. 실패해도 **다음 요청을 막지 않는다.** */
 export async function flush() {
-  if (flushing) return;
+  if (flushing) return flushDone;
 
   /* ★ 큐가 비어도 **단계 판정은 돌려야 한다.**
      예전에는 `!queue.length` 로 먼저 빠져나가, 부하가 가셔서 큐가 비면
@@ -120,6 +121,8 @@ export async function flush() {
   if (db.isDbUnavailable?.()) { queue = []; return; }   // DB 가 없으면 쌓지 않는다
 
   flushing = true;
+  let finishFlush;
+  flushDone = new Promise(resolve => { finishFlush = resolve; });
   const batch = queue;
   queue = [];
   try {
@@ -139,19 +142,28 @@ export async function flush() {
     /* ★ v1.11.3 — 클라이언트가 지정한 X-Request-Id 가 이미 저장된 것과 겹치면(재현 요청·앞단이 재사용)
        예전에는 다중 VALUES 한 문장이 통째로 실패해 **같은 배치의 다른 사람 요청까지** 사라졌다.
        INSERT IGNORE 로 겹친 것만 건너뛰고, 그 요청의 단계도 넣지 않는다 (옛 기록에 섞이지 않게). */
-    const t = buildBulk(
-      `INSERT IGNORE INTO request_traces (${traceCols.join(', ')})`, traceRows, traceCols);
-    const ins = await db.execute(t.sql, t.params);
-    let kept = batch;
-    if ((ins.rowsAffected ?? batch.length) < batch.length) {
-      const idsInBatch = traceRows.map((r) => r.request_id);
-      const q = await db.execute(
-        `SELECT request_id FROM request_traces WHERE request_id IN (${idsInBatch.map((_, i) => `:id${i}`).join(', ')}) AND step_count > 0 AND request_id IN (SELECT request_id FROM request_steps)`,
-        Object.fromEntries(idsInBatch.map((id, i) => [`id${i}`, id])));
-      const already = new Set((q.rows || []).map((r) => r.request_id));
-      kept = batch.filter((r) => !already.has(r.requestId));
-      const dup = batch.length - kept.length;
-      if (dup) { stats.duplicates = (stats.duplicates || 0) + dup; logger.warn(`[trace] request ID ${dup} already exists — skipped (X-Request-Id reused)`); }
+    // Small SQLite statements bound synchronous parameter binding and I/O.
+    // Yield between writes so live stream callbacks run during a backlog flush.
+    const traceChunkSize = db.currentAdapter?.() === 'sqlite' ? 16 : Math.max(1, batch.length);
+    const kept = [];
+    for (let offset = 0; offset < batch.length; offset += traceChunkSize) {
+      const part = batch.slice(offset, offset + traceChunkSize);
+      const rows = traceRows.slice(offset, offset + traceChunkSize);
+      const t = buildBulk(`INSERT IGNORE INTO request_traces (${traceCols.join(', ')})`, rows, traceCols);
+      const ins = await db.execute(t.sql, t.params);
+      let accepted = part;
+      if ((ins.rowsAffected ?? part.length) < part.length) {
+        const ids = rows.map(r => r.request_id);
+        const q = await db.execute(
+          `SELECT request_id FROM request_traces WHERE request_id IN (${ids.map((_, i) => `:id${i}`).join(', ')}) AND step_count > 0 AND request_id IN (SELECT request_id FROM request_steps)`,
+          Object.fromEntries(ids.map((id, i) => [`id${i}`, id])));
+        const already = new Set((q.rows || []).map(r => r.request_id));
+        accepted = part.filter(r => !already.has(r.requestId));
+        const dup = part.length - accepted.length;
+        if (dup) stats.duplicates = (stats.duplicates || 0) + dup;
+      }
+      kept.push(...accepted);
+      await new Promise(resolve => setImmediate(resolve));
     }
 
     /* ② 단계들 — 여러 요청의 것을 **모아서** 한 문장으로 */
@@ -167,12 +179,14 @@ export async function flush() {
     }
     if (stepRows.length) {
       /* ⚠ 한 문장이 너무 커지면 max_allowed_packet 에 걸린다.
-         200줄씩 끊어 보낸다 — 그래도 예전(줄마다 1번)보다 훨씬 적다. */
-      for (let i = 0; i < stepRows.length; i += 200) {
-        const chunk = stepRows.slice(i, i + 200);
+         SQLite는 16줄, 네트워크 DB는 200줄씩 끊어 보낸다 — 그래도 예전(줄마다 1번)보다 훨씬 적다. */
+      const stepChunkSize = db.currentAdapter?.() === 'sqlite' ? 16 : 200;
+      for (let i = 0; i < stepRows.length; i += stepChunkSize) {
+        const chunk = stepRows.slice(i, i + stepChunkSize);
         const q = buildBulk(
           `INSERT INTO request_steps (${stepCols.join(', ')})`, chunk, stepCols);
         await db.execute(q.sql, q.params);
+        await new Promise(resolve => setImmediate(resolve));
       }
     }
     stats.written += batch.length;
@@ -187,6 +201,8 @@ export async function flush() {
     logger.warn(`[trace] could not save records (${batch.length} dropped): ${String(e.message).slice(0, 160)}`);
   } finally {
     flushing = false;
+    finishFlush();
+    flushDone = null;
     /* 비우는 사이에 또 쌓였으면 이어서.
        ⚠ **큐가 비었어도 물러난 상태면 계속 돌려야 한다** — 마지막 flush 뒤
          타이머가 끊기면 복귀 판정이 멈춰 물러난 채로 굳는다. */
@@ -201,6 +217,8 @@ export async function flush() {
 export async function drain() {
   if (timer) { clearTimeout(timer); timer = null; }
   await flush();
+  while (queue.length) await flush();
+  if (timer) { clearTimeout(timer); timer = null; }
 }
 
 /* ══════════════════════════════════════════════════════════════════════════

@@ -83,8 +83,13 @@ export function signAccessToken(user, opts = {}) {
     //   controllerLoader 의 @Auth 가드가 lib/admin 컨트롤러에는 realm='admin' 을 강제한다.
     realm,
   };
+  if(opts.session){
+    const s=opts.session;
+    if(!/^[a-f0-9-]{36}$/.test(s.id)||!Number.isSafeInteger(s.version)||!Array.isArray(s.amr)||!Number.isSafeInteger(s.createdAt))throw Error('Invalid security session');
+    Object.assign(payload,{sid:s.id,sv:s.version,amr:[...s.amr],auth_time:Math.floor(s.createdAt/1000)});
+  }
   // 접속 통계 / 감사 로그용. username 이 있으면 payload 에 포함 (최대 100자 제한, 토큰 크기 보호)
-  if (user.username) {
+  if (user.username && user.privateProfile!==true) {
     payload.username = String(user.username).slice(0, 100);
   }
   return jwt.sign(

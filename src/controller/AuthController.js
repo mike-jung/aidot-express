@@ -1,3 +1,6 @@
+import {identityRuntime as consoleIdentityRuntime} from '../security/runtime.js';
+import {publicConsoleAccount} from '../security/console-account-policy.js';
+import {continueSchema,guardAuthOrigin,replyAuthentication} from '../security/auth-response.js';
 /**
  * 인증 관련 API 처리 컨트롤러 (순수 JavaScript 버전)
  *
@@ -110,29 +113,29 @@ export default class AuthController {
   @PostMapping('/login')
   @Validate(loginSchema)
   async login(params, req, res) {
-    this.log.info(`AuthController::login called -> username=${params.username}`);
+    guardAuthOrigin(req);res.set('Cache-Control','no-store');
+    this.log.info('AuthController::login requested');
 
     const pair = await this.authService.login(params, {
       userAgent: req.get('user-agent') ?? undefined,
       ip: req.ip,
     });
-    res.cookie(REFRESH_COOKIE_NAME, pair.refreshToken, refreshCookieOptions('/api/auth'));
-
-    res.json({
-      code: 200,
-      message: 'OK',
-      header: makeHeader(params),
-      data: {
-        accessToken: pair.accessToken,
-        accessExpiresIn: pair.accessExpiresIn,
-        user: pair.user,
-      },
-    });
+    replyAuthentication(res,pair,'/api/auth',makeHeader(params));
   }
 
   // POST /api/auth/refresh
+
+  @PostMapping('/continue')
+  @Validate(continueSchema)
+  async continueLogin(params,req,res){guardAuthOrigin(req);res.set('Cache-Control','no-store');const pair=await this.authService.continueLogin(params);replyAuthentication(res,pair,'/api/auth',makeHeader(params));}
+
+  @PostMapping('/activity')
+  @Auth({realm:'user',activity:true})
+  async activity(params,req,res){guardAuthOrigin(req);res.set('Cache-Control','no-store');return{data:{active:true}};}
+
   @PostMapping('/refresh')
   async refresh(params, req, res) {
+    guardAuthOrigin(req);res.set('Cache-Control','no-store');
     this.log.info(`AuthController::refresh called`);
 
     const raw = req.cookies?.[REFRESH_COOKIE_NAME];
@@ -148,23 +151,13 @@ export default class AuthController {
       userAgent: req.get('user-agent') ?? undefined,
       ip: req.ip,
     });
-    res.cookie(REFRESH_COOKIE_NAME, pair.refreshToken, refreshCookieOptions('/api/auth'));
-
-    res.json({
-      code: 200,
-      message: 'OK',
-      header: makeHeader(params),
-      data: {
-        accessToken: pair.accessToken,
-        accessExpiresIn: pair.accessExpiresIn,
-        user: pair.user,
-      },
-    });
+    replyAuthentication(res,pair,'/api/auth',makeHeader(params));
   }
 
   // POST /api/auth/logout
   @PostMapping('/logout')
   async logout(params, req, res) {
+    guardAuthOrigin(req);res.set('Cache-Control','no-store');
     this.log.info(`AuthController::logout called`);
 
     const raw = req.cookies?.[REFRESH_COOKIE_NAME];
@@ -198,13 +191,14 @@ export default class AuthController {
   @GetMapping('/me')
   @Auth()
   async me(params, req) {
+    const directory=consoleIdentityRuntime()?.directory;const profile=directory?publicConsoleAccount(await directory.get('user',req.user.id)):null;
     this.log.info(`AuthController::me called -> userId=${req.user?.id}`);
 
     return {
       code: 200,
       message: 'OK',
       header: makeHeader(params),
-      data: { user: req.user },
+      data: { user: profile?{...req.user,...profile}:req.user },
     };
   }
 }

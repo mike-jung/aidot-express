@@ -51,7 +51,7 @@ export function installAuthentication(client) {
     cfg._sessionVersion = sessionVersion;
     cfg._sentToken = accessToken;
     const plainBody = cfg.data && Object.getPrototypeOf(cfg.data) === Object.prototype;
-    if (cfg.method !== 'get' && plainBody && !cfg.data.requestCode) {
+    if (cfg.method !== 'get' && plainBody && !cfg.data.requestCode && !/^\/api\/admin\/security\//.test(cfg.url || '')) {
       cfg.data = { ...cfg.data, requestCode: `req-${Date.now().toString(36)}` };
     }
     return cfg;
@@ -60,7 +60,7 @@ export function installAuthentication(client) {
     const original = error.config;
     if (!original || error.response?.status !== 401 || original._retry || original.signal?.aborted
         || original._sessionVersion !== sessionVersion
-        || /\/api\/admin\/auth\/(login|refresh|logout|signup)(?:[/?]|$)/.test(original.url || '')) {
+        || /\/api\/admin\/auth\/(login|continue|refresh|logout|signup)(?:[/?]|$)/.test(original.url || '')) {
       throw error;
     }
     original._retry = true;

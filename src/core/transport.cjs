@@ -87,6 +87,10 @@ function prepareTls(settings = {}, baseDir = process.cwd()) {
     if (ca) new X509Certificate(ca);
     // Validate the PEM chain/key before either listener starts. Never fall back to HTTP.
     const options = { key, cert, passphrase: settings.passphrase || undefined, minVersion: 'TLSv1.2' };
+    if (process.env.HTTPS_REQUIRE_CLIENT_CERT === 'true') {
+      if (!ca) throw new Error('mTLS requires an explicit client CA');
+      options.ca = ca; options.requestCert = true; options.rejectUnauthorized = true;
+    }
     tls.createSecureContext(options);
     return { enabled: true, protocol: 'https', hostname: serverName, settings: resolved, options,
       clientCa: ca ? [...tls.rootCertificates, ca] : leaf.subject === leaf.issuer ? [...tls.rootCertificates, cert] : undefined,
@@ -102,7 +106,7 @@ function createListener(app, prepared) {
 }
 function localRequest(prepared, options, callback) {
   const transport = prepared?.enabled ? https : http;
-  const secure = prepared?.enabled ? { ca: prepared.clientCa, servername: net.isIP(prepared.hostname) ? '' : prepared.hostname,
+  const secure = prepared?.enabled ? { ...(prepared.options?.requestCert ? {cert:prepared.options.cert,key:prepared.options.key,passphrase:prepared.options.passphrase} : {}), ca: prepared.clientCa, servername: net.isIP(prepared.hostname) ? '' : prepared.hostname,
     // TCP stays on loopback; certificate identity uses the configured SAN hostname.
     checkServerIdentity: (_host, cert) => tls.checkServerIdentity(prepared.hostname, cert), rejectUnauthorized: true } : {};
   return transport.request({ host: '127.0.0.1', method: 'GET', agent: false, ...options, ...secure }, callback);

@@ -1,4 +1,7 @@
+import {identityEnabled} from '../security/runtime.js';
+import {actionRule,actionRead,enforceAction} from '../security/action-authorization.js';
 import { assertCurrentAccount } from './accountState.js';
+import {assertAdminOperation} from '../security/operations.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
@@ -62,6 +65,8 @@ const registeredControllers = new Map(); // basePath → {router, ctor, file}
  *  런타임에 추가된 라우트도 정상 접근 가능.
  */
 export const dynamicRouter = express.Router();
+// eICU: business endpoints use the same native loader, but a separate listener/router.
+export const applicationRouter = express.Router();
 
 /** 응답 포맷 통일 헬퍼 */
 function buildHeader(requestCode) {
@@ -155,10 +160,24 @@ function _buildRouter(Ctor, sourceFile = null) {
       };
 
       try {
+        if(isAdminController)assertAdminOperation(Ctor.name,r.handler);
         // 1) @Auth 가드
         const guard = Ctor.__guards?.[r.handler];
         const isSse = !!Ctor.__sse?.[r.handler];
-        if (guard?.type === 'auth') {
+        if (guard?.type === 'auth' && guard.provider) {
+          // Provider is trusted source metadata, never a client parameter. Admin controllers
+          // must always use the original framework admin realm and current-account check.
+          if (isAdminController) throw Object.assign(new Error('Custom auth providers are forbidden for admin controllers'),{status:403});
+          const authService=container.resolve(guard.provider);
+          if (typeof authService.authorize!=='function') throw new Error('Auth provider has no authorize method');
+          const decision=await authService.authorize(req,res,guard);
+          if (decision!==true) {
+            if (!res.headersSent) res.status(401).json(buildErrorResponse(401,'Unauthorized',null));
+            return;
+          }
+          if(req.user) setUser(req.user);
+          addStep('auth',guard.provider,{ok:true});
+        } else if (guard?.type === 'auth') {
           const auth = req.headers.authorization || '';
           const m = /^Bearer\s+(.+)$/i.exec(auth);
 
@@ -197,6 +216,7 @@ function _buildRouter(Ctor, sourceFile = null) {
               iat: payload.iat,
               ver: payload.ver ?? 0,
               exp: payload.exp,
+              sid: payload.sid,sv:payload.sv,amr:payload.amr,auth_time:payload.auth_time,
             };
           } catch (e) {
             const expired = e.name === 'TokenExpiredError';
@@ -220,8 +240,10 @@ function _buildRouter(Ctor, sourceFile = null) {
             return res.status(403).json(buildErrorResponse(403, 'Forbidden', mergeParams(req).requestCode));
           }
           }   // ← 티켓 분기의 else 끝
-          await assertCurrentAccount(req.user, { method: req.method, path: req.baseUrl + req.path });
+          await assertCurrentAccount(req.user, {activity:guard.activity===true,recentMfa:guard.recentMfa===true&&!actionRule(req._metricsRouteInfo,req.params,req.body)&&!actionRead(req._metricsRouteInfo,req.params,req.body)});
         }
+
+        if(identityEnabled()&&!await enforceAction(req,res,actionRule(req._metricsRouteInfo,req.params,req.body)))return;
 
         // 2) params 병합
         let params = mergeParams(req);
@@ -514,18 +536,20 @@ export async function loadSingleControllerFile(app, file, { replacesFile = file 
     });
     const basePath = built.basePath;
     const previous = [...registeredControllers.entries()].filter(([base, info]) =>
-      base === basePath || info.file === file || info.file === replacesFile);
-    const indexes = previous.map(([, info]) => dynamicRouter.stack.findIndex(item => item.handle === info.router))
+      info.file === file || info.file === replacesFile);
+    const targetRouter=!isAdminService(file)&&config.applicationRoutesSeparate===true?applicationRouter:dynamicRouter;
+    const indexes = previous.map(([, info]) => targetRouter.stack.findIndex(item => item.handle === info.router))
       .filter(index => index >= 0);
-    const index = indexes.length ? Math.min(...indexes) : dynamicRouter.stack.length;
+    const index = indexes.length ? Math.min(...indexes) : targetRouter.stack.length;
     // No await between validation and publication. Preserve route precedence on replacement.
     for (const [base, info] of previous) {
       _unregisterRouter(dynamicRouter, info.router);
+      _unregisterRouter(applicationRouter, info.router);
       _unregisterRouter(app, info.router);
       registeredControllers.delete(base);
     }
-    dynamicRouter.stack.splice(index, 0, layer);
-    registeredControllers.set(basePath, { router: built.router, ctor: Ctor, file });
+    targetRouter.stack.splice(index, 0, layer);
+    registeredControllers.set(file, { router: built.router, ctor: Ctor, file, basePath });
     return { Ctor, basePath, file };
   });
 }
@@ -535,12 +559,15 @@ export async function loadSingleControllerFile(app, file, { replacesFile = file 
  * 등록된 컨트롤러를 basePath 로 찾아 라우터에서 뺀다.
  * (콘솔에서 컨트롤러를 지우거나 다시 올릴 때 쓴다)
  */
-export function unregisterControllerByBasePath(app, basePath) {
-  const prev = registeredControllers.get(basePath);
+export function unregisterControllerByBasePath(app, basePath, sourceFile) {
+  const matches=[...registeredControllers.values()].filter(info=>sourceFile?info.file===sourceFile:info.basePath===basePath);
+  if(matches.length>1)throw Object.assign(new Error('Multiple controllers share this base path; specify sourceFile'),{status:409});
+  const prev=matches[0];
   if (!prev) return false;
   _unregisterRouter(dynamicRouter, prev.router);
+  _unregisterRouter(applicationRouter, prev.router);
   if (app) _unregisterRouter(app, prev.router);
-  registeredControllers.delete(basePath);
+  registeredControllers.delete(prev.file);
   logger.info(`[Controller] unregistered: ${prev.ctor?.name || '?'} (basePath=${basePath})`);
   return true;
 }
@@ -550,7 +577,7 @@ export function listRegisteredControllers() {
   for (const [basePath, info] of registeredControllers.entries()) {
     out.push({
       name: info.ctor.name,
-      basePath,
+      basePath:info.basePath,
       file: info.file,
       routes: (info.ctor[META.ROUTES] || []).map((r) => ({
         method: r.method,

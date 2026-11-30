@@ -3,6 +3,7 @@ import { reactive, ref, computed, onMounted, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import http from '../api/http';
+import IdentityChallenge from '../components/IdentityChallenge.vue';
 
 // ★ v1.10.0 — 다국어. 로그인 화면은 서버가 준 기본 언어로 그려진다.
 import { useI18n, applyServerDefault } from '../composables/useI18n';
@@ -97,11 +98,13 @@ async function onSubmit() {
   error.value = null;
   try {
     await auth.login(form);
+    form.password='';
+    if (!auth.isLoggedIn || auth.recoveryCodes.length) return;
     try {
       if (rememberId.value) localStorage.setItem(REMEMBER_KEY, form.username);
       else localStorage.removeItem(REMEMBER_KEY);
     } catch { /* noop */ }
-    router.push(route.query.redirect || '/');
+    finishLogin();
   } catch (e) {
     const resp = e.response?.data;
     if (resp?.code === 'DB_CONNECTION_ERROR' || resp?.message?.startsWith('DB connection error')) {
@@ -114,6 +117,7 @@ async function onSubmit() {
     loading.value = false;
   }
 }
+function finishLogin(){router.push(auth.user?.consoleMode==='operations'?'/security':route.query.redirect||'/');}
 </script>
 
 <script>
@@ -286,7 +290,7 @@ export default { data() { return { brandSvg }; } };
           <i class="bi bi-exclamation-triangle-fill"></i> {{ error }}
         </div>
 
-        <form @submit.prevent="onSubmit">
+        <form v-if="!auth.pendingIdentity && !auth.recoveryCodes.length" @submit.prevent="onSubmit">
           <div class="form-field">
             <label class="field-label">{{ t('login.username') }}</label>
             <div class="input-wrap">
@@ -326,6 +330,7 @@ export default { data() { return { brandSvg }; } };
           </button>
 
         </form>
+        <IdentityChallenge v-if="auth.pendingIdentity || auth.recoveryCodes.length" @complete="finishLogin" />
       </div>
 
       <!-- DB 상태 — 우하단 칩 -->

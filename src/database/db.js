@@ -1,3 +1,4 @@
+import {verifiedDatabaseTls} from '../security/profile.js';
 /**
  * DB 접속 래퍼 (멀티 어댑터).
  *
@@ -111,7 +112,7 @@ async function ensureDatabaseExists(config, logger, overrideName) {
         user: config.db.user,
         password: config.db.password,
         // database 를 **지정하지 않는다** — 이게 이 함수의 핵심이다
-        ...(config.db.ssl ? { ssl: true } : {}),
+        ...(config.db.ssl ? { ssl: verifiedDatabaseTls(config) } : {}),
         connectTimeout: config.db.connectTimeout ?? 10_000,
         charset: 'utf8mb4',
       }),
@@ -218,7 +219,7 @@ export async function initDb() {
       connectionLimit: config.db.connectionLimit ?? 10,
       acquireTimeout: config.db.acquireTimeout ?? 10_000,
       connectTimeout: config.db.connectTimeout ?? 10_000,
-      ...(config.db.ssl ? { ssl: true } : {}),
+      ...(config.db.ssl ? { ssl: verifiedDatabaseTls(config) } : {}),
       timezone: config.db.timezone || 'local',
       charset: 'utf8mb4',
       namedPlaceholders: true,
@@ -748,7 +749,7 @@ export function __sqliteHandle() {
   return adapter === 'sqlite' ? pool : null;
 }
 
-const SENSITIVE_PARAM_RE = /(password|passwd|pwd|secret|token|hash|ssn|card|cvv|authorization|api_?key|master)/i;
+const SENSITIVE_PARAM_RE = /(password|passwd|pwd|secret|token|hash|ssn|card|cvv|authorization|api_?key|master|otp|recovery|ticket|^state$)/i;
 
 /** SQL 로그용 직렬화 — 비밀번호/토큰/해시/주민번호류 파라미터는 값 대신 '***' 로 기록 */
 function safeStringify(obj) {

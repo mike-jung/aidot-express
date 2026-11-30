@@ -52,6 +52,9 @@
     ".env.secure.example",
     "examples/**",
     "client/**",
+    "src/core/bxpAdapter.mjs",
+    "src/core/bxpNodeCompression.mjs",
+    "src/core/socketCodec.mjs",
     "tests/_mci-*",
     ".electron-builder.*.json",
     ".eb-*.json",
@@ -119,6 +122,7 @@
       "tests/migration-recover.test.mjs",
       "tests/https.test.mjs",
       "tests/server-package.test.mjs",
+      "tests/server-bootstrap.test.mjs",
       "tests/code-loading.test.mjs",
       "tests/fixtures/code-loading.mjs"
     ],
@@ -212,6 +216,8 @@
       "src/secure"
     ],
     "files": [
+      "src/core/socketConfig.mjs",
+      "src/core/socketTransport.mjs",
       "lib/admin/service/BackupService.js",
       "docs/BUILD_AND_RELEASE.md",
       "docs/UPGRADE.md",

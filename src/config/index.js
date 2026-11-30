@@ -1,3 +1,4 @@
+import {databaseTls,validateSecurityProfile} from '../security/profile.js';
 // .env 파일 로드 — 여러 위치를 순서대로 시도:
 //   1) process.env.AIDOT_ENV_FILE      — 명시적 경로 (있으면 최우선)
 //   2) ELECTRON_USER_DATA_PATH/.env    — Electron userData (canonical, 업그레이드 시 보존) ⭐
@@ -83,7 +84,7 @@ function readEnvFileDecoded(filePath) {
   const userDataPath = serviceMode ? '' : process.env.ELECTRON_USER_DATA_PATH || '';
   if (userDataPath) candidates.push(path.join(userDataPath, '.env'));
 
-  if (!serviceMode) {
+  if (!serviceMode && process.env.AIDOT_ENV_EXCLUSIVE !== 'true') {
     candidates.push(path.join(process.cwd(), '.env'));
     candidates.push(path.join(projectRoot, '.env'));
   }
@@ -160,6 +161,7 @@ function readEnvFileDecoded(filePath) {
 
 import defaultConfig from './default.js';
 import { validateServerLimits } from '../core/httpLimits.js';
+import { socketConfiguration } from '../core/socketConfig.mjs';
 import transport from '../core/transport.cjs';
 
 /** TRUST_PROXY 문자열 → express 'trust proxy' 설정값 */
@@ -364,7 +366,7 @@ const dotenvOverrides = {
     appSchema: process.env.DB_APP_SCHEMA,   // ★ v1.12.2 업무 테이블 스키마
     service: process.env.DB_SERVICE,
     connectionLimit: process.env.DB_CONN_LIMIT ? Number(process.env.DB_CONN_LIMIT) : undefined,
-    ssl: process.env.DB_SSL !== undefined
+    ssl: process.env.DB_TLS_CA_FILE ? databaseTls(process.env.DB_TLS_CA_FILE) : process.env.DB_SSL !== undefined
       ? (process.env.DB_SSL === 'true' || process.env.DB_SSL === '1')
       : undefined,
     timezone: process.env.DB_TIMEZONE || undefined,
@@ -396,6 +398,14 @@ const dotenvOverrides = {
       windowMs: process.env.AUTH_RATE_LIMIT_WINDOW_MIN ? Number(process.env.AUTH_RATE_LIMIT_WINDOW_MIN) * 60_000 : undefined,
       max: process.env.AUTH_RATE_LIMIT_MAX ? Number(process.env.AUTH_RATE_LIMIT_MAX) : undefined,
     } : undefined,
+  },
+  identity: {
+    required: process.env.AUTH_SECURITY_REQUIRED===undefined?undefined:['1','true'].includes(process.env.AUTH_SECURITY_REQUIRED),
+    enabled: process.env.AUTH_SECURITY_ENABLED===undefined?undefined:['1','true'].includes(process.env.AUTH_SECURITY_ENABLED),
+    profile: process.env.AUTH_SECURITY_PROFILE,
+    adminConsole: process.env.AUTH_ADMIN_CONSOLE_MODE,
+    kms: {url:process.env.IDENTITY_KMS_URL,domain:process.env.IDENTITY_KMS_DOMAIN,kekId:process.env.IDENTITY_KMS_KEK_ID,apiKey:process.env.IDENTITY_KMS_API_KEY,
+      caFile:process.env.IDENTITY_KMS_CA_FILE,certFile:process.env.IDENTITY_KMS_CERT_FILE,keyFile:process.env.IDENTITY_KMS_KEY_FILE},
   },
   auth: {
     accessSecret: process.env.AUTH_ACCESS_SECRET,
@@ -482,6 +492,15 @@ const dotenvOverrides = {
     enabled: process.env.SECURE_ENABLED !== undefined
       ? (process.env.SECURE_ENABLED === 'true' || process.env.SECURE_ENABLED === '1')
       : undefined,
+    required: ['1','true'].includes(process.env.SECURE_REQUIRED),
+    requiredTables: (process.env.SECURE_REQUIRED_TABLES || '').split(',').map(s=>s.trim()).filter(Boolean),
+    policySha256: process.env.SECURE_POLICY_SHA256 || undefined,
+    kekId: process.env.SECURE_KMS_KEK_ID || undefined,
+    tlsFiles: {
+      ca: process.env.SECURE_KMS_CA_FILE || undefined,
+      cert: process.env.SECURE_KMS_CERT_FILE || undefined,
+      key: process.env.SECURE_KMS_KEY_FILE || undefined,
+    },
     mode: process.env.SECURE_MODE || undefined,         // 'kms' | 'local'
     domain: process.env.SECURE_DOMAIN || undefined,
     kmsUrl: process.env.SECURE_KMS_URL || undefined,
@@ -541,6 +560,7 @@ if (config.edition === 'public') {
   if (config.mciGenerator) config.mciGenerator.enabled = false;
 }
 validateServerLimits(config.server);
+config.server.socket = socketConfiguration(process.env, config.env);
 const corsOrigins = normalizeCorsOrigins(config.cors.origin);
 config.cors.origin = corsOrigins.origins;
 if (corsOrigins.ignoredWildcard) {
@@ -574,6 +594,7 @@ try {
   }
 } catch {}
 
+validateSecurityProfile(config);
 export default config;
 
 if (process.env.AIDOT_SERVICE_MODE === '1' && !activeTransport.enabled) throw new Error('Service mode requires HTTPS; configure valid certificates before starting');

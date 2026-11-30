@@ -26,4 +26,16 @@ for entry in release["files"]:
         raise SystemExit("Integrity check failed: " + name)
 if not {"runtime/node", "app/scripts/server/run.mjs", "app/scripts/server/config.mjs"}.issubset(seen):
     raise SystemExit("Missing server runtime")
+# Dependency-mode metadata was introduced after the original server releases.
+# Retain compatibility when inspecting an older managed installation.
+if "dependenciesMode" in release:
+    mode = release["dependenciesMode"]
+    if mode not in ("offline", "online"):
+        raise SystemExit("Invalid server dependency mode")
+    if not {"runtime/node_modules/npm/bin/npm-cli.js", "app/scripts/startup-dependencies.mjs", "start.sh"}.issubset(seen):
+        raise SystemExit("Missing server bootstrap")
+    if mode == "offline" and "app/node_modules/.package-lock.json" not in seen:
+        raise SystemExit("Offline release has no installed dependency lock")
+    if mode == "online" and any(name.startswith("app/node_modules/") for name in seen):
+        raise SystemExit("Online release contains application dependencies")
 print("Verified " + str(len(seen)) + " release files.")

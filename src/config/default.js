@@ -82,7 +82,7 @@ export default {
      *     hangDump             재기동 직전에 멈춘 지점의 JS 스택·process.report 를 꺼낼 것인가.
      *                          메인을 `--inspect-port=127.0.0.1:<inspectPort>` 로 띄운다 — 인스펙터는 평소 닫혀 있고
      *                          watchdog 이 필요할 때만 켠다 (localhost 전용). 보안 정책상 곤란하면 false.
-     *     inspectPort          0 이면 메인 포트 + 2000 (7901 → 9901)
+     *     inspectPort          0 이면 메인 포트 + 2000 (7901 → 9901), 65535를 넘으면 -2000
      *   .env: SUPERVISOR_WATCHDOG=false 로 끌 수 있다.
      */
     watchdog: {
@@ -118,6 +118,14 @@ export default {
       windowMs: 15 * 60 * 1000,
       max: 10, // 15분당 10번까지만 실패 허용
     },
+  },
+  identity: {
+    enabled: false,
+    required: false,
+    profile: 'hospital-review',
+    adminConsole: 'operations',
+    kms: {url:'',domain:'',kekId:'',apiKey:'',caFile:'',certFile:'',keyFile:''},
+    policies: {},
   },
   auth: {
     // JWT 서명 비밀키 (반드시 .env 의 AUTH_ACCESS_SECRET 으로 오버라이드)
@@ -403,25 +411,30 @@ export default {
 
   /**
    * 컬럼 암호화 (aidot-securedb 내장, A 방식).
-   *  - envelope 암호화 + 색인은 aidot-express 안에서 직접 수행.
+   *  - envelope 암호화와 승인된 검색 제공자를 사용.
    *  - 마스터키/KEK 관리·회전·감사는 aidot-kms 에 위임 (mode='kms').
-   *  - aidot-kms 가 없으면 로컬 마스터 시크릿으로 폴백 (mode='local').
+   *  - KMS 장애 시 저장 차단. local은 별도 개발 모드이며 필수 프로필에서 금지.
    *
    * .env 로 오버라이드:
    *   SECURE_ENABLED=true
    *   SECURE_MODE=kms                 # kms | local
    *   SECURE_DOMAIN=aidot-express-prod
-   *   SECURE_KMS_URL=http://localhost:8077
+   *   SECURE_KMS_URL=https://kms.example.internal:8327/api
+   *   SECURE_KMS_KEK_ID=<issued KEK id>
    *   SECURE_KMS_API_KEY=ak_xxx.yyy
-   *   SECURE_LOCAL_MASTER=<base64 32B+>   # 폴백/로컬 모드용
+   *   SECURE_LOCAL_MASTER=<base64 32B>   # 독립 개발 모드 전용
    */
   secure: {
     enabled: false,
     mode: 'local',                // kms | local
     domain: 'aidot-express',
-    kmsUrl: '',                   // 예: http://localhost:8077
+    required: false,
+    requiredTables: [],
+    kekId: '',
+    tlsFiles: {},
+    kmsUrl: '',                   // https://kms.example/api
     apiKey: '',
-    localMasterB64: '',           // 로컬/폴백 마스터 (없으면 local 모드 불가)
-    cacheTtlMs: 5 * 60 * 1000,    // KEK/색인키 캐시 TTL
+    localMasterB64: '',           // 개발 전용 로컬 키. KMS 실패 시 대체 사용하지 않음
+    cacheTtlMs: 5 * 60 * 1000,    // 레거시 개발 모드 설정; 엄격 KMS 경로에는 평문 키 캐시 없음
   },
 };

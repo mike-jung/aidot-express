@@ -1,3 +1,4 @@
+import {redactUrl} from './logRedaction.js';
 /**
  * metricsMiddleware.js — 모든 HTTP 요청의 응답시간/상태를 metrics 에 기록.
  *
@@ -91,7 +92,7 @@ function extractUserAgent(req) {
 /** URL 쿼리에 실린 토큰/키를 로그 저장 전에 가린다 (SSE 의 ?access_token= 등) */
 const SECRET_QS_RE = /([?&](?:access_token|token|ticket|api_?key|secret|password|passphrase|HTTPS_KEY_PASSPHRASE)=)[^&#]*/gi;
 function redactSecrets(url) {
-  return String(url || '').replace(SECRET_QS_RE, '$1***');
+  return redactUrl(url);
 }
 
 export function metricsMiddleware(opts = {}) {
@@ -117,7 +118,7 @@ export function metricsMiddleware(opts = {}) {
         const ms = Number(endNs - start) / 1_000_000;
         const status = res.statusCode || 0;
 
-        const originalUrl = req.originalUrl || req.url || '';
+        const originalUrl = opts.routePatternsOnly ? (req._metricsRouteInfo?.path || 'unmatched') : (req.originalUrl || req.url || '');
         const isAdmin = ADMIN_PREFIX_RE.test(originalUrl);
 
         // --- 1) metrics (인메모리 원형버퍼) ---
@@ -140,7 +141,7 @@ export function metricsMiddleware(opts = {}) {
         // admin/auth/control 경로 중 감사 대상(로그인/로그아웃/서버 control) 만 기록.
         // 나머지 admin 조회성 API(모니터링/통계 폴링 등)는 access_logs 테이블에 쌓지 않음 —
         // DB 비대화 방지. (인메모리 metrics 에는 여전히 집계됨.)
-        if (shouldLogAccess(originalUrl, req)) {
+        if (!opts.routePatternsOnly && shouldLogAccess(originalUrl, req)) {
           const access = getAccessService();
           /* ★ v1.18.0 — 이 사람이 "아직 쓰고 있다" 를 세션에 남긴다.
              브라우저 종료는 서버가 알 수 없으므로, 이 흔적이 나중에

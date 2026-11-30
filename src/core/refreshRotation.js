@@ -17,7 +17,13 @@ export function revokeRefreshFamily(db, sql, familyId) {
 
 /** A conditional UPDATE claims a token before issuing its successor. */
 export async function rotateToken(db, sql, previous, user, meta, realm) {
-  const result = await retryRefreshConflict(() => db.transaction(async (tx) => {
+  const result = await retryRefreshConflict(() => db.transaction(tx=>rotateTokenInTransaction(tx,sql,previous,user,meta,realm)));
+  if (!result) throw Object.assign(new Error('Refresh token reuse detected. Token family revoked.'), { status: 401 });
+  return result;
+}
+
+/** Used by the persistent identity coordinator under its account transaction. */
+export async function rotateTokenInTransaction(tx,sql,previous,user,meta,realm,session=null){
     const claim = await tx.execute(sql.get('claimRefreshToken'), { id: previous.id });
     if (Number(claim.rowsAffected) !== 1) {
       // Return instead of throwing: the family revocation must COMMIT.
@@ -25,6 +31,7 @@ export async function rotateToken(db, sql, previous, user, meta, realm) {
       return null;
     }
     const next = createRefreshToken();
+    if(session)next.expiresAt=new Date(Math.min(next.expiresAt.getTime(),session.expiresAt));
     const inserted = await tx.execute(sql.get('insertRefreshToken'), {
       user_id: user.id, token_version: Number(user.token_version ?? 0), token_hash: next.tokenHash, family_id: previous.family_id,
       user_agent: meta.userAgent ?? null, ip_address: meta.ip ?? null, expires_at: next.expiresAt,
@@ -33,14 +40,11 @@ export async function rotateToken(db, sql, previous, user, meta, realm) {
       id: previous.id, replaced_by_id: Number(inserted.insertId ?? 0),
     });
     return {
-      accessToken: signAccessToken(user, { realm }),
+      accessToken: signAccessToken(user, { realm,session }),
       refreshToken: next.token, accessExpiresIn: config.auth.accessTokenTtl ?? '15m',
       user: {
         id: user.id, name: user.name, username: user.username, email: user.email, role: user.role,
         ...(realm === 'admin' ? { mustChangePassword: !!Number(user.must_change_password) } : {}),
       },
     };
-  }));
-  if (!result) throw Object.assign(new Error('Refresh token reuse detected. Token family revoked.'), { status: 401 });
-  return result;
 }

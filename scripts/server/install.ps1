@@ -21,8 +21,9 @@ try {
     if ($oldExe -eq $exe) { throw 'In-place replacement is not supported. Extract the new version to a separate directory.' }
     if ($Upgrade -and -not $oldExe) { throw 'No existing managed service to upgrade.' }
     if ($Initialize -and $oldExe) { throw 'Initialization cannot be combined with an upgrade.' }
-    if ($Initialize) { Invoke-Checked $node @((Join-Path $app 'scripts/server/config.mjs'),'--data-dir',$DataDir) }
-    Invoke-Checked $node @((Join-Path $app 'scripts/server/config.mjs'),'--data-dir',$DataDir,'--check')
+    # Bootstrap while the operator can still install online dependencies. The
+    # service account receives a read-only application tree after preparation.
+    Invoke-Checked $node @((Join-Path $app 'scripts/server/run.mjs'),'--data-dir',$DataDir,'--prepare-only')
     Write-ServiceXml $root $DataDir $id
     $created = $false; $changed = $false; $wasRunning = $false; $stoppedOld = $false
     try {
