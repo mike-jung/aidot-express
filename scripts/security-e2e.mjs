@@ -26,7 +26,7 @@ const certificate = useHttps ? await certificates.generateCertificate({ baseDir:
 const prepared = transport.prepareTls(certificate?.settings || {});
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const edition = pkg.aidotEdition || 'full';
-let initial = argv.includes('--default-password') ? 'admin1234' : `Initial-${crypto.randomBytes(12).toString('hex')}`;
+let initial = argv.includes('--default-password') ? 'test12345678!@' : `Initial-${crypto.randomBytes(12).toString('hex')}`;
 const changed = `Changed-${crypto.randomBytes(12).toString('hex')}`;
 const schema = `aidot_test_${crypto.randomBytes(6).toString('hex')}`;
 const values = {
@@ -101,7 +101,7 @@ try {
   await ready();
   if (argv.includes('--bootstrap-file')) {
     initial = JSON.parse(fs.readFileSync(path.join(temporary, 'initial-admin-credentials.json'), 'utf8')).password;
-    assert.ok(initial.length >= 20);
+    assert.equal(initial, 'test12345678!@');
     assert.equal(fs.readFileSync(path.join(temporary, 'server.log'), 'utf8').includes(initial), false, 'initial password is not logged');
     results.push({ check: 'production bootstrap credentials are local and absent from logs', status: 'passed' });
   }

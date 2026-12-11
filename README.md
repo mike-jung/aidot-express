@@ -9,8 +9,8 @@ a browser console that writes the boilerplate for you,
 and hot-reload that means you almost never restart.
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-![Node](https://img.shields.io/badge/node-%3E%3D22.19-brightgreen)
-![Version](https://img.shields.io/badge/version-1.47.0-orange)
+![Node](https://img.shields.io/badge/node-24.24.0%20LTS-brightgreen)
+![Version](https://img.shields.io/badge/version-1.48.0-orange)
 
 </div>
 
@@ -65,10 +65,8 @@ cd aidot-express
 npm start
 ```
 
-Open **http://localhost:7901** and log in with `admin` / `admin1234`
-(development only). The initial-password banner is a reminder: you can keep using
-all console features permitted by your account without changing the password.
-You can change it later in Settings. Refreshing a page restores your signed-in session.
+Open **http://localhost:7901** and log in with `admin` / `test12345678!@`
+on a new local installation. Change the password in Settings. For a remote or proxied first login, set a unique `ADMIN_INITIAL_PASSWORD` before the first start. Existing accounts keep their passwords. Refreshing a page restores your signed-in session.
 `npm start` prepares missing dependencies, creates a fresh development `.env`
 with SQLite and a unique authentication secret, builds the console when needed,
 applies pending database migrations, and starts the server. Existing configuration
@@ -236,7 +234,7 @@ npm run dist:linux    # Linux AppImage (x64)
 npm run dist:all      # both
 ```
 
-A fresh desktop database starts with `admin` / `admin1234`. The initial sign-in
+A fresh desktop database starts with `admin` / `test12345678!@`. The initial sign-in
 window includes a password copy icon and **Generate random password**, which applies
 the new password immediately. An explicit `ADMIN_INITIAL_PASSWORD` takes precedence;
 existing accounts are preserved.

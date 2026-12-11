@@ -31,6 +31,12 @@ const {
 } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const APP_NAME = 'Aidot Express';
+const APP_ID = 'com.aidot.express';
+const SHELL_ID = isDev() ? APP_ID+'.Development' : APP_ID;
+// Electron derives shell and data directory defaults before first window creation.
+app.setName(APP_NAME);
+app.setAppUserModelId(SHELL_ID);
 /**
  * 기존 설치본에서 잘못된 userData 경로에 쌓인 파일들 마이그레이션.
  *
@@ -85,6 +91,7 @@ const { startServerProcess, stopServerProcess } = require('./server-bridge.cjs')
 let serverTransport = { enabled: false, protocol: 'http', hostname: '127.0.0.1', certificate: null };
 const serverUrl = () => transport.urlFor(serverTransport.protocol, serverTransport.hostname, serverPort);
 let serverExternal = false;   // ★ v1.24.0 — 서비스에 붙은 경우: 우리가 띄운 것이 아니므로 끌 때 건드리지 않는다
+let aiWorkspace = null;
 
 /** 그 포트에 aidot-express 가 이미 살아 있는가 (짧게 두드려 본다) */
 function probeExternalServer(port) {
@@ -146,9 +153,6 @@ function adoptInstallerEnv() {
 
 /* ─────────────────────────── 상수 / 전역 상태 ─────────────────────────── */
 
-const APP_NAME = 'Aidot Express';
-const APP_ID   = 'com.aidot.express';
-
 /** Vite dev 서버 URL. 환경변수로 주면 main window 는 이 URL 을 로드한다.
  *  예: cross-env VITE_DEV_URL=http://localhost:5173 electron .
  *  이렇게 하면 admin-client 를 빌드하지 않아도 Vite HMR 과 함께 UI 를 확인 가능. */
@@ -189,10 +193,13 @@ app.commandLine.appendSwitch('lang', 'ko-KR');
 // 증상이 발생. setName 으로 통일.
 //
 // 반드시 app.whenReady() 전에, 그리고 어떤 getPath 호출보다 먼저 호출해야 한다.
-app.setName('Aidot Express');
-
-// Windows 알림 아이콘 / 작업 표시줄 그룹화에 필수
-app.setAppUserModelId(APP_ID);
+app.on('browser-window-created', (_event, win) => {
+  if (process.platform !== 'win32') return;
+  win.setAppDetails({
+    appId: SHELL_ID, relaunchDisplayName: APP_NAME, appIconPath: resolveIcon('icon.ico'), appIconIndex:0,
+    relaunchCommand: isDev() ? `"${process.execPath}" "${app.getAppPath()}"` : `"${process.execPath}"`,
+  });
+});
 
 /* ─────────────────────────── 싱글 인스턴스 ─────────────────────────── */
 
@@ -290,6 +297,7 @@ function showSetupWindow(envPath, recovery = false) {
 app.whenReady().then(async () => {
   try {
     showSplash();
+    registerDevelopmentShortcut();
 
     const clientFile = httpsConfig.envPath(process.cwd(), { ...process.env, ELECTRON_USER_DATA_PATH: app.getPath('userData') });
     const connection = externalServer.loadConnection({ envFile: clientFile });
@@ -330,6 +338,15 @@ app.whenReady().then(async () => {
       serverTransport.hostname = loopbackName;
     }
     serverExternal = !!result.external;
+    if (!serverExternal && require('../package.json').aidotEdition === 'full') {
+      const { workspaceMode, desktopWorkspace } = require('./mci-workspace.cjs');
+      const env = { ...process.env, ...httpsConfig.readEnv(clientFile) };
+      const mode = workspaceMode({ edition:'full', external:serverExternal, env });
+      if (mode !== 'unavailable') aiWorkspace = desktopWorkspace({
+        electron:{ BrowserWindow, dialog }, parent:() => mainWin, currentUrl:serverUrl, mode,
+        directory:app.getPath('userData'), applicationRoot:path.resolve(__dirname,'..'),
+      });
+    }
     serverReady = true;
     const elapsed = Date.now() - t0;
     console.log(`[electron] server ready on :${serverPort} in ${elapsed}ms`);
@@ -364,6 +381,7 @@ app.whenReady().then(async () => {
     }
     notifyToast(`${APP_NAME} 시작됨`, `서버가 포트 ${serverPort} 에서 실행 중입니다.`);
 
+    if (!process.argv.includes('--hidden')) await aiWorkspace?.firstRun();
     // Login startup is changed only by the user's explicit tray-menu action.
 
   } catch (e) {
@@ -467,6 +485,7 @@ function rebuildTrayMenu() {
     { label: serverReady ? '● 실행 중' : '○ 중지됨', enabled: false },
     { type: 'separator' },
     { label: '콘솔 열기', click: showMainWindow },
+    ...(aiWorkspace ? [aiWorkspace.menuItem] : []),
     {
       label: '브라우저에서 열기',
       click: () => shell.openExternal(serverUrl()),
@@ -479,7 +498,7 @@ function rebuildTrayMenu() {
       checked: loginStartupEnabled(), enabled: !usesCustomProfile(),
       click: (item) => {
         try {
-          app.setLoginItemSettings({ openAtLogin: item.checked, ...loginStartupOptions() });
+          setLoginStartup(item.checked);
           rebuildTrayMenu();
         } catch (error) {
           dialog.showErrorBox('자동 시작 설정 실패', error.message);
@@ -518,7 +537,9 @@ function createMainWindow() {
   mainWin.webContents.session.setCertificateVerifyProc((request, callback) => {
     // Trust only the configured leaf, for the expected origin hostname and validity period.
     // Every other certificate retains Chromium's normal verification result.
-    callback(transport.acceptsConfiguredCertificate(serverTransport, request.hostname, request.certificate.data, allowedTlsHosts) ? 0 : -3);
+    const valid = transport.acceptsConfiguredCertificate(serverTransport, request.hostname, request.certificate.data, allowedTlsHosts);
+    const pinned = serverTransport.pin && transport.hostname(request.hostname)===serverTransport.hostname;
+    callback(valid ? 0 : pinned ? -2 : -3);
   });
   loadMainUrl();
 
@@ -653,7 +674,7 @@ function doQuit() {
   /* ★ v1.24.0 — 서비스에 붙은 경우 서버는 우리 것이 아니다. 창만 닫고 서버는 그대로 둔다.
      (창을 닫았다고 병원 서버가 내려가면 안 된다) */
   if (serverExternal || !serverProc) { app.quit(); return; }
-  stopServerProcess(serverProc)
+  Promise.all([stopServerProcess(serverProc), aiWorkspace?.stop()])
     .catch((e) => console.error('[electron] server stop error:', e))
     .finally(() => app.quit());
 }
@@ -686,6 +707,22 @@ function notifyToast(title, body) {
   }).show();
 }
 
+function registerDevelopmentShortcut() {
+  if (process.platform!=='win32' || !isDev() || usesCustomProfile()) return;
+  try {
+    const programs=path.join(app.getPath('appData'),'Microsoft/Windows/Start Menu/Programs','Aidot Express Development');
+    const shortcut=path.join(programs,APP_NAME+'.lnk');
+    fs.mkdirSync(programs,{recursive:true});
+    const details={target:process.execPath,args:'"'+app.getAppPath()+'"',cwd:app.getAppPath(),
+      description:APP_NAME,icon:resolveIcon('icon.ico'),iconIndex:0,appUserModelId:SHELL_ID};
+    const current=fs.existsSync(shortcut) ? shell.readShortcutLink(shortcut) : null;
+    if (!current || current.target!==details.target || current.args!==details.args || current.appUserModelId!==SHELL_ID)
+      shell.writeShortcutLink(shortcut,'create',details);
+  } catch (error) {
+    console.warn('[desktop] Windows development shortcut unavailable:',error.message);
+  }
+}
+
 function openLogFile() {
   // 프로젝트 루트 바깥 logs/ 디렉토리 (배포 시 resources 경로 기준)
   const projectRoot = isDev()
@@ -708,7 +745,7 @@ function resolveIcon(name) {
 }
 
 function isDev() {
-  return !app.isPackaged;
+  return process.defaultApp===true || !app.isPackaged;
 }
 
 function usesCustomProfile() {
@@ -718,7 +755,7 @@ function usesCustomProfile() {
 
 function loginStartupOptions() {
   return process.platform === 'win32'
-    ? { path: process.execPath, args: ['--hidden'] }
+    ? { name: APP_NAME, path: process.execPath, args: isDev() ? [app.getAppPath(),'--hidden'] : ['--hidden'] }
     : { openAsHidden: true, args: ['--hidden'] };
 }
 
@@ -728,6 +765,18 @@ function loginStartupEnabled() {
     return app.getLoginItemSettings(loginStartupOptions()).openAtLogin
       || app.getLoginItemSettings().openAtLogin;
   } catch { return false; }
+}
+
+function setLoginStartup(enabled) {
+  const options=loginStartupOptions();
+  const previous=process.platform==='win32' ? app.getLoginItemSettings(options).launchItems || [] : [];
+  app.setLoginItemSettings({ ...options, openAtLogin:enabled });
+  for (const item of previous) {
+    if (item.scope==='user' && [APP_ID,SHELL_ID].includes(item.name) && item.path &&
+        path.resolve(item.path).toLowerCase()===path.resolve(options.path).toLowerCase() &&
+        JSON.stringify(item.args)===JSON.stringify(options.args))
+      app.setLoginItemSettings({ ...options,name:item.name,openAtLogin:false });
+  }
 }
 
 /** 기본 브라우저로 열어도 되는 URL 인가 (http/https 만) */

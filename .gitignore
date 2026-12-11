@@ -36,8 +36,19 @@ certs/
 
 # Independent Node.js server packages
 dist-server/
+# Latest installation kits at project root only. Keep admin-client/dist.
+/dist/
+
+# Only the bundled native host belongs in the Full source tree.
+/lib/admin/board/native/windows/obj/
+/lib/admin/board/**/__pycache__/
+/lib/admin/board/**/*.py[co]
 
 # Local project security evidence and review deliverables
 /docs/security/*
 !/docs/security/APPLY-SECURITY-KO.md
 /docs/*Security-Test-Guide*.pptx
+
+# Python build cache
+__pycache__/
+*.py[cod]

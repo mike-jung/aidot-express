@@ -27,7 +27,7 @@ import {verifiedDatabaseTls} from '../security/profile.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import config from '../config/index.js';
+import config, {activeTransport} from '../config/index.js';
 import logger, { isAdminSql, sqlLogger } from '../util/logger.js';
 import { addStep, enterTransaction, exitTransaction } from '../core/requestContext.js';
 import sqlRegistry from '../core/sqlLoader.js';
@@ -179,7 +179,8 @@ export async function initDb() {
 
        그래서 **database 를 빼고 한 번 붙어서** CREATE DATABASE IF NOT EXISTS 를 실행한다.
        DB_AUTO_CREATE_DATABASE=false 로 끌 수 있다 (운영에서 계정에 권한을 안 주는 경우). */
-    if (config.db.autoCreateDatabase !== false) {
+    const independent = config.ha?.topology === 'independent' && (config.ha?.enabled || config.ha?.mode === 'active-standby');
+    if (!independent && config.db.autoCreateDatabase !== false) {
       await ensureDatabaseExists(config, logger);
 
       /* ★ v1.10.17 — 예제용 별도 스키마.
@@ -210,7 +211,7 @@ export async function initDb() {
     //   - namedPlaceholders : SQL 파일의 :name 바인딩을 드라이버가 이스케이프 (SQL injection 차단)
     //   - allowPublicKeyRetrieval 미사용, multipleStatements 기본 false 유지 (스택 쿼리 차단)
     //   - ssl: DB_SSL=true 이면 TLS. 서버 인증서는 OS 신뢰 저장소로 검증 (rejectUnauthorized 기본 true)
-    pool = createPool({
+    const poolOptions = {
       host: config.db.host,
       port: config.db.port,
       user: config.db.user,
@@ -230,7 +231,8 @@ export async function initDb() {
       idleTimeout: 600,
       minDelayValidation: 500,
       leakDetectionTimeout: 60_000,
-    });
+    };
+    pool = independent ? (await import('../core/ha/writerPool.js')).createWriterPool(config,activeTransport.clientCa,poolOptions,createPool) : createPool(poolOptions);
     adapter = 'mariadb';
     logger.info(
       `[DB] mariadb pool ready ${config.db.host}:${config.db.port}/${config.db.database} ` +
@@ -240,7 +242,7 @@ export async function initDb() {
     //  ⚠ v1.7.2: 예전에는 풀 획득 타임아웃(10초)을 그대로 기다렸다. 비밀번호가 틀리면
     //    이 확인 + 마이그레이션 + 관리자 생성 + 보안 점검이 각각 10초씩 걸려 기동에 50초가 걸렸다.
     //    → 확인은 3초 안에 끝내고, 실패하면 이후 DB 단계는 건너뛴다 (요청 시점에 다시 시도됨).
-    const fallback = config.db.fallbackToSqlite !== false;
+    const fallback = !independent && config.db.fallbackToSqlite !== false;
     try {
       const probe = Promise.race([
         (async () => {
@@ -264,6 +266,10 @@ export async function initDb() {
         logger.info(`[DB] sqlite fallback ready: ${file}`);
         dbStatus = { available: true, adapter: 'sqlite', error: null, hint: null };
       } else {
+        if (independent) {
+          await pool.end();
+          throw Error('Cannot start independent HA without a verified database writer: ' + e.message);
+        }
         logger.error(`[DB] mariadb connection failed — ${e.message}`);
         dbStatus = {
           available: false,
@@ -536,6 +542,8 @@ async function executeCore(sql, params = {}) {
           insertId: typeof res.insertId === 'bigint' ? Number(res.insertId) : res.insertId,
           meta: res,
         };
+      } catch (error) {
+        throw pool.errorForConnection?.(error,conn) ?? error;
       } finally {
         conn.release();
       }
@@ -632,6 +640,8 @@ async function executeListCore(sql, params = {}, pageOpts = {}) {
         rows,
         header: { total, page, perPage, totalPages: Math.ceil(total / perPage) },
       };
+    } catch (error) {
+      throw pool.errorForConnection?.(error,conn) ?? error;
     } finally {
       conn.release();
     }
@@ -695,7 +705,7 @@ export async function transaction(fn) {
       return result;
     } catch (e) {
       try { await conn.rollback(); } catch { /* ignore */ }
-      throw e;
+      throw pool.errorForConnection?.(e,conn) ?? e;
     } finally {
       conn.release();
     }

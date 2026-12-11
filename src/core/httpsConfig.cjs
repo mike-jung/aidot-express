@@ -49,7 +49,7 @@ function writePrivateFile(file, content) {
     fs.writeFileSync(descriptor, content);
   } finally { fs.closeSync(descriptor); }
 }
-function saveTlsSettings(file, settings) {
+function saveTlsSettings(file, settings, { expectedPrevious, allowHosts = [] } = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const lock = `${file}.https-write.lock`;
   let fd;
@@ -59,12 +59,20 @@ function saveTlsSettings(file, settings) {
   try {
     if (fs.existsSync(file) && (!fs.lstatSync(file).isFile() || fs.lstatSync(file).isSymbolicLink())) throw new Error('The active .env must be a regular file');
     const before = fs.existsSync(file) ? fs.readFileSync(file) : null;
+    if (expectedPrevious !== undefined && ((before === null) !== (expectedPrevious === null) || (before && !before.equals(expectedPrevious))))
+      throw new Error('The .env changed during certificate generation. Check it and retry');
     const lines = before ? decodeEnv(before).split(/\r?\n/) : [];
     const replacements = new Map(Object.entries(ENV_KEYS).map(([key, name]) => [name, `${name}=${quoteValue(key === 'enabled' ? !!settings.enabled : settings[key])}`]));
+    const existingHosts = before && dotenv.parse(decodeEnv(before)).ALLOWED_HOSTS;
+    if (existingHosts && allowHosts.length) {
+      const combined = [...new Set([...existingHosts.split(',').map(v=>v.trim()).filter(Boolean), ...allowHosts])];
+      replacements.set('ALLOWED_HOSTS', 'ALLOWED_HOSTS=' + quoteValue(combined.join(',')));
+    }
+    const keys = new Set(replacements.keys());
     // Remove duplicate active assignments to avoid an old trailing value winning.
     const result = lines.flatMap(line => {
       const key = /^\s*(?:export\s+)?([A-Z_][A-Z0-9_]*)\s*=/.exec(line)?.[1];
-      if (!Object.values(ENV_KEYS).includes(key)) return [line];
+      if (!keys.has(key)) return [line];
       if (!replacements.has(key)) return [];
       const next = replacements.get(key); replacements.delete(key); return [next];
     });
@@ -87,4 +95,4 @@ function saveTlsSettings(file, settings) {
     fs.closeSync(fd); fs.unlinkSync(lock);
   }
 }
-module.exports = { decodeEnv, readEnv, envPath, readTlsSettings, protectPath, saveTlsSettings };
+module.exports = { decodeEnv, readEnv, envPath, readTlsSettings, protectPath, quoteValue, writePrivateFile, saveTlsSettings };

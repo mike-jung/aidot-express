@@ -3,7 +3,14 @@ import { useI18n } from '../composables/useI18n';
 import {ref,reactive,toRaw,onMounted,onBeforeUnmount} from 'vue';
 import {useRouter} from 'vue-router';
 import {useAuthStore} from '../stores/auth';
+import {useUiFlagsStore} from '../stores/uiFlags';
 import http from '../api/http';
+import { defineAsyncComponent } from 'vue';
+const licenseOpen=ref(false), supportOpen=ref(false);
+const uiFlags=useUiFlagsStore();
+const RemoteSupport=defineAsyncComponent(()=>import('../views/RemoteSupport.vue'));
+const enterpriseEdition=typeof __AIDOT_EDITION__!=='undefined' && __AIDOT_EDITION__==='full';
+const ProductLicense=defineAsyncComponent(()=>import('../views/ProductLicense.vue'));
 const { t } = useI18n();
 const auth=useAuthStore(),router=useRouter(),rows=ref([]),after=ref(''),next=ref(null),history=ref([]),error=ref(''),message=ref(''),busy=ref(false),proof=ref(null),otp=ref(''),result=ref('');
 const account=reactive({name:'',username:'',email:'',password:''}),password=reactive({currentPassword:'',newPassword:''});
@@ -21,13 +28,18 @@ async function execute(){busy.value=true;error.value='';try{const pending=proof.
 async function logout(){proof.value=null;result.value='';await auth.logout();await router.replace('/login');}
 let lastActivity=0;
 function activity(event){if(!event.isTrusted||Date.now()-lastActivity<30000)return;lastActivity=Date.now();http.post('/api/admin/auth/activity').catch(()=>{});}
-onMounted(()=>{load();document.addEventListener('pointerdown',activity);document.addEventListener('keydown',activity);});
+onMounted(()=>{load(); if (!uiFlags.loaded) uiFlags.load();document.addEventListener('pointerdown',activity);document.addEventListener('keydown',activity);});
 onBeforeUnmount(()=>{document.removeEventListener('pointerdown',activity);document.removeEventListener('keydown',activity);proof.value=null;result.value='';account.password=password.currentPassword=password.newPassword='';});
 </script>
 <template>
   <div class="min-vh-100 bg-body-tertiary">
     <header class="text-white py-3" style="background:#133665"><div class="container d-flex align-items-center justify-content-between"><h1 class="h4 mb-0">{{t('securityCommon.consoleTitle')}}</h1><button class="btn btn-outline-light btn-sm" @click="logout">{{t('securityCommon.logout')}}</button></div></header>
     <main class="container py-4">
+      <button v-if="enterpriseEdition && auth.user?.role==='admin'" type="button" class="btn btn-outline-secondary mb-3" @click="licenseOpen=true">{{t('productPermit.title')}}</button>
+      <button v-if="enterpriseEdition && auth.user?.role==='admin' && uiFlags.remoteSupportEnabled"
+        type="button" class="btn btn-outline-primary mb-3 ms-2" :aria-expanded="supportOpen" @click="supportOpen=!supportOpen">{{t('menu.remoteSupport')}}</button>
+      <RemoteSupport v-if="supportOpen && uiFlags.remoteSupportEnabled" class="mb-4" />
+      <ProductLicense v-if="licenseOpen" @close="licenseOpen=false" />
       <p>{{t('securityCommon.signedInAs')}} {{auth.user?.name||auth.user?.id}}</p>
       <div v-if="error" class="alert alert-danger" role="alert">{{error}}</div><div v-if="message" class="alert alert-success" role="status">{{message}}</div>
       <div v-if="result" class="alert alert-warning text-break"><output>{{result}}</output><button class="btn btn-sm btn-outline-dark ms-3" @click="result=''">{{t('securityCommon.close')}}</button></div>

@@ -1,8 +1,9 @@
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick, defineAsyncComponent } from 'vue';
 // ★ v1.10.0 — 다국어 (메뉴 라벨)
 import { useI18n } from '../composables/useI18n';
 import { useFormat } from '../composables/useFormat';
+import ConsoleGlyph from '../components/ConsoleGlyph.vue';
 import { RouterLink, RouterView, useRouter, useRoute } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import { useAuthStore } from '../stores/auth';
@@ -44,6 +45,9 @@ const rememberSidebar = ref(readPref(PREF_KEYS.rememberSidebar, false));
 const collapsed = ref(rememberSidebar.value ? readPref(PREF_KEYS.sidebarCollapsed, false) : false);
 watch(collapsed, (v) => { if (rememberSidebar.value) writePref(PREF_KEYS.sidebarCollapsed, v); });
 const auth = useAuthStore();
+const licenseOpen=ref(false);
+const enterpriseEdition=typeof __AIDOT_EDITION__!=='undefined' && __AIDOT_EDITION__==='full';
+const ProductLicense=defineAsyncComponent(()=>import('../views/ProductLicense.vue'));
 const pwBannerDismissed = ref(false);   // 세션 내에서만 닫힘 (새로고침하면 다시 표시)
 
 /* 서버 버전 — /health 는 인증이 필요 없고 build-info.json 의 값을 그대로 준다 */
@@ -65,6 +69,9 @@ onMounted(async () => {
 });
 const { user } = storeToRefs(auth);
 const uiFlags = useUiFlagsStore();
+const AiSetup = defineAsyncComponent(() => import('../views/MciAiSetup.vue'));
+const setupRef = ref(null);
+const canSetupAi = computed(() => uiFlags.aiSetupAvailable && ['127.0.0.1','localhost','[::1]'].includes(location.hostname));
 
 /* ★ v1.39.0 — 실행 방식 배지 */
 const runMode = computed(() => uiFlags.flags?.runMode || null);
@@ -118,6 +125,7 @@ const menuGroups = computed(() => ([
     { name: 'monitoring', path: '/monitoring', label: t('menu.monitoring'), icon: 'bi-activity' },
   ]},
   { group: 'Channel', items: [
+    { name: 'integration-assistant', path: '/controllers/integration-assistant', label: t('menu.integrationAssistant'), icon: 'bi-bezier2', requiresFlag: 'mciLabEnabled' },
     { name: 'controllers', path: '/controllers', label: t('menu.controller'), icon: 'bi-diagram-3' },
     { name: 'services',    path: '/services',    label: t('menu.service'),   icon: 'bi-gear' },
     { name: 'sqls',        path: '/sqls',        label: t('menu.sql'),     icon: 'bi-database' },
@@ -138,6 +146,10 @@ const menuGroups = computed(() => ([
     { name: 'scenarios',  path: '/scenarios',  label: t('menu.scenarioTest'), icon: 'bi-collection-play' },
   ]},
   { group: 'Management', items: [
+    ...(enterpriseEdition ? [{
+      name: 'remote-support', path: '/remote-support', label: t('menu.remoteSupport'),
+      icon: 'bi-display', requiresFlag: 'remoteSupportEnabled', requiresRole: 'admin',
+    }] : []),
     { name: 'access-stats', path: '/access-stats', label: t('menu.accessStats'),   icon: 'bi-graph-up-arrow' },
     { name: 'logFiles',     path: '/log-files',    label: t('menu.logFiles'),        icon: 'bi-journal-text' },
         { name: 'logs',         path: '/logs',         label: t('menu.logs'),   icon: 'bi-journal-text', requiresRole: 'admin' },
@@ -328,7 +340,7 @@ onMounted(() => {
     <!-- 좁은 화면에서 드로어가 열려 있으면 본문을 덮는 백드롭 -->
     <div v-if="isNarrow && drawerOpen" class="sidebar-backdrop" @click="drawerOpen = false"></div>
 
-    <aside class="sidebar" :class="{ collapsed, 'drawer-open': drawerOpen }">
+    <aside class="sidebar pinned" :class="{ collapsed: collapsed && !isNarrow, 'drawer-open': drawerOpen }" :inert="isNarrow && !drawerOpen" @keydown.esc="drawerOpen = false">
       <div class="brand">
         <div class="brand-logo" v-html="logoSvg"></div>
         <span>Aidot Express</span>
@@ -361,8 +373,10 @@ onMounted(() => {
             :to="m.path"
             class="menu-item"
             :class="{ active: route.name === m.name }"
+            :aria-label="m.label" :title="collapsed && !isNarrow ? m.label : undefined"
+            @click="drawerOpen = false"
           >
-            <i class="bi" :class="m.icon"></i>
+            <ConsoleGlyph :name="m.name" />
             <span>{{ m.label }}</span>
           </RouterLink>
         </template>
@@ -382,7 +396,7 @@ onMounted(() => {
     <div class="main">
       <div class="topbar">
         <!-- 좁은 화면에서는 사이드바가 서랍으로 뜨므로 여는 단추가 본문 쪽에 있어야 한다 -->
-        <button v-if="isNarrow" class="toggle-btn" @click="onToggleSidebar"
+        <button v-if="isNarrow" class="toggle-btn" @click="onToggleSidebar" :aria-expanded="drawerOpen" :aria-label="t('mainLayout.k14')"
                 :title="drawerOpen ? t('mainLayout.k13') : t('mainLayout.k14')">
           <i class="bi bi-list"></i>
         </button>
@@ -420,6 +434,10 @@ onMounted(() => {
               <span v-if="auth.user?.mustChangePassword"
                     class="badge bg-warning text-dark ms-auto">{{ t('mainLayout.k2') }}</span>
             </button>
+            <button v-if="canSetupAi" class="user-menu-item" role="menuitem" @click="closeUserMenu(); setupRef?.open()">
+              <i class="bi bi-cpu me-2"></i>{{ t('integrationAssistant.setup.aiSettings') }}
+            </button>
+            <button v-if="enterpriseEdition && auth.user?.role === 'admin'" class="user-menu-item" role="menuitem" @click="closeUserMenu();licenseOpen=true"><i class="bi bi-key me-2"></i>{{t('productPermit.title')}}</button>
             <div class="user-menu-sep"></div>
             <button class="user-menu-item text-danger" role="menuitem" @click="onLogout">
               <i class="bi bi-box-arrow-right me-2"></i>{{ t('mainLayout.k3') }}
@@ -441,12 +459,14 @@ onMounted(() => {
           </div>
           <button type="button" class="btn-close ms-2" :aria-label="t('mainLayout.k10')" @click="pwBannerDismissed = true"></button>
         </div>
+        <AiSetup v-if="canSetupAi" ref="setupRef" />
         <RouterView />
       </div>
     </div>
 
     <!-- v1.7.5: 설정 대화상자 -->
     <SettingsDialog :open="showSettings" @close="showSettings = false" @prefs-changed="onPrefsChanged" />
+    <ProductLicense v-if="licenseOpen" @close="licenseOpen=false" />
 
     <!-- v1.7.8: 빠른 이동 팔레트 -->
     <CommandPalette :open="paletteOpen" :menu="allVisibleItems" @close="paletteOpen = false" />

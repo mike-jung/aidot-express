@@ -6,6 +6,23 @@ TLS 1.2 is the minimum. Authentication cookies are automatically marked Secure w
 
 ## Quick start
 
+### 서버에서 접속 주소와 인증서 자동 설정
+
+Ubuntu 서버 설치본은 `bash start.sh --data-dir /srv/aidot --bind 0.0.0.0`, Windows 설치본은 `start.cmd --data-dir D:\AidotData --bind 0.0.0.0`로 시작한다. 현장 IP를 따로 입력할 필요가 없다. 일반 서버는 실제 네트워크 인터페이스와 컴퓨터 이름에서 SAN을 정하고, 추가로 localhost·127.0.0.1·::1을 포함한다. `--bind`를 생략하면 로컬 접속용 주소를 유지한다. IPv6 수신이 필요한 서버는 운영 정책에 따라 `--bind ::`로 설정한다.
+
+콘솔이나 클라이언트가 있는 PC로 **데이터 폴더의 `client` 폴더만** 전달한다. `client.env`에는 접속 URL과 `ca.crt` 상대 경로가 들어 있다. 두 파일을 같은 폴더에 두고 클라이언트가 해당 환경 파일을 사용하도록 설정한다. 브라우저는 조직의 인증서 배포 절차에 따라 공개 CA를 신뢰한다. 공유할 파일에 `.env`, `*.key`, 서버 데이터 폴더 전체를 포함하지 않는다.
+
+자동 설치한 일반 서버는 재시작 시 같은 인증서를 재사용한다. 서버의 주소가 바뀌거나 서버 인증서 만료가 14일 이내이면 새 서버 인증서를 발급한다. 이때 기존 사이트 CA와 개인 키는 보호된 서버 폴더에 유지되어 클라이언트의 CA 신뢰가 지속된다. 대표 접속 IP가 변경되면 갱신된 `client.env`를 클라이언트에 반영한다. 관리자가 지정한 인증서와 자동관리 기록이 없는 기존 설치의 인증서는 자동 교체 대상에서 제외된다.
+
+특정 주소가 필요한 경우 신규 설치 명령에 `--ip 192.168.10.20,2001:db8::20`을 추가할 수 있다. 기존 설정에서 주소를 명시하여 교체하려면 프로젝트 또는 설치본의 앱 폴더에서 아래 명령을 사용한다. 첫 명령은 해당 SAN이 이미 있으면 재사용한다. 직접 교체가 필요한 경우에만 `--renew`를 추가한다. 수동 재발급은 새 CA를 생성하므로 새 `ca.crt`를 클라이언트에 전달한다. 완료 후 서버를 재시작한다.
+
+```sh
+node scripts/https-cert.mjs --env /srv/aidot/.env --ip 192.168.10.20 --apply
+node scripts/https-cert.mjs --env /srv/aidot/.env --ip 192.168.10.20 --check
+```
+
+명령 결과의 `fingerprint256`는 서버 인증서, `caFingerprint256`는 CA의 SHA-256 지문이다. IP 주소가 SAN의 iPAddress와 일치해야 도메인 없이 일반 TLS 검증이 성공한다. [RFC 9525](https://www.rfc-editor.org/rfc/rfc9525.html)
+
 After installing the release dependencies with `npm ci`, run this from the project directory:
 
 ```powershell
@@ -29,7 +46,7 @@ Without `--apply`, the command generates certificates and prints their paths for
 `https:check` validates configuration, PEM files, key matching, certificate validity and SAN identity; it does not prove that a remote service is reachable.
 
 No OpenSSL installation is required. Node WebCrypto and `@peculiar/x509` generate a 3072-bit RSA private CA and a separate serverAuth certificate with DNS/IP SANs.
-The CA signing key is non-exportable and is never saved. A generation is intended for initial/private setup: generating again creates a new CA and requires trusting that new CA on clients.
+Standalone certificate commands create a one-use CA without saving its signing key. The managed service installer keeps its private CA signing key in its protected server data directory so it can renew IP certificates with the same CA.
 The default leaf lifetime is 90 days (allowed range: 1–365 days). Set a renewal reminder before expiry.
 
 ## Settings screen

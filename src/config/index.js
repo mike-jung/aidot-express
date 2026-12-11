@@ -288,13 +288,24 @@ const dotenvOverrides = {
     ha:            process.env.FEATURE_HA === 'true' || process.env.FEATURE_HA === '1',
   },
   ha: {
-    mode: process.env.HA_MODE || undefined,
+    mode: process.env.HA_MODE || (['true', '1'].includes(process.env.HA_ENABLED) ? 'active-standby' : undefined),
     enabled: process.env.HA_ENABLED === 'true' || process.env.HA_ENABLED === '1',
     nodeId: process.env.HA_NODE_ID || undefined,
     preferred: process.env.HA_PREFERRED === 'true' || process.env.HA_PREFERRED === '1',
     peerUrl: process.env.HA_PEER_URL || undefined,
     secret: process.env.HA_SECRET || undefined,
     roleHook: process.env.HA_ROLE_HOOK || undefined,
+    topology: process.env.HA_TOPOLOGY || 'embedded',
+    peerNodeId: process.env.HA_PEER_NODE_ID,
+    localControlUrl: process.env.HA_DB_LOCAL_CONTROL_URL,
+    peerControlUrl: process.env.HA_DB_PEER_CONTROL_URL,
+    localDbHost: process.env.HA_DB_LOCAL_HOST,
+    peerDbHost: process.env.HA_DB_PEER_HOST,
+    peerDbPort: Number(process.env.HA_DB_PEER_PORT || 3306),
+    localServerId: Number(process.env.HA_DB_LOCAL_SERVER_ID || 0),
+    peerServerId: Number(process.env.HA_DB_PEER_SERVER_ID || 0),
+    databaseUser: process.env.HA_DB_USER || undefined,
+    databasePassword: process.env.HA_DB_PASSWORD || undefined,
     anchors: process.env.HA_ANCHORS ? process.env.HA_ANCHORS.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
     witness: {
       mode: process.env.HA_WITNESS_MODE || undefined,
@@ -550,6 +561,17 @@ if (!process.env.ALLOWED_HOSTS && process.env.ELECTRON_USER_DATA && activeTransp
 if (config.server.allowedHosts.some((host) => !/^[a-z0-9.-]+$/.test(host) && !(host.startsWith('[') && host.endsWith(']') && isIP(host.slice(1, -1)) === 6))) throw new Error('ALLOWED_HOSTS must contain exact hostnames without schemes or ports');
 const editionPackage = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 config.edition = editionPackage.aidotEdition || 'full';
+// An installed Full server always resolves the bundled module relative to this
+// release, even when an older service profile contains an absolute add-on path.
+// Only an explicitly configured local HTTP development harness can use an override.
+const localBoard = config.env === 'development' && !activeTransport.enabled
+  && ['127.0.0.1','localhost','::1'].includes(config.server.host) && process.env.AIDOT_BOARD_ADDON_DIR;
+const boardEnabled = config.edition === 'full' && /^(?:true|1)$/i.test(process.env.AIDOT_BOARD_ENABLED ?? 'true');
+if (boardEnabled && activeTransport.enabled) {
+  process.env.AIDOT_BOARD_ADDON_DIR = fileURLToPath(new URL('../../lib/admin/board', import.meta.url));
+} else if (!boardEnabled || !localBoard) {
+  delete process.env.AIDOT_BOARD_ADDON_DIR;
+}
 if (config.edition === 'public') {
   config.mci.enabled = false;
   config.mci.generatorEnabled = false;

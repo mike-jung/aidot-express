@@ -3,7 +3,7 @@
  * scripts/start.mjs — `npm start` 한 번으로 전부 준비해서 서버를 띄우는 오케스트레이터.
  *
  *  순서
- *   0) Node 버전 확인 (>= 22.19)
+ *   0) Node.js LTS 보안 패치 기준 확인
  *   1) 필수 의존성과 실제 native 동작을 확인. online 모드에서만 ci/install 및 승인된 빌드 실행
  *   2) .env 가 없으면 SQLite 기본값과 랜덤 시크릿으로 생성, 기존 설정은 그대로 보존
  *   2a) 실제 서버 설정/TLS 검증 — 인증서 누락 시 콘솔 빌드 전에 복구 방법 안내
@@ -24,6 +24,8 @@
  *  상태 파일: .cache/*.hash (git 에 포함하지 않음)
  */
 import fs from 'node:fs';
+import { assertSecureNode } from '../src/core/nodeSecurity.cjs';
+import { serverRuntime } from '../src/core/serverRuntime.cjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
@@ -76,11 +78,15 @@ const writeHash = (name, v) => { fs.mkdirSync(cacheDir, { recursive: true }); fs
 
 /* 0) Node 버전 */
 {
-  const [maj, min] = process.versions.node.split('.').map(Number);
-  if (maj < 22 || (maj === 22 && min < 19)) {
-    warn(`Node.js ${process.versions.node} detected. This release requires Node.js 22.19 or later. https://nodejs.org`);
-    process.exit(1);
+  const exec = serverRuntime(root);
+  if (exec !== process.execPath) {
+    const env = {...process.env, PATH: path.dirname(exec) + path.delimiter + process.env.PATH};
+    delete env.npm_execpath;
+    const r = spawnSync(exec,process.argv.slice(1),{stdio:'inherit',env});
+    if (r.error) throw r.error;
+    process.exit(r.status ?? 1);
   }
+  assertSecureNode();
   log(`Node.js ${process.versions.node} OK`);
 }
 

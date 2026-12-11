@@ -53,13 +53,17 @@ const state = {
 const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidot-el-'));
 
 class FakeWebContents {
-  constructor(win) { this.win = win; this.url = ''; this.listeners = new Map(); this.devToolsOpen = false; }
+  constructor(win) {
+    this.win = win; this.url = ''; this.listeners = new Map(); this.devToolsOpen = false;
+    this.mainFrame = { url:'' };
+    this.session = { setPermissionRequestHandler() {}, setPermissionCheckHandler() {}, setCertificateVerifyProc() {} };
+  }
   on(ev, fn) {
     this.listeners.set(ev, fn);
     if (ev === 'will-navigate') state.willNavigate = fn;
     return this;
   }
-  setWindowOpenHandler(fn) { state.windowOpenHandler = fn; }
+  setWindowOpenHandler(fn) { this.windowOpenHandler = fn; }
   getURL() { return this.url; }
   toggleDevTools() { this.devToolsOpen = !this.devToolsOpen; }
   emit(ev, ...args) { const fn = this.listeners.get(ev); if (fn) fn(...args); }
@@ -72,13 +76,19 @@ class FakeBrowserWindow {
     this.events = new Map();
     state.windows.push(this);
   }
-  loadFile(f) { this.loaded = { type: 'file', value: f }; this.emitOnce('ready-to-show'); return Promise.resolve(); }
-  loadURL(u) { this.loaded = { type: 'url', value: u }; this.webContents.url = u; this.emitOnce('ready-to-show'); return Promise.resolve(); }
+  loadFile(f) {
+    this.loaded = { type:'file', value:f }; this.webContents.mainFrame.url = require('node:url').pathToFileURL(f).href;
+    this.emitOnce('ready-to-show');
+    if (f.endsWith('initial-password.html')) setImmediate(() => this.close());
+    return Promise.resolve();
+  }
+  loadURL(u) { this.loaded = { type: 'url', value: u }; this.webContents.mainFrame.url = this.webContents.url = u; this.emitOnce('ready-to-show'); return Promise.resolve(); }
   once(ev, fn) { this.events.set(ev, fn); if (ev === 'ready-to-show' && this.loaded) fn(); return this; }
   on(ev, fn) { this.events.set(ev, fn); return this; }
   emitOnce(ev, ...a) { const fn = this.events.get(ev); if (fn) fn(...a); }
   show() { this.visible = true; } hide() { this.visible = false; }
-  close() { this.destroyed = true; }
+  close() { this.destroyed = true; this.emitOnce('closed'); }
+  setMenuBarVisibility() {}
   focus() {} restore() {}
   isDestroyed() { return this.destroyed; }
   isVisible() { return this.visible; }
@@ -113,7 +123,7 @@ const fakeElectron = {
       const opts = b || a;
       state.dialogs.push(opts);
       // '서버 종료' 확인 대화상자에는 항상 [종료] 선택
-      return { response: Array.isArray(opts.buttons) && opts.buttons.length > 1 ? 1 : 0 };
+      return { response: opts.title === '서버 종료 확인' ? 1 : 0 };
     },
   },
   Notification: class { constructor(o) { state.notifications.push(o); } show() {} static isSupported() { return true; } },
@@ -123,7 +133,7 @@ const fakeElectron = {
     openPath: (p) => { state.openedPaths.push(p); return Promise.resolve(''); },
     showItemInFolder: (p) => { state.openedPaths.push(p); },
   },
-  ipcMain: { handle: (ch, fn) => state.ipcHandlers.set(ch, fn) },
+  ipcMain: { handle: (ch, fn) => state.ipcHandlers.set(ch, fn), removeHandler: ch => state.ipcHandlers.delete(ch), on() {}, removeAllListeners() {} },
 };
 
 // require('electron') 을 가짜로 치환
@@ -146,10 +156,24 @@ const waitFor = async (fn, ms, label) => {
   console.log(`electron-smoke → ${projectRoot}`);
   console.log(`  userData=${userDataDir}`);
 
+  const sockets = await Promise.all([0,1].map(async () => {
+    const server = require('node:net').createServer();
+    await new Promise(r => server.listen(0,'127.0.0.1',r));
+    return server;
+  }));
+  const [port,control] = sockets.map(server => server.address().port);
+  await Promise.all(sockets.map(server => new Promise(r => server.close(r))));
+  const envFile = path.join(userDataDir,'.env');
+  const credentials = require('node:crypto').randomBytes(24).toString('base64url') + 'a9!Z';
+  fs.writeFileSync(envFile, ['NODE_ENV=development','DB_TYPE=sqlite','DB_FILE='+path.join(userDataDir,'qa.db').replaceAll('\\','/'),
+    'PORT='+port,'CONTROL_PORT='+control,'HTTPS_ENABLED=false','DB_SAMPLES=all','ADMIN_INITIAL_PASSWORD='+credentials,
+    'AUTH_ACCESS_SECRET='+require('node:crypto').randomBytes(40).toString('hex')].join('\n')+'\n');
+  Object.assign(process.env,{ AIDOT_ENV_FILE:envFile, AIDOT_ENV_EXCLUSIVE:'true', AIDOT_DATA_DIR:userDataDir, NODE_ENV:'development' });
+  process.on('exit', () => { fs.rmSync(userDataDir,{recursive:true,force:true,maxRetries:3}); });
   require(path.join(projectRoot, 'electron', 'main.cjs'));
 
   check('app.setName("Aidot Express") 호출', state.appName === 'Aidot Express', state.appName);
-  check('AppUserModelId 설정', state.appUserModelId === 'com.aidot.express', state.appUserModelId);
+  check('개발용 AppUserModelId 설정', state.appUserModelId === 'com.aidot.express.Development', state.appUserModelId);
   check('Chromium lang=ko-KR 스위치', state.switches.includes('lang=ko-KR'), state.switches.join(','));
 
   // 스플래시는 즉시 생성됨
@@ -171,7 +195,8 @@ const waitFor = async (fn, ms, label) => {
   const loadedUrl = mainWin.loaded?.value || '';
   check('메인 윈도우가 로컬 서버 URL 로드', /^http:\/\/127\.0\.0\.1:\d+\/$/.test(loadedUrl), loadedUrl);
 
-  const info = await state.ipcHandlers.get('app:info')();
+  const event = { sender:mainWin.webContents, senderFrame:mainWin.webContents.mainFrame };
+  const info = await state.ipcHandlers.get('app:info')(event);
   check('IPC app:info — serverReady/port', info.serverReady === true && Number(info.port) > 0, JSON.stringify(info));
   check('로드 URL 의 포트 == ready 포트', loadedUrl.includes(`:${info.port}/`), `${loadedUrl} vs ${info.port}`);
 
@@ -189,20 +214,20 @@ const waitFor = async (fn, ms, label) => {
 
   // 외부 URL 정책
   const beforeExt = state.openedExternal.length;
-  const denyFile = state.windowOpenHandler({ url: 'file:///etc/passwd' });
+  const denyFile = mainWin.webContents.windowOpenHandler({ url: 'file:///etc/passwd' });
   check('새 창: file: 스킴 차단', denyFile?.action === 'deny' && state.openedExternal.length === beforeExt, JSON.stringify(state.openedExternal.slice(beforeExt)));
-  const denyHttps = state.windowOpenHandler({ url: 'https://example.com/docs' });
+  const denyHttps = mainWin.webContents.windowOpenHandler({ url: 'https://example.com/docs' });
   check('새 창: https 는 기본 브라우저로 위임', denyHttps?.action === 'deny' && state.openedExternal.at(-1) === 'https://example.com/docs', state.openedExternal.at(-1));
 
   let prevented = false;
-  state.willNavigate({ preventDefault: () => { prevented = true; } }, 'https://evil.example.com/');
+  mainWin.webContents.emit('will-navigate',{ preventDefault: () => { prevented = true; } }, 'https://example.com/');
   check('내비게이션: 외부 사이트 차단', prevented === true, '');
   prevented = false;
-  state.willNavigate({ preventDefault: () => { prevented = true; } }, `http://127.0.0.1:${info.port}/dashboard`);
+  mainWin.webContents.emit('will-navigate',{ preventDefault: () => { prevented = true; } }, `http://127.0.0.1:${info.port}/dashboard`);
   check('내비게이션: 로컬 서버는 허용', prevented === false, '');
 
   const openExt = state.ipcHandlers.get('app:open-external');
-  const bad = await openExt({}, 'ms-msdt:/id');
+  const bad = await openExt(event, 'ms-msdt:/id');
   check('IPC open-external: 위험 스킴 거부', bad === false, String(bad));
 
   /* ── 실시간(SSE) — Electron 이 fork 한 서버에서도 스트림이 동작해야 한다 ──
@@ -252,7 +277,7 @@ const waitFor = async (fn, ms, label) => {
     // 관리자 티켓 인증 경로 (콘솔이 실제로 쓰는 방식)
     const login = await fetch(`${base}/api/admin/auth/login`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'admin', password: 'admin1234' }),
+      body: JSON.stringify({ username: 'admin', password: credentials }),
     }).then((r) => r.json()).catch(() => null);
     const token = login?.data?.accessToken;
     check('관리자 로그인(스모크 환경)', !!token, JSON.stringify(login)?.slice(0, 120));

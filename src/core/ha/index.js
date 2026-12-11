@@ -5,4 +5,5 @@ export function initHa() { return disabledAgent; }
 export function getAgent() { return disabledAgent; }
 export function isActive() { return disabledAgent.isActive(); }
 
-export default { initHa, getAgent, isActive };
+export async function openDurableQueue() { return null; }
+export default { initHa, getAgent, isActive, openDurableQueue };

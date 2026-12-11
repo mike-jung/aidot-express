@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { assertSecureNode } from '../../src/core/nodeSecurity.cjs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
@@ -6,17 +7,22 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import AdmZip from 'adm-zip';
-import { publicEntries, readPolicy, verifyPublicAssets, scanEntries, walkFiles, forbiddenLocalPath } from '../publish/policy.mjs';
+import { publicEntries, readPolicy, verifyPublicAssets, scanEntries, walkFiles, forbiddenFullPath } from '../publish/policy.mjs';
 import { installedDependenciesMatch, npmCommand } from '../startup-dependencies.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const hash = b => crypto.createHash('sha256').update(b).digest('hex');
 const runtime = name => ['package.json', 'package-lock.json', 'LICENSE', 'NOTICE', '.env.example'].includes(name)
   || /^(src|lib|public|mci-server)\//.test(name)
-  || ['client/socket-rest.mjs', 'scripts/bxp-adapter.mjs', 'scripts/bxp-inspect.mjs'].includes(name)
+  || ['client/socket-rest.mjs', 'scripts/bxp-adapter.mjs', 'scripts/bxp-inspect.mjs', 'scripts/https-cert.mjs'].includes(name)
   || name === 'scripts/startup-dependencies.mjs'
   || /^scripts\/server\/(?:config|run|health)\.mjs$/.test(name);
-export function selectFiles(sourceRoot, edition) {
+function isServerAsset(name,platform) {
+  if (!name.startsWith("lib/admin/board/")) return true;
+  const rel=name.slice("lib/admin/board/".length);
+  return /^(?:native\/)?[\w-]+\.mjs$/.test(rel) || rel === (platform==="win32" ? "native/windows/AidotBoardHost.exe" : "native/linux/host.py");
+}
+export function selectFiles(sourceRoot, edition, platform=process.platform) {
   const pkg = JSON.parse(fs.readFileSync(path.join(sourceRoot, 'package.json'), 'utf8'));
   if (!['public','full'].includes(edition) || (edition === 'full' && pkg.aidotEdition === 'public')) throw new Error('The requested edition is unavailable');
   let files;
@@ -25,7 +31,7 @@ export function selectFiles(sourceRoot, edition) {
     const assets = verifyPublicAssets(sourceRoot, pkg.version, pkg.aidotEdition === 'public' && !fs.existsSync(path.join(sourceRoot, 'admin-client/dist-public')) ? 'dist' : 'dist-public'); scanEntries(sourceRoot, assets);
     files = [...all.filter(e => runtime(e.destination)), ...assets];
   } else {
-    files = walkFiles(sourceRoot).filter(n => runtime(n) && !forbiddenLocalPath(n)
+    files = walkFiles(sourceRoot).filter(n => runtime(n) && !forbiddenFullPath(n) && isServerAsset(n, platform)
       && !/^mci-server\/samples\//.test(n) && !/\.(?:ts|tsx|map)$/.test(n)).map(n => ({ source:n, destination:n }));
     const assets = path.join(sourceRoot, 'admin-client/dist');
     const marker = JSON.parse(fs.readFileSync(path.join(assets, 'aidot-edition.json'), 'utf8'));
@@ -88,7 +94,8 @@ export async function main(args=process.argv.slice(2)) {
   if (process.arch !== 'x64' && !values.plan) throw new Error('This release supports x64 builders only');
   const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));
   if (values.full && pkg.aidotEdition === 'public') throw new Error('Full sources are not present');
-  if (values.plan) { console.log(JSON.stringify({edition,platform,version:pkg.version,dependenciesMode,bundledNode:true,bundledNpm:true,files:selectFiles(root,edition).map(e=>e.destination),electron:false},null,2)); return; }
+  if (values.plan) { console.log(JSON.stringify({edition,platform,version:pkg.version,dependenciesMode,bundledNode:true,bundledNpm:true,files:selectFiles(root,edition,platform).map(e=>e.destination),electron:false},null,2)); return; }
+  assertSecureNode();
   if (platform !== process.platform) throw new Error('Build on the target OS so native modules match Node.js; use Windows for win32 and Linux/WSL for linux');
   if (values.installer && platform !== 'win32') throw new Error('--installer requires a Windows builder with standalone NSIS installed');
   if (!values['skip-console-build']) {
@@ -96,7 +103,7 @@ export async function main(args=process.argv.slice(2)) {
     if (!installedDependenciesMatch(admin,{includeDev:true})) npm(['ci','--include=dev','--no-audit','--no-fund'],admin);
     npm(['exec','--','vite','build','--config',edition==='full'?'vite.config.js':'vite.public.js'],admin);
   }
-  const files=selectFiles(root,edition);
+  const files=selectFiles(root,edition,platform);
   const parent=values.output?path.resolve(values.output):path.join(root,'dist-server');
   const inside=path.relative(root,parent);
   if (parent===root || parent===path.parse(parent).root || (parent!==path.join(root,'dist-server') && inside!=='..' && !inside.startsWith('..'+path.sep) && !path.isAbsolute(inside))) throw new Error('Use dist-server or an output directory outside the source tree');

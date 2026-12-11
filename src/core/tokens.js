@@ -70,6 +70,11 @@ export function getAccessSecret() {
 
 export const REALMS = Object.freeze({ USER: 'user', ADMIN: 'admin' });
 
+// Basic refresh families are opaque database identifiers, including older imported values.
+export function isAdminFamilyId(value) {
+  return typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(value);
+}
+
 export function signAccessToken(user, opts = {}) {
   const realm = opts.realm ?? user.realm ?? REALMS.USER;
   if (realm !== REALMS.USER && realm !== REALMS.ADMIN) {
@@ -83,6 +88,7 @@ export function signAccessToken(user, opts = {}) {
     //   controllerLoader 의 @Auth 가드가 lib/admin 컨트롤러에는 realm='admin' 을 강제한다.
     realm,
   };
+  if (realm === REALMS.ADMIN && isAdminFamilyId(opts.adminFamily)) payload.afid = opts.adminFamily;
   if(opts.session){
     const s=opts.session;
     if(!/^[a-f0-9-]{36}$/.test(s.id)||!Number.isSafeInteger(s.version)||!Array.isArray(s.amr)||!Number.isSafeInteger(s.createdAt))throw Error('Invalid security session');

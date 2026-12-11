@@ -35,10 +35,10 @@ if (isWin) {
 // 2) Electron 바이너리 경로 찾기
 //    `require.resolve('electron/cli.js')` 는 electron 의 JS 엔트리.
 //    이 엔트리를 Node 로 돌리면 실제 Electron 바이너리를 spawn 한다.
-const electronCli = require.resolve('electron/cli.js');
+const electronHost = require('./electron-dev-host.cjs').developmentHost();
 
 // 3) Electron 실행
-const child = spawn(process.execPath, [electronCli, '.'], {
+const child = spawn(electronHost, [projectRoot,...process.argv.slice(2)], {
   cwd: projectRoot,
   stdio: 'inherit',
   env: {

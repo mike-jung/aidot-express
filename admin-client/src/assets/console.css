@@ -1,0 +1,280 @@
+:root {
+  --sidebar-w: 252px;
+  --sidebar-w-collapsed: 74px;
+  --header-h: 68px;
+  --primary-color: #2655da;
+  --ax-radius: 15px;
+  --ax-fs-title: 1.24rem;
+  --bs-primary: #2455db;
+  --ax-focus: #2b59dc;
+  --ax-active: #e7efff;
+}
+:root:not([data-bs-theme='dark']) {
+  --bs-body-bg: #f6f8fc;
+  --bs-body-color: #192945;
+  --ax-text: #192945;
+  --ax-text-muted: #52647e;
+  --ax-border: #e2e8f2;
+  --ax-hover-border: #c7d2e3;
+  --ax-hover: #f1f5fb;
+}
+:root[data-bs-theme='dark'] {
+  --ax-focus: #a0baff;
+  --ax-active: #223459;
+}
+.app-shell {
+  min-height: 0;
+  height: 100dvh;
+  background: var(--bs-body-bg);
+  color: var(--ax-text);
+}
+.app-shell .sidebar {
+  background: var(--ax-surface);
+  color: var(--ax-text);
+  border-right: 1px solid var(--ax-border);
+}
+.app-shell .sidebar .brand {
+  color: inherit;
+  border-bottom: 0;
+  flex: none;
+  font-size: 1.11rem;
+  padding: 0 16px;
+}
+.app-shell .sidebar .brand-logo {
+  width: 32px;
+  height: 32px;
+  margin-right: 10px;
+  box-shadow: none;
+}
+.app-shell .sidebar .menu {
+  padding: 4px 12px 16px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ax-hover-border) transparent;
+  overscroll-behavior: contain;
+}
+.sidebar .menu-group-header {
+  font-size: 0.71rem;
+  letter-spacing: 0.075em;
+  color: var(--ax-text-muted);
+  margin: 15px 0 5px;
+  padding: 3px 12px;
+  font-weight: 650;
+}
+.sidebar .menu-sep {
+  display: none;
+}
+.app-shell .sidebar .menu-item {
+  position: relative;
+  gap: 13px;
+  color: var(--ax-text);
+  font-size: 0.94rem;
+  min-height: 45px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  font-weight: 530;
+  margin: 2px 0;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+.app-shell .sidebar .menu-item:hover,
+.app-shell .rail-toggle:hover {
+  background: var(--ax-hover);
+  color: var(--ax-focus);
+}
+.app-shell .sidebar .menu-item.active {
+  background: var(--ax-active);
+  color: var(--ax-focus);
+  font-weight: 715;
+}
+.app-shell .sidebar .menu-item.active::before {
+  display: none;
+}
+.app-shell .menu-item .console-glyph {
+  width: 22px;
+  height: 22px;
+  color: var(--ax-text-muted);
+}
+.app-shell .menu-item:is(.active, :hover) .console-glyph {
+  color: var(--ax-focus);
+}
+.app-shell .sidebar .sidebar-version {
+  padding: 12px 20px;
+  color: var(--ax-text-muted);
+  border-top: 1px solid var(--ax-border);
+  font-size: 0.78rem;
+}
+.app-shell .sidebar.collapsed .menu-item {
+  justify-content: center;
+  padding: 0;
+}
+.app-shell .sidebar.collapsed .sidebar-version {
+  padding-inline: 0;
+  text-align: center;
+  font-size: 0.68rem;
+}
+.app-shell .sidebar.collapsed .brand-logo,
+.app-shell .sidebar.collapsed .sidebar-version i {
+  display: none;
+}
+.app-shell .sidebar.collapsed .rail-toggle {
+  margin: 0;
+}
+.app-shell .rail-toggle {
+  width: 36px;
+  height: 40px;
+  flex: none;
+  border-radius: 10px;
+}
+.app-shell .topbar {
+  min-height: var(--header-h);
+  gap: 8px;
+  flex: none;
+  box-shadow: none;
+}
+.app-shell .topbar h5 {
+  font-weight: 705;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  min-width: 0;
+}
+.app-shell .topbar .toggle-btn {
+  color: var(--ax-text);
+  margin-right: 0;
+  width: 40px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.app-shell .topbar .user-btn {
+  min-height: 42px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  color: var(--ax-text);
+  font-weight: 600;
+}
+.app-shell .topbar .user-btn .bi-person-circle {
+  font-size: 21px;
+  color: var(--ax-focus);
+}
+.app-shell .topbar .user-menu {
+  border-radius: 16px;
+  border: 1px solid var(--ax-border);
+  padding: 8px;
+  box-shadow: 0 14px 45px #13284a20 !important;
+}
+.app-shell .topbar .user-menu-item {
+  min-height: 44px;
+  font-size: 0.94rem;
+  border-radius: 10px;
+}
+.app-shell .main > .content {
+  min-height: 0;
+  scroll-padding-top: 18px;
+  overscroll-behavior-y: contain;
+}
+.app-shell .content > .alert {
+  border-radius: 12px;
+  font-size: 0.95rem;
+}
+.app-shell .card,
+.app-shell .modal-content {
+  border-color: var(--ax-border);
+  border-radius: var(--ax-radius);
+}
+.app-shell .card-header,
+.app-shell .modal-header {
+  background: var(--ax-surface);
+  border-bottom-color: var(--ax-border);
+  border-radius: var(--ax-radius) var(--ax-radius) 0 0;
+}
+.app-shell .modal-content {
+  box-shadow: 0 22px 72px #091c3b2b;
+  border-radius: 20px;
+}
+.app-shell .modal-header,
+.app-shell .modal-footer {
+  padding: 16px 22px;
+}
+.app-shell .modal-title {
+  font-weight: 690;
+  letter-spacing: -0.03em;
+}
+.app-shell .modal-footer {
+  border-color: var(--ax-border);
+}
+.app-shell .modal-footer > .btn {
+  padding: 9px 17px;
+  border-radius: 11px;
+}
+.app-shell .btn-primary,
+.ai-offer .btn-primary,
+.setup-window .btn-primary {
+  --bs-btn-bg: #2454d8;
+  --bs-btn-border-color: #2454d8;
+  --bs-btn-hover-bg: #1641bd;
+  --bs-btn-hover-border-color: #1641bd;
+}
+.app-shell :is(.form-control, .form-select):focus {
+  border-color: #668bfa;
+  box-shadow: 0 0 0 3px #3668dc19;
+}
+.app-shell .integration-page {
+  --surface: var(--ax-surface);
+  --rule: var(--ax-border);
+  padding: 6px 0;
+}
+.app-shell .integration-page .lab-card {
+  border-radius: 18px;
+  background: var(--ax-surface);
+}
+.app-shell .integration-page .mode-choice button {
+  min-height: 44px;
+  border-radius: 11px;
+}
+.app-shell .integration-page .mode-choice button[aria-pressed='true'] {
+  background: var(--ax-active);
+  color: var(--ax-focus);
+  border-color: transparent;
+  font-weight: 680;
+}
+@media (max-width: 992px) {
+  .app-shell .sidebar {
+    width: min(292px, 85vw);
+  }
+  .app-shell .sidebar .menu-item {
+    min-height: 48px;
+  }
+  .app-shell .sidebar-backdrop {
+    background: #121f3640;
+    backdrop-filter: blur(3px);
+  }
+  .app-shell .topbar {
+    gap: 4px;
+    --header-h: 60px;
+  }
+  .app-shell .main > .content {
+    padding: 18px !important;
+  }
+}
+@media (max-width: 600px) {
+  .app-shell .topbar .run-badge {
+    display: none;
+  }
+  .app-shell .main > .content {
+    padding: 13px !important;
+  }
+  .app-shell .topbar h5 {
+    font-size: 1.08rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell .sidebar,
+  .app-shell .menu-item,
+  .app-shell .btn {
+    transition: none;
+  }
+}

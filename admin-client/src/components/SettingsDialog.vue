@@ -227,7 +227,7 @@ async function loadFeatures() {
 async function toggleFeature(key, on) {
   features.saving = true; features.error = ''; features.savedNote = '';
   try {
-    const r = await http.put('/api/admin/system/features', { ...features.data, [key]: on });
+    const r = await http.put('/api/admin/system/features', { [key]: on });
     const d = r.data?.data || {};
     features.data = { backup: !!d.backup, secureColumns: !!d.secureColumns, ha: !!d.ha };
     /* .env 에 쓰므로 지금 화면에는 바로 반영되지 않는다 — 그 사실을 그대로 말해 준다 */
