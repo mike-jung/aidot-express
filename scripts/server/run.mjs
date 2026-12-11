@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { assertSecureNode } from '../../src/core/nodeSecurity.cjs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -28,10 +29,9 @@ export async function main(args = process.argv.slice(2)) {
   const { values } = parseArgs({ args, options: {
     'data-dir': { type: 'string' }, 'prepare-only': { type: 'boolean' }, 'no-install': { type: 'boolean' },
     dependencies: { type: 'string' }, hosts: { type: 'string' }, port: { type: 'string' },
-    'control-port': { type: 'string' }, bind: { type: 'string' }, database: { type: 'string' }
+    'control-port': { type: 'string' }, bind: { type: 'string' }, ip: { type: 'string' }, database: { type: 'string' }
   } });
-  const [major, minor] = process.versions.node.split('.').map(Number);
-  if (major < 22 || (major === 22 && minor < 19)) throw new Error('Node.js 22.19 or later is required');
+  assertSecureNode();
   const { mode, packaged } = bootstrapMode(values.dependencies, values['no-install']);
   // No application modules may be loaded before this point: an online bundle
   // deliberately contains no app/node_modules. The helper uses Node built-ins only.
@@ -39,7 +39,7 @@ export async function main(args = process.argv.slice(2)) {
   const { ensureServiceConfig, absoluteDirectory } = await import('./config.mjs');
   const defaultDataDir = packaged ? path.join(bundleRoot, 'data') : path.join(bundleRoot, path.basename(appRoot) + '-server-data');
   const dataDir = absoluteDirectory(values['data-dir'] || process.env.AIDOT_DATA_DIR || defaultDataDir);
-  const cfg = await ensureServiceConfig({ dataDir, hosts: values.hosts, port: values.port,
+  const cfg = await ensureServiceConfig({ dataDir, hosts: values.hosts, ip: values.ip, port: values.port,
     controlPort: values['control-port'], bind: values.bind, database: values.database || process.env.DB_TYPE || 'sqlite' });
   process.chdir(appRoot);
   process.env.AIDOT_ENV_FILE = cfg.envFile;
@@ -56,6 +56,10 @@ export async function main(args = process.argv.slice(2)) {
   console.log(`[bootstrap] ${cfg.created ? 'Created' : 'Preserved'} service configuration: ${cfg.envFile}`);
   console.log(`[bootstrap] ${mode} dependencies verified; HTTPS console: ${cfg.url}`);
   if (cfg.created) console.log(`[bootstrap] Trust the public CA ${cfg.env.HTTPS_CA_FILE}; read initial-admin-credentials.json locally after the first start.`);
+  if (values['prepare-only'] && JSON.parse(fs.readFileSync(path.join(appRoot,'package.json'),'utf8')).aidotEdition !== 'public') {
+    const {prepareBoard} = await import('../../lib/admin/board/prepare.mjs');
+    prepareBoard(cfg.dataDir,{AIDOT_BOARD_ENABLED:process.env.AIDOT_BOARD_ENABLED,...cfg.env});
+  }
   if (values['prepare-only']) { console.log('[bootstrap] Preparation complete; migrations run on server start.'); return; }
   // Run in the service process, preserving supervisor shutdown/IPC handlers.
   // The normal server boot runs pending migrations and controls /health/ready.

@@ -51,7 +51,7 @@ export function installAuthentication(client) {
     cfg._sessionVersion = sessionVersion;
     cfg._sentToken = accessToken;
     const plainBody = cfg.data && Object.getPrototypeOf(cfg.data) === Object.prototype;
-    if (cfg.method !== 'get' && plainBody && !cfg.data.requestCode && !/^\/api\/admin\/security\//.test(cfg.url || '')) {
+    if (cfg.method !== 'get' && plainBody && !cfg.data.requestCode && !/^\/api\/admin\/(?:security|remote-support)\//.test(cfg.url || '')) {
       cfg.data = { ...cfg.data, requestCode: `req-${Date.now().toString(36)}` };
     }
     return cfg;

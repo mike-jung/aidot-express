@@ -20,10 +20,14 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 /** 공개판에 넣지 않을 화면 — 라우터가 동적 import 하는 것들 */
 const ENTERPRISE_VIEWS = [
+  'RemoteSupport.vue',
   'HaPage.vue',
+  'ProductLicense.vue',
   'BackupPage.vue',
   'SecureColumnsPage.vue',
   'MciControllerNew.vue',
+  'MciIntegrationAssistant.vue',
+  'MciAiSetup.vue',
   'MciTemplateEditor.vue',
   'MciAbbreviationsEditor.vue',
 ];
@@ -33,6 +37,7 @@ const placeholder = path.resolve(HERE, 'src/views/_NotInThisEdition.vue');
 export default defineConfig((env) => {
   const baseCfg = typeof base === 'function' ? base(env) : base;
   return mergeConfig(baseCfg, {
+    esbuild: { supported: { 'top-level-await': false } },
     build: { outDir: 'dist-public', emptyOutDir: true },
     resolve: {
       /* ⚠ find 는 **경로 전체**와 맞아야 한다.

@@ -28,22 +28,38 @@ export function globRegex(pattern) {
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist-electron', 'dist-server', 'dist-release', 'log', 'data', '.cache', '.tmp', '.build', 'dist-public', '.patch-backups']);
 export function walkFiles(root, prefix = '') {
   const out = [];
-  for (const item of fs.readdirSync(path.join(root, prefix), { withFileTypes: true })) {
+  let children;
+  try {
+    children = fs.readdirSync(path.join(root, prefix), { withFileTypes:true });
+  } catch (error) {
+    // Concurrent editors and test workers can remove an already-listed directory.
+    if (prefix && error.code === 'ENOENT') return out;
+    throw error;
+  }
+  for (const item of children) {
     const rel = prefix ? `${prefix}/${item.name}` : item.name;
     if (item.isDirectory()) {
-      if (!SKIP_DIRS.has(item.name)) out.push(...walkFiles(root, rel));
+      if (rel !== 'dist' && !SKIP_DIRS.has(item.name)) out.push(...walkFiles(root, rel));
     } else out.push(rel);
   }
   return out.sort();
 }
 
 export function forbiddenLocalPath(rel) {
+  if (/(?:^|\/)(?:issuer-private\.[^/]+|[^/]+\.license\.json|[^/]+\.aidot-license)$/i.test(rel)) return true;
   return /(^|\/)(?:\.env(?:\..*)?|\.npmrc|\.git|node_modules|certs|data|log|logs|\.cache|\.tmp)(\/|$)/i.test(rel) && !/\.env(?:\.[a-z]+)?\.example$/.test(rel)
     || /(?:\.__full(?:\/|$)|\.(?:pem|crt|cer|key|p12|pfx|sqlite|sqlite3|db|zip|exe|appimage)$|(?:^|\/)(?:id_rsa|id_ed25519)$)/i.test(rel);
 }
 
 export function readPolicy(root) {
   return JSON.parse(fs.readFileSync(path.join(root, 'scripts/publish/public-filter.json'), 'utf8'));
+}
+
+// Full includes this one packaged host. Public export still rejects all executables.
+export function forbiddenFullPath(rel) {
+  if (rel === 'lib/admin/board/native/windows/AidotBoardHost.exe') return false;
+  if (rel.startsWith('lib/admin/board/') && /(?:\/(?:obj|__pycache__)(?:\/|$)|\.py[co]$)/i.test(rel)) return true;
+  return forbiddenLocalPath(rel);
 }
 
 /** Release tooling and assistant workspace notes never belong in Public output. */
@@ -79,7 +95,7 @@ export function assertPublicOutputPaths(names, policy) {
     if (forbiddenLocalPath(name) || internalPublicPath(name)) throw new Error(`Internal or local file in Public output: ${name}`);
     if (name === 'PUBLIC_MANIFEST.json') continue;
     if (name.startsWith('admin-client/dist/')) {
-      if (/(?:HaPage|BackupPage|SecureColumnsPage|MciController|MciTemplate|MciAbbreviations)/i.test(name)) throw new Error(`Enterprise asset in Public output: ${name}`);
+      if (/(?:RemoteSupport|BoardDesktop|BoardNative|BoardPanel|board-novnc|board-attended|HaPage|BackupPage|SecureColumnsPage|MciController|MciTemplate|MciAbbreviations|MciIntegrationAssistant|MciAiSetup)/i.test(name)) throw new Error(`Enterprise asset in Public output: ${name}`);
       continue;
     }
     const destination = name.startsWith('stubs/') ? name.slice(6) : name;
@@ -118,7 +134,12 @@ export function verifyPublicAssets(root, version, folder = 'dist-public') {
   const marker = JSON.parse(fs.readFileSync(path.join(dir, 'aidot-edition.json'), 'utf8'));
   if (marker.edition !== 'public' || marker.version !== version) throw new Error('Rebuild the public console for this version');
   const entries = walkFiles(dir);
-  if (entries.some((f) => /(?:HaPage|BackupPage|SecureColumnsPage|MciController|MciTemplate|MciAbbreviations)/i.test(f))) throw new Error('Enterprise view found in public assets');
+  for (const file of entries) {
+    if (/(?:RemoteSupport|BoardDesktop|BoardNative|BoardPanel|board-novnc|board-attended|HaPage|BackupPage|SecureColumnsPage|ProductLicense|MciController|MciTemplate|MciAbbreviations|MciIntegrationAssistant|MciAiSetup)/i.test(file)) throw new Error('Enterprise view found in public assets');
+    if (file.endsWith('.js') && /console_settings_(?:preview|apply)|workspace_controller_apply|\/api\/admin\/mci-lab\/(?:call|mcp)|gemma\s*4/i.test(fs.readFileSync(path.join(dir,file),'utf8'))) {
+      throw new Error('Enterprise assistant code found in public assets: ' + file);
+    }
+  }
   return entries.map((f) => ({ source: `admin-client/${folder}/${f}`, destination: `admin-client/dist/${f}` }));
 }
 

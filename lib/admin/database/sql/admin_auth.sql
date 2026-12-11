@@ -50,6 +50,11 @@ UPDATE admin_refresh_tokens
        replaced_by_id = :replaced_by_id
  WHERE id = :id;
 
+-- @name: activeAdminFamily
+SELECT 1 AS active FROM admin_refresh_tokens
+ WHERE user_id = :user_id AND family_id = :family_id
+   AND revoked_at IS NULL AND expires_at > NOW() LIMIT 1;
+
 -- @name: revokeTokenFamily
 UPDATE admin_refresh_tokens
    SET revoked_at = NOW()

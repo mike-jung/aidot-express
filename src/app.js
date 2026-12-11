@@ -19,7 +19,10 @@ import { migrateLegacyMetaFiles } from '../lib/admin/service/metaStorage.js';
    (이번 판에서 종료 절차를 손보다 발견) */
 import traceWriter from './core/traceWriter.js';
 import { installCodeRejectionHandler } from './core/codeLoadBoundary.js';
+import { getAgent as getHaAgent } from './core/ha/index.js';
 
+import { assertSecureNode } from './core/nodeSecurity.cjs';
+assertSecureNode();
 // Install before createServer() imports application code, not after server.listen().
 let stopForFatalRejection = (error) => {
   logger.error(error);
@@ -48,6 +51,12 @@ async function main() {
     logger.warn(`[meta] migration failed (ignored): ${e.message}`);
   }
 
+  if (config.edition === 'full' && activeTransport.enabled && process.env.AIDOT_BOARD_ADDON_DIR) {
+    const { prepareBoard } = await import('../lib/admin/board/prepare.mjs');
+    const prepared = prepareBoard(process.env.AIDOT_DATA_DIR || process.env.ELECTRON_USER_DATA,
+      { ...process.env, HOST: config.server.host, PORT: config.server.port }, logger);
+    process.env.AIDOT_BOARD_NATIVE_READY = prepared ? '1' : '0';
+  }
   const app = await createServer();
   const port = config.server.port;
 
@@ -55,6 +64,12 @@ async function main() {
   const socketTransport = socketOptions
     ? await (await import('./core/socketTransport.mjs')).attachSocketTransport(server, app, socketOptions)
     : null;
+  const desktop = config.edition !== 'public' && activeTransport.enabled && process.env.AIDOT_BOARD_ADDON_DIR
+    ? (await import('../lib/admin/service/remoteDesktopGateway.mjs')).attachDesktopGateway(server,{
+      otherSocket:!!socketTransport,
+      audit:(event,userId)=>logger.info('[remote-desktop] '+event+' admin='+Number(userId)),
+    }) : null;
+  if (desktop) app.set('aidotDesktopGateway',desktop);
   server.listen(port, config.server.host, () => {
     logger.info(`server started ${transport.urlFor(activeTransport.protocol, activeTransport.hostname, port)}  ${versionLine()}  (env=${config.env}, db=${db.currentAdapter()})`);
     if (socketTransport) logger.info(`[socket] binary REST transport enabled at ${SOCKET_PATH}`);
@@ -84,6 +99,7 @@ async function main() {
        새 요청을 보냈고 그 요청들이 종료 도중에 잘렸다. /health/ready 가 503 을 돌려주면
        앞단이 이 인스턴스를 뺀다. */
     readiness.markDraining();
+    desktop?.close();
     void socketTransport?.close();
 
     // 열려 있는 SSE 스트림을 먼저 닫는다. (안 닫으면 server.close() 가 끝나지 않는다)
@@ -114,6 +130,8 @@ async function main() {
         const { default: container } = await import('./core/container.js');
         if (container.has('MciService')) await container.resolve('MciService').close?.();
       } catch { /* noop */ }
+      try { await getHaAgent().stop(); }
+      catch (error) { logger.error(`[ha] shutdown fencing failed: ${error.message}`); exitCode = 1; }
       await db.closeDb();
       logger.info('server stopped');
       process.exit(exitCode);

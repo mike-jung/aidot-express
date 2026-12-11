@@ -76,6 +76,8 @@ function incompleteBundle(f, mode = 'offline') {
   // Copy actual bootstrap code rather than a stand-in; omit all dependencies and
   // application modules so an early accidental import is also caught.
   fs.cpSync(path.join(root, 'scripts'), path.join(app, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(app,'src/core'), { recursive:true });
+  fs.copyFileSync(path.join(root,'src/core/nodeSecurity.cjs'),path.join(app,'src/core/nodeSecurity.cjs'));
   const pkg = { name: 'bootstrap-regression', version: '1.0.0', type: 'module', dependencies: { 'missing-runtime': '1.0.0' } };
   fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify(pkg));
   fs.writeFileSync(path.join(app, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3, packages: {

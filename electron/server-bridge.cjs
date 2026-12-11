@@ -16,6 +16,7 @@
 'use strict';
 
 const { fork } = require('node:child_process');
+const { serverRuntime } = require('../src/core/serverRuntime.cjs');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -57,6 +58,7 @@ function startServerProcess({ onLog, userDataPath } = {}) {
     const loaderUrl = pathToFileURL(loaderFile).href;
 
     const proc = fork(serverEntry, [], {
+      execPath: serverRuntime(appRoot), windowsHide:true,
       cwd: appRoot,
       execArgv: ['--import', loaderUrl],
       env: {

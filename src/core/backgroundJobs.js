@@ -8,6 +8,7 @@ import {createContext,runWith,addStep} from './requestContext.js';
 import traceStore from './traceStore.js';
 import db from '../database/db.js';
 import logger from '../util/logger.js';
+import { isActive } from './ha/index.js';
 const definitions=new Map(),active=new Map(),history=[],jobScope=new AsyncLocalStorage();
 const MAX_HISTORY=1000,MAX_PENDING=200;
 let persistence=false,pending=[],writing=null,dropped=0,storageError=null,writes=0;
@@ -41,7 +42,7 @@ export function listJobs(){
   current:active.has(d.id)?{...active.get(d.id),elapsedMs:Date.now()-Date.parse(active.get(d.id).startedAt)}:null,last:d.last,status:snapshotOf(d)}));
 }
 function enqueue(record){
- if(!persistence)return;
+ if(!persistence || !isActive())return;
  if(pending.length>=MAX_PENDING){dropped++;return;}
  pending.push(JSON.parse(JSON.stringify(record)));void flushJobs();
 }
@@ -49,14 +50,14 @@ export async function flushJobs(){
  if(writing)return writing;if(!persistence||!pending.length)return;
  writing=(async()=>{
  try{
-  while(pending.length){
+  while(pending.length && isActive()){
    const r=pending.shift();
    const sqlite=db.currentAdapter()==='sqlite';
    const tail=sqlite?'ON CONFLICT(run_id) DO UPDATE SET status=excluded.status,data=excluded.data':'ON DUPLICATE KEY UPDATE status=VALUES(status),data=VALUES(data)';
    try{await db.execute(`INSERT INTO aidot_job_runs(run_id,job_id,started_at,status,data) VALUES(:run,:job,:at,:status,:data) ${tail}`,{run:r.runId,job:r.jobId,at:r.startedAt,status:r.status,data:JSON.stringify(r)});storageError=null;}
    catch{storageError='JOB_HISTORY_WRITE_FAILED';dropped++;}
   }
-   if(++writes%20===0){
+   if(isActive() && ++writes%20===0){
    try{
     await db.execute('DELETE FROM aidot_job_runs WHERE started_at < :cutoff',{cutoff:new Date(Date.now()-3*86400000).toISOString()});
     await db.execute('DELETE FROM aidot_job_runs WHERE run_id IN (SELECT run_id FROM (SELECT run_id FROM aidot_job_runs ORDER BY started_at DESC LIMIT 1000 OFFSET 1000) AS expired)',{});
@@ -68,6 +69,11 @@ export async function flushJobs(){
 export async function initializeJobs(){
  if(db.isDbUnavailable())return;
  try{
+  if(!isActive()){
+   await db.execute('SELECT run_id FROM aidot_job_runs LIMIT 0',{});
+   persistence=true;
+   return;
+  }
   await db.execute('CREATE TABLE IF NOT EXISTS aidot_job_runs (run_id VARCHAR(64) PRIMARY KEY,job_id VARCHAR(100) NOT NULL,started_at VARCHAR(32) NOT NULL,status VARCHAR(32) NOT NULL,data TEXT NOT NULL)',{});
   const old=await db.execute("SELECT run_id,data FROM aidot_job_runs WHERE status='RUNNING'",{});
   for(const row of old.rows||[]){try{const r=JSON.parse(row.data);r.status='INTERRUPTED';r.finishedAt=null;r.errorCode='PROCESS_RESTARTED';await db.execute('UPDATE aidot_job_runs SET status=:status,data=:data WHERE run_id=:id',{status:r.status,data:JSON.stringify(r),id:row.run_id});}catch{}}
@@ -90,6 +96,7 @@ export function jobProgress(values={}){
 }
 export async function runJob(id,work,{trigger='scheduled'}={}){
  const definition=definitions.get(id);if(!definition)throw Error('Job is not registered: '+id);
+ if(!isActive()){definition.skips++;return {ok:false,reason:'ha-standby'};}
  if(active.has(id)){definition.skips++;return {ok:false,reason:'busy'};}
  const before=snapshotOf(definition),ctx=createContext({method:'TASK',url:'/jobs/'+id});
  ctx.requestId=randomUUID();ctx.route='/jobs/'+id;

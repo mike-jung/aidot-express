@@ -1,12 +1,7 @@
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
 
-/* v1.7.9 — 자체 호스팅 웹폰트 (CDN 을 못 쓰는 폐쇄망을 전제로 npm 패키지에서 번들한다)
-     본문: Pretendard Variable — 한글/영문 자소 크기와 시각 중심선이 맞아 한 줄에 섞여도 흔들리지 않는다.
-           system-ui 대체용으로 설계돼 Windows(맑은 고딕)·macOS(애플 SD 산돌고딕) 간 인상 차이도 사라진다.
-     코드: JetBrains Mono — 큰 x-height 와 슬래시 제로(0/O 구분). 아래 CSS 에서 리거처는 끈다
-           (=> 가 한 글자로 합쳐지면 SQL·경로를 읽는 초보자가 혼란스럽다). */
-import 'pretendard/dist/web/variable/pretendardvariable.css';
+// Local SUIT Variable and JetBrains Mono are bundled for offline use.
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/500.css';
 import '@fontsource/jetbrains-mono/700.css';
@@ -15,6 +10,7 @@ import 'bootstrap/dist/css/bootstrap.min.css';
 import 'bootstrap-icons/font/bootstrap-icons.css';
 import 'bootstrap/dist/js/bootstrap.bundle.min.js';
 import './assets/admin.css';
+import './assets/console.css';
 
 // v1.7.8: 앱을 그리기 전에 테마를 붙인다 — 마운트 후에 붙이면 밝은 화면이 한 번 번쩍인다
 import { PREF_KEYS, readPref } from './utils/prefs';

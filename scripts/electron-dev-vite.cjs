@@ -96,8 +96,8 @@ process.on('SIGTERM', () => killAll(0));
   console.log('[launcher] Vite ready → starting Electron');
 
   // 3) Electron 을 VITE_DEV_URL 환경변수와 함께 시작
-  const electronBin = require.resolve('electron/cli.js');
-  const electron = spawn(process.execPath, [electronBin, '.'], {
+  const electronBin = require('./electron-dev-host.cjs').developmentHost();
+  const electron = spawn(electronBin, [projectRoot,...process.argv.slice(2)], {
     cwd: projectRoot,
     stdio: 'inherit',
     env: {

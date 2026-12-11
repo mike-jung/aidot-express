@@ -216,7 +216,7 @@ function _buildRouter(Ctor, sourceFile = null) {
               iat: payload.iat,
               ver: payload.ver ?? 0,
               exp: payload.exp,
-              sid: payload.sid,sv:payload.sv,amr:payload.amr,auth_time:payload.auth_time,
+              sid: payload.sid,sv:payload.sv,amr:payload.amr,auth_time:payload.auth_time,adminFamily:payload.afid,
             };
           } catch (e) {
             const expired = e.name === 'TokenExpiredError';
@@ -245,6 +245,11 @@ function _buildRouter(Ctor, sourceFile = null) {
 
         if(identityEnabled()&&!await enforceAction(req,res,actionRule(req._metricsRouteInfo,req.params,req.body)))return;
 
+        if (/^\/api\/workspace-lab\//i.test(basePath)) {
+          if (config.edition === 'public') return res.sendStatus(404);
+          const {requireLabRequest} = await import('./mci/labTools.js');
+          requireLabRequest(req);
+        }
         // 2) params 병합
         let params = mergeParams(req);
 
@@ -537,7 +542,7 @@ export async function loadSingleControllerFile(app, file, { replacesFile = file 
     const basePath = built.basePath;
     const previous = [...registeredControllers.entries()].filter(([base, info]) =>
       info.file === file || info.file === replacesFile);
-    const targetRouter=!isAdminService(file)&&config.applicationRoutesSeparate===true?applicationRouter:dynamicRouter;
+    const targetRouter=!isAdminService(file)&&!basePath.startsWith('/api/workspace-lab/')&&config.applicationRoutesSeparate===true?applicationRouter:dynamicRouter;
     const indexes = previous.map(([, info]) => targetRouter.stack.findIndex(item => item.handle === info.router))
       .filter(index => index >= 0);
     const index = indexes.length ? Math.min(...indexes) : targetRouter.stack.length;
@@ -570,6 +575,26 @@ export function unregisterControllerByBasePath(app, basePath, sourceFile) {
   registeredControllers.delete(prev.file);
   logger.info(`[Controller] unregistered: ${prev.ctor?.name || '?'} (basePath=${basePath})`);
   return true;
+}
+
+/** Mount an in-memory declarative controller on the admin listener's dynamic router.
+ * The descriptor is data. Its contents are never imported as JavaScript. */
+export function registerLabController(Ctor, descriptor) {
+  const file = path.resolve(descriptor);
+  const {basePath,router,routes} = _buildRouter(Ctor,file);
+  if (!/^\/api\/lab\/[A-Z][A-Za-z0-9]*Controller$/.test(basePath) || routes.length !== 1 ||
+      !['get','post'].includes(routes[0].method) || !['admin'].includes(Ctor.__guards?.run?.realm) ||
+      !Ctor.__guards.run.roles?.includes('admin')) throw new Error('Invalid lab controller');
+  const conflict = [...registeredControllers.values()].some(info => info.file !== file &&
+    info.basePath.toLowerCase() === basePath.toLowerCase());
+  if (conflict || isBlocked('controllers',Ctor.name)) throw Object.assign(new Error('시험 컨트롤러 이름 또는 경로를 사용할 수 없습니다.'),{status:409});
+  const candidate = express.Router();
+  candidate.use(basePath,router);
+  const prior = registeredControllers.get(file);
+  const at = prior ? dynamicRouter.stack.findIndex(layer => layer.handle === prior.router) : -1;
+  if (at >= 0) dynamicRouter.stack.splice(at,1,candidate.stack[0]);
+  else dynamicRouter.stack.push(candidate.stack[0]);
+  registeredControllers.set(file,{router,ctor:Ctor,file,basePath});
 }
 
 export function listRegisteredControllers() {

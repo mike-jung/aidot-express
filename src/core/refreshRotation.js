@@ -40,7 +40,7 @@ export async function rotateTokenInTransaction(tx,sql,previous,user,meta,realm,s
       id: previous.id, replaced_by_id: Number(inserted.insertId ?? 0),
     });
     return {
-      accessToken: signAccessToken(user, { realm,session }),
+      accessToken: signAccessToken(user, { realm,session,adminFamily: realm === 'admin' && !session ? previous.family_id : undefined }),
       refreshToken: next.token, accessExpiresIn: config.auth.accessTokenTtl ?? '15m',
       user: {
         id: user.id, name: user.name, username: user.username, email: user.email, role: user.role,

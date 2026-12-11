@@ -50,8 +50,8 @@ uses the Public Vite config and writes `dist`.
 
 ## Signing in
 
-The first admin account is created for you on first start — `admin` / `admin1234` in
-development. The console will keep telling you to change it until you do.
+The first admin account is created for you on first start — `admin` / `test12345678!@` on
+a fresh local installation. The console will keep telling you to change it until you do.
 
 For production, set `ADMIN_INITIAL_PASSWORD` before first start. If omitted on a
 fresh database, the generated initial credential is stored in the protected local
@@ -91,5 +91,4 @@ npm run check:i18n    # compare locale keys
 Also check the running console in a browser after changing screen behavior.
 
 For a fresh Electron installation, the initial sign-in window also defaults to
-`admin` / `admin1234` and supports copying or generating a password. Standalone
-production servers continue to use a configured or generated initial password.
+`admin` / `test12345678!@` and supports copying or generating a password. For remote first sign-in, configure a unique `ADMIN_INITIAL_PASSWORD` or set `ADMIN_GENERATE_INITIAL_PASSWORD=true` before startup.

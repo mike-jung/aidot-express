@@ -17,6 +17,8 @@
  * 알려 줄 이유가 없다.
  */
 
+export const socketRequest = Symbol('socket transport request');
+
 const LOOPBACK_V4 = /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
 
 /** 'x.x.x.x' 또는 IPv6 주소가 루프백인지. */
@@ -24,6 +26,16 @@ export function isLoopbackAddress(value) {
   const raw = String(value || '');
   const address = raw.startsWith('::ffff:') ? raw.slice(7) : raw;
   return address === '::1' || LOOPBACK_V4.test(address);
+}
+
+/** Initial shared credentials are accepted only on a direct loopback connection. */
+export function isLocalBootstrapRequest(req) {
+  const host = String(req.headers?.host || '');
+  return isLoopbackAddress(req.socket?.remoteAddress)
+    && !req[socketRequest]
+    && /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d{1,5})?$/i.test(host)
+    && !req.app?.get('trust proxy')
+    && !Object.keys(req.headers || {}).some(key => /^(?:forwarded|via|x-real-ip|x-forwarded-.*)$/i.test(key));
 }
 
 /**

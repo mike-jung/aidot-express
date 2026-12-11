@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import http from '../api/http.js';
+import http, { getSessionVersion } from '../api/http.js';
 
 /**
  * UI feature flags — 서버의 config 를 읽어 메뉴/라우트 조건부 렌더에 사용.
@@ -19,8 +19,11 @@ export const useUiFlagsStore = defineStore('ui-flags', {
     loaded: false,
 
     /** EAI 코드 생성기 (UI + API) 활성화 여부. default false (disable). */
+    mciLabEnabled: false,
+    aiSetupAvailable: false,
     mciGeneratorEnabled: false,
     /* ★ v1.25.0 — 엔터프라이즈 메뉴. 서버가 켜 줘야 보인다. */
+    remoteSupportEnabled: false,
     backupEnabled: false,
     secureColumnsEnabled: false,
     haEnabled: false,
@@ -35,12 +38,21 @@ export const useUiFlagsStore = defineStore('ui-flags', {
       try {
         // 짧은 timeout — DB 에러 등으로 서버가 응답 못할 때 메뉴 네비게이션이
         // 무한 pending 되지 않도록 보호. 실패하면 flag 초기값(false) 유지.
+        const version = getSessionVersion();
+        this.remoteSupportEnabled = false;
         const r = await http.get('/api/admin/system/ui-flags', { timeout: 3000 });
         const d = r.data?.data ?? {};
+        this.mciLabEnabled = !!d.mciLabEnabled;
+        this.aiSetupAvailable = !!d.aiSetupAvailable;
         this.mciGeneratorEnabled = !!d.mciGeneratorEnabled;
         this.backupEnabled = !!d.backupEnabled;
         this.secureColumnsEnabled = !!d.secureColumnsEnabled;
         this.haEnabled = !!d.haEnabled;
+        if (typeof __AIDOT_EDITION__ !== 'undefined' && __AIDOT_EDITION__ === 'full' && d.remoteSupportAvailable) {
+          const status = await http.get('/api/admin/remote-support/status', { timeout: 3000 }).catch(() => null);
+          if (version !== getSessionVersion()) return;
+          this.remoteSupportEnabled = status?.data?.data?.enabled === true;
+        }
         this.loaded = true;
       } catch (_) {
         // auth 실패/네트워크 에러/timeout: flag 초기값 유지 (default false)
@@ -49,7 +61,10 @@ export const useUiFlagsStore = defineStore('ui-flags', {
     },
     /** 로그아웃 시 reset */
     clear() {
+      this.remoteSupportEnabled = false;
       this.loaded = false;
+      this.mciLabEnabled = false;
+      this.aiSetupAvailable = false;
       this.mciGeneratorEnabled = false;
     },
   },

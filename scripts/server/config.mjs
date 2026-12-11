@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
 import dotenv from 'dotenv';
 import certificates from '../../src/core/certificates.cjs';
+import managed from '../../src/core/managedTls.cjs';
 import envFiles from '../../src/core/httpsConfig.cjs';
 import transport from '../../src/core/transport.cjs';
 import secretPolicy from '../../src/core/secretPolicy.cjs';
@@ -35,16 +36,8 @@ export function readServiceConfig(dataDirectory) {
   const hostname = transport.hostname(env.HTTPS_SERVER_NAME || 'localhost');
   return { dataDir, envFile, env, port, controlPort, hostname, url: transport.urlFor('https', hostname, port) };
 }
-export async function configure({ dataDir, hosts = 'localhost,127.0.0.1,::1', port = 7901, controlPort = 7902, bind = '127.0.0.1', database = 'sqlite' }) {
-  dataDir = absoluteDirectory(dataDir);
-  const relative = path.relative(appRoot, dataDir);
-  if (!relative || (!relative.startsWith('..' + path.sep) && !path.isAbsolute(relative))) throw new Error('Keep service data outside the application directory');
-  if (!['sqlite', 'mariadb'].includes(database)) throw new Error('Use --database sqlite or mariadb');
-  if (![Number(port), Number(controlPort)].every(p => Number.isInteger(p) && p > 0 && p < 65536) || Number(port) === Number(controlPort)) throw new Error('Use distinct valid ports');
-  transport.hostname(bind);
-  const normalizedHosts = certificates.normalizeHosts(hosts);
-  if (fs.existsSync(dataDir) && fs.readdirSync(dataDir).length) throw new Error('Initialization requires an empty data directory; existing settings and data are preserved');
-  const env = {
+export function baseServiceEnv({ dataDir, normalizedHosts, port, controlPort, bind, database }) {
+  return {
     NODE_ENV: 'production', PORT: String(port), HOST: bind, CONTROL_PORT: String(controlPort), CONTROL_HOST: '127.0.0.1',
     CONTROL_ENABLED: 'true', AIDOT_DATA_DIR: dataDir, APP_WORKSPACE: path.join(dataDir, 'workspace'), LOG_DIR: path.join(dataDir, 'log'),
     DB_TYPE: database, DB_FILE: path.join(dataDir, 'app.db'),
@@ -55,10 +48,25 @@ export async function configure({ dataDir, hosts = 'localhost,127.0.0.1,::1', po
     DB_DATABASE: database === 'mariadb' ? (process.env.DB_DATABASE || 'aidot_express') : 'aidot_express',
     DB_FALLBACK_TO_SQLITE: 'false', DB_SAMPLES: 'none', DB_APP_SCHEMA: '', DB_SAMPLE_SCHEMA_SEPARATE: 'false', DB_SAMPLE_SCHEMA: '',
     AUTH_ACCESS_SECRET: randomBytes(48).toString('hex'), AUTH_COOKIE_SECURE: 'true', AUTH_COOKIE_SAMESITE: 'lax',
-    AUTH_SIGNUP_OPEN: 'false', ADMIN_SIGNUP_OPEN: 'false', ADMIN_INITIAL_USERNAME: 'admin', ADMIN_INITIAL_PASSWORD: '',
+    AUTH_SIGNUP_OPEN: 'false', ADMIN_SIGNUP_OPEN: 'false',
+    ADMIN_INITIAL_USERNAME: process.env.ADMIN_INITIAL_USERNAME || 'admin', ADMIN_INITIAL_PASSWORD: process.env.ADMIN_INITIAL_PASSWORD || '',
+    ADMIN_GENERATE_INITIAL_PASSWORD: process.env.ADMIN_GENERATE_INITIAL_PASSWORD || 'false',
     CONSOLE_ACCESS: process.env.CONSOLE_ACCESS || 'all', CORS_ORIGIN: '', TRUST_PROXY: 'false', ALLOWED_HOSTS: [...new Set([...normalizedHosts.map(h => isIP(h) === 6 ? '[' + h + ']' : h), 'localhost', '127.0.0.1', '[::1]'])].join(','),
     HA_ENABLED: 'false', HA_MODE: 'standalone', MCI_ENABLED: 'false', SECURE_ENABLED: 'false'
   };
+}
+export async function configure({ dataDir, hosts, ip, port = 7901, controlPort = 7902, bind = '127.0.0.1', database = 'sqlite' }) {
+  dataDir = absoluteDirectory(dataDir);
+  const relative = path.relative(appRoot, dataDir);
+  if (!relative || (!relative.startsWith('..' + path.sep) && !path.isAbsolute(relative))) throw new Error('Keep service data outside the application directory');
+  if (!['sqlite', 'mariadb'].includes(database)) throw new Error('Use --database sqlite or mariadb');
+  if (![Number(port), Number(controlPort)].every(p => Number.isInteger(p) && p > 0 && p < 65536) || Number(port) === Number(controlPort)) throw new Error('Use distinct valid ports');
+  transport.hostname(bind);
+  if (ip && hosts) throw new Error('Choose either --ip or --hosts.');
+  const auto = !ip && !hosts ? managed.hardwareHosts(bind) : null;
+  const normalizedHosts = auto?.hosts || (ip ? certificates.ipHosts(ip) : certificates.normalizeHosts(hosts));
+  if (fs.existsSync(dataDir) && fs.readdirSync(dataDir).length) throw new Error('Initialization requires an empty data directory; existing settings and data are preserved');
+  const env = baseServiceEnv({ dataDir, normalizedHosts, port, controlPort, bind, database });
   const envFile = path.join(dataDir, '.env');
   // Validate and round-trip all values before touching the data directory.
   // Alternative quote delimiters preserve apostrophes and Windows backslashes.
@@ -76,12 +84,15 @@ export async function configure({ dataDir, hosts = 'localhost,127.0.0.1,::1', po
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   envFiles.protectPath(dataDir, true);
   for (const rel of ['log', 'workspace/controller', 'workspace/service', 'workspace/sql', 'workspace/scenarios']) fs.mkdirSync(path.join(dataDir, rel), { recursive: true, mode: 0o700 });
-  const generated = await certificates.generateCertificate({ baseDir: dataDir, hosts: normalizedHosts });
+  const generated = await certificates.generateCertificate({ baseDir: dataDir, hosts: normalizedHosts, serverName: auto?.serverName || (ip ? normalizedHosts[0] : undefined), managedCa:'create' });
   const descriptor = fs.openSync(envFile, 'wx', 0o600);
   try { envFiles.protectPath(envFile); fs.writeFileSync(descriptor, content); }
   finally { fs.closeSync(descriptor); }
   envFiles.saveTlsSettings(envFile, generated.settings);
-  return { dataDir, envFile, url: transport.urlFor('https', generated.settings.serverName, port), caFile: generated.settings.caFile, database };
+  managed.record(dataDir, generated, auto ? 'hardware' : 'fixed');
+  const cfg = readServiceConfig(dataDir);
+  const clientProfile = managed.exportConfigured(cfg);
+  return { dataDir, envFile, url: cfg.url, clientProfile, caFile: generated.settings.caFile, fingerprint256: generated.certificate.fingerprint256, caFingerprint256: generated.ca.fingerprint256, database };
 }
 /** First start is automatic; an existing installation is validated without rewriting it. */
 export async function ensureServiceConfig(options) {
@@ -91,19 +102,23 @@ export async function ensureServiceConfig(options) {
     await configure({ ...options, dataDir });
     return { ...readServiceConfig(dataDir), created: true };
   }
-  return { ...readServiceConfig(dataDir), created: false };
+  let cfg=readServiceConfig(dataDir);
+  if (await managed.refreshManaged(cfg)) cfg=readServiceConfig(dataDir);
+  // HA has a shared client origin and exports its own profile during role installation.
+  if (!cfg.env.AIDOT_HA_SITE) managed.exportConfigured(cfg);
+  return { ...cfg, created: false };
 }
 export async function main(args = process.argv.slice(2)) {
   const { values } = parseArgs({ args, options: {
     'data-dir': { type: 'string' }, hosts: { type: 'string' }, port: { type: 'string' }, 'control-port': { type: 'string' },
-    bind: { type: 'string' }, database: { type: 'string' }, check: { type: 'boolean' }
+    bind: { type: 'string' }, ip: { type: 'string' }, database: { type: 'string' }, check: { type: 'boolean' }
   } });
   if (values.check) {
     const cfg = readServiceConfig(values['data-dir']);
     const tls = transport.prepareTls(transport.tlsFromEnv(cfg.env), cfg.dataDir);
     console.log(JSON.stringify({ envFile: cfg.envFile, url: cfg.url, certificate: tls.certificate }, null, 2));
   } else {
-    console.log(JSON.stringify(await configure({ dataDir: values['data-dir'], hosts: values.hosts, port: values.port, controlPort: values['control-port'], bind: values.bind, database: values.database }), null, 2));
+    console.log(JSON.stringify(await configure({ dataDir: values['data-dir'], hosts: values.hosts, ip: values.ip, port: values.port, controlPort: values['control-port'], bind: values.bind, database: values.database }), null, 2));
     console.log('Trust only ca.crt on client devices. Edit .env for your database and network. Start the server, then read initial-admin-credentials.json locally and change the initial password.');
   }
 }

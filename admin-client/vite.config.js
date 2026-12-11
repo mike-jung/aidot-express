@@ -10,7 +10,13 @@ import { createRequire } from 'node:module';
 const load = createRequire(import.meta.url);
 
 export default defineConfig(({ command }) => {
-  const config = { plugins: [vue(), editionPlugin()], define: { __AIDOT_EDITION__: JSON.stringify('full') } };
+  const config = {
+    plugins: [vue(), editionPlugin()],
+    // The optional, dynamically imported noVNC client probes video decoders before exporting RFB.
+    // Keep the default Vite targets for the regular console and preserve this one ESM feature.
+    esbuild: { supported: { 'top-level-await': true } },
+    define: { __AIDOT_EDITION__: JSON.stringify('full') },
+  };
   if (command !== 'serve') return config;
   const transport = load('../src/core/transport.cjs');
   const settingsFile = load('../src/core/httpsConfig.cjs');

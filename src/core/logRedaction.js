@@ -4,6 +4,8 @@ const SENSITIVE = /(?:token|ticket|password|passwd|passphrase|secret|api[_-]?key
 export function redactUrl(value) {
   try {
     const url = new URL(String(value), 'http://redaction.invalid');
+    // Lab fields are arbitrary business identifiers. A GET can carry patient or account data.
+    if (/^\/api\/(?:(?:workspace-)?lab\/|admin\/(?:mci-lab|remote-support)(?:\/|$))/i.test(url.pathname)) return url.pathname;
     for (const key of new Set(url.searchParams.keys())) {
       if (SENSITIVE.test(key)) url.searchParams.set(key, '[REDACTED]');
     }

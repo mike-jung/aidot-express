@@ -254,9 +254,7 @@ function collisionHint(e) {
  *  내부 헬퍼
  * ============================================================ */
 
-async function ensureMigrationTable(adapter) {
-  if (adapter === 'sqlite') {
-    const ddl = `
+const sqliteLedgerDdl = `
       CREATE TABLE IF NOT EXISTS ${MIGRATION_TABLE} (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
         file_name   TEXT    NOT NULL,
@@ -266,7 +264,14 @@ async function ensureMigrationTable(adapter) {
         UNIQUE(file_name)
       )
     `;
-    await db.execute(ddl, {});
+export function recordSqliteLabMigration(handle,fileName,sourcePath) {
+  handle.exec(sqliteLedgerDdl);
+  handle.prepare('INSERT INTO schema_migrations (file_name,source_path,elapsed_ms) VALUES (?,?,0) ON CONFLICT(file_name) DO NOTHING').run(fileName,sourcePath);
+}
+
+async function ensureMigrationTable(adapter) {
+  if (adapter === 'sqlite') {
+    await db.execute(sqliteLedgerDdl, {});
     return;
   }
   // mariadb
@@ -393,6 +398,13 @@ function collectSqlFilesAbs(absDirs, projectRoot) {
 async function executeSqlFile(absPath, adapter) {
   // {{sample}} → 샘플 테이블 접두사 (v1.7.3). 원본 .sql 파일은 토큰 그대로 보관한다.
   const raw = renderSampleTokens(fs.readFileSync(absPath, 'utf8'));
+  // Reviewed development-console migrations carry a dialect and before/after schema.
+  // Recheck on deployment and on recovery after DDL succeeded before the ledger write.
+  if (raw.startsWith('-- aidot-schema-plan-v1 ')) {
+    if (config.edition === 'public') throw new Error('Full edition is required for a reviewed schema plan');
+    const {applySchemaFile} = await import('../core/mci/labMigration.js');
+    return applySchemaFile(db,raw.replace(/\r\n/g,'\n'),adapter);
+  }
 
   if (adapter === 'sqlite') {
     // 원본 sqlite handle 을 얻어 exec(). db.js 가 _getHandle 로 노출.

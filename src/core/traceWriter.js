@@ -43,6 +43,7 @@ import db from '../database/db.js';
 import sqlRegistry from './sqlLoader.js';
 import logger from '../util/logger.js';
 import config from '../config/index.js';
+import { isActive } from './ha/index.js';
 
 /** 대기 중인 레코드 */
 let queue = [];
@@ -67,6 +68,7 @@ function intervalMs() {
 
 /** 큐에 넣고 즉시 반환. **여기서 DB 를 건드리지 않는다.** */
 export function enqueue(rec) {
+  if (!isActive()) return;
   stats.enqueued++;
   if (!rec) return;
   /* ★ 부하 단계에 따라 여기서 버린다 — 큐에 넣기 전에 거르는 것이 핵심이다.
@@ -104,6 +106,11 @@ function buildBulk(baseSql, rows, cols) {
 /** 큐를 비운다. 실패해도 **다음 요청을 막지 않는다.** */
 export async function flush() {
   if (flushing) return flushDone;
+  if (!isActive()) {
+    stats.droppedTotal += queue.length;
+    queue = [];
+    return;
+  }
 
   /* ★ 큐가 비어도 **단계 판정은 돌려야 한다.**
      예전에는 `!queue.length` 로 먼저 빠져나가, 부하가 가셔서 큐가 비면
@@ -354,7 +361,7 @@ function maybeRunRetention() {
   void runRetention();
 }
 export async function runRetention() {
-  if (retentionRunning) return null;
+  if (retentionRunning || !isActive()) return null;
   retentionRunning = true;
   const t = config.trace || {};
   const days = Number(t.retentionDays) || 0;

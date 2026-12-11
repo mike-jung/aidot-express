@@ -32,6 +32,13 @@ const routes = [
       { path: '', name: 'home',                  component: () => import('../views/Home.vue') },
       { path: 'dashboard', name: 'dashboard',     component: () => import('../views/DashboardPage.vue') },
       { path: 'controllers', name: 'controllers', component: () => import('../views/ControllerList.vue') },
+      { path: 'controllers/integration-assistant', name: 'integration-assistant',
+        component: () => import('../views/MciIntegrationAssistant.vue'),
+        beforeEnter: async () => {
+          const flags = useUiFlagsStore();
+          if (!flags.loaded) await flags.load();
+          return flags.mciLabEnabled || { name: 'controllers' };
+        } },
       { path: 'controllers/mci/new', name: 'mci-controller-new',
         component: () => import('../views/MciControllerNew.vue'),
         beforeEnter: mciGeneratorGuard },
@@ -49,6 +56,13 @@ const routes = [
       { path: 'secure-columns', name: 'secure-columns', component: () => import('../views/SecureColumnsPage.vue') },
       { path: 'api-tester', name: 'api-tester',   component: () => import('../views/ApiTesterPage.vue') },
       { path: 'monitoring', name: 'monitoring',   component: () => import('../views/MonitoringPage.vue') },
+      { path: 'remote-support', name: 'remote-support', component: () => import('../views/RemoteSupport.vue'),
+        meta: { requiresAuth: true, requiresRole: 'admin' },
+        beforeEnter: async () => {
+          const flags = useUiFlagsStore();
+          if (!flags.loaded) await flags.load();
+          return flags.remoteSupportEnabled || { name: 'home' };
+        } },
       { path: 'access-stats', name: 'access-stats', component: () => import('../views/AccessStatsPage.vue') },
       { path: 'log-files', name: 'logFiles',      component: () => import('../views/LogsPage.vue') },
       // v1.8.0: 요청 추적 — 로그 바로 옆에 둔다 (같은 조사 흐름에서 오간다)

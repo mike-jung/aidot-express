@@ -1,3 +1,10 @@
+/* SUIT 2, SIL Open Font License 1.1. See /fonts/SUIT-OFL.txt. */
+@font-face {
+  font-family:'SUIT Variable';
+  font-display:swap;
+  src:url('./SUIT-Variable.woff2') format('woff2');
+  font-weight:100 900;
+}
 :root {
   --sidebar-w: 240px;
   --sidebar-w-collapsed: 60px;
@@ -22,11 +29,12 @@
   --ax-shadow: rgba(0, 0, 0, 0.04);
 
   /* ── v1.7.9 타이포그래피 ─────────────────────────────────────────────
-     Pretendard 는 fallback 과 자소 크기가 달라, 로딩 전후로 줄이 튀지 않도록
+     SUIT 는 fallback 과 자소 크기가 달라, 로딩 전후로 줄이 튀지 않도록
      시스템 폰트를 뒤에 같은 순서로 세워 둔다. */
-  --ax-font-sans: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont,
+  --ax-font-sans: 'SUIT Variable', -apple-system, BlinkMacSystemFont,
     'Apple SD Gothic Neo', 'Segoe UI', Roboto, 'Noto Sans KR', 'Malgun Gothic',
     'Apple Color Emoji', 'Segoe UI Emoji', sans-serif;
+  --bs-body-font-family: var(--ax-font-sans);
   --ax-font-mono: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas,
     'D2Coding', 'Nanum Gothic Coding', monospace;
 

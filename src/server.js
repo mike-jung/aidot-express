@@ -166,6 +166,21 @@ export async function createServer({includeApplicationRoutes=true}={}) {
   }));
 
   // === Body 파싱 ===
+  if (config.edition !== 'public') {
+    const {sendSupportError,supportError} = await import('../lib/admin/service/remoteSupportBridge.mjs');
+    app.use('/api/admin/remote-support', (req, res, next) => {
+      res.set('Cache-Control', 'no-store');
+      if (req.url.includes('?')) return sendSupportError(req,res,supportError('INVALID_INPUT'),config.locale);
+      next();
+    });
+    app.use('/api/admin/remote-support/action', express.json({ limit:'128kb', inflate:false }), (req,res,next) => {
+      if (req.body && Object.hasOwn(req.body,'requestCode')) return sendSupportError(req,res,supportError('INVALID_INPUT'),config.locale);
+      next();
+    }, (error,req,res,_next) => {
+      const code = error.status === 413 ? 'TOO_LARGE' : error.status === 415 ? 'UNSUPPORTED_CONTENT' : 'INVALID_INPUT';
+      return sendSupportError(req,res,supportError(code),config.locale);
+    });
+  }
   app.use(
     express.json({
       limit: config.server.bodyLimit,
@@ -370,7 +385,7 @@ export async function createServer({includeApplicationRoutes=true}={}) {
       ok,
       status: readiness.draining ? 'draining' : (ok ? 'ready' : 'not-ready'),
       checks,
-      ha: ha.enabled ? { role: ha.role, reason: ha.reason, nodeId: ha.nodeId, fenceToken: ha.fenceToken } : { enabled: false },
+      ha: ha.enabled ? { role: ha.role, reason: ha.reason, nodeId: ha.nodeId, fenceToken: ha.fenceToken, ...(ha.topology ? {topology:ha.topology, dbWriter:ha.dbWriter} : {}) } : { enabled: false },
       ...(config.env !== 'production' ? { details: { mci, loopLag: loopLagStats(), skippedFiles: bootProblems.map((b) => ({ kind: b.kind, file: b.file, message: b.message })) } } : {}),
       ts: Date.now(),
     });
@@ -385,6 +400,41 @@ export async function createServer({includeApplicationRoutes=true}={}) {
 
   await db.initDb();
 
+  /* ★ v1.14.0 — 이중화 에이전트. HA_ENABLED=false(기본)면 아무것도 하지 않는다.
+       DB 관측은 여기서 주입한다 — 에이전트가 DB 구현을 몰라도 되게. */
+  try {
+    const { initHa } = await import('./core/ha/index.js');
+    await initHa({
+      logger,
+      businessDb: db,
+      onRoleChange: (ev) => {
+        logger.warn(`[ha] role ${ev.from} → ${ev.to} (${ev.reason}) token=${ev.fenceToken}`);
+        /* ★ v1.14.1 — 진입 장치(Windows NLB 등)를 함께 돌린다.
+           NLB 는 앱 장애를 감지하지 못하므로, 앱이 스스로 판단한 결과를 이렇게 전달해야 한다.
+           훅이 없거나 실패해도 서비스는 계속된다 — 로그만 남긴다. */
+        const hook = config.ha?.roleHook;
+        if (!hook) return;
+        try {
+          const { spawn } = require('node:child_process');
+          const isPs = /\.ps1$/i.test(hook);
+          const cmd = isPs ? 'powershell' : hook;
+          const args = isPs
+            ? ['-ExecutionPolicy', 'Bypass', '-File', hook, '-Role', ev.to, '-Port', String(config.server.port)]
+            : [ev.to];
+          const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+          child.stdout.on('data', (d) => logger.info(`[ha-hook] ${String(d).trim()}`));
+          child.stderr.on('data', (d) => logger.warn(`[ha-hook] ${String(d).trim()}`));
+          child.on('error', (e) => logger.error(`[ha-hook] failed: ${e.message}`));
+        } catch (e) {
+          logger.error(`[ha-hook] failed: ${e.message}`);
+        }
+      },
+    });
+  } catch (e) {
+    logger.error(`[ha] could not start the agent: ${e.message}`);
+    if (config.ha?.enabled || (config.ha?.mode && config.ha.mode !== 'standalone')) throw e;
+  }
+
   // 마이그레이션 자동 적용 (mock/oracle 모드에서는 자동 skip)
   //  ⚠ v1.7.2: 예전에는 실패해도 warn 한 줄만 남기고 그대로 부팅했다. 그러면 스키마가 반쯤 적용된
   //    상태로 서버가 떠서 로그인 같은 기본 기능이 500(Unknown column …)으로 깨진다.
@@ -396,8 +446,17 @@ export async function createServer({includeApplicationRoutes=true}={}) {
        (An attempt was made to binlog GTID 0-1-100 which would create an out-of-order sequence number…).
        replica 의 스키마는 **복제로 따라오는 것**이지 앱이 만들 것이 아니다.
        ⚠ MariaDB 에서 read_only 는 SUPER 권한 사용자를 막지 못한다. 그래서 앱이 스스로 확인해야 한다. */
-  let dbIsReplica = false;
-  if (!db.isDbUnavailable()) {
+  const startupAgent=getHaAgent();
+  if (startupAgent.confirmStartupRole) {
+    await startupAgent.confirmStartupRole(async()=>{
+      try {
+        const result=await db.execute('SELECT 1 AS present FROM admin_users LIMIT 1');
+        return result.rows.length===1;
+      } catch { return false; }
+    });
+  }
+  let dbIsReplica = !startupAgent.isActive();
+  if (!dbIsReplica && !db.isDbUnavailable()) {
     try {
       const r = await db.execute('SELECT @@read_only AS ro', {});
       dbIsReplica = Number(r.rows?.[0]?.ro ?? 0) === 1;
@@ -505,6 +564,10 @@ export async function createServer({includeApplicationRoutes=true}={}) {
   /* ★ v1.14.1 — 스탠바이에서는 조회만. 컨트롤러보다 앞에 둬야 업무 API 에 걸린다. */
   const { readOnlyGuard } = await import('./core/ha/readOnlyGuard.js');
   app.use(readOnlyGuard);
+  if (config.edition !== 'public') {
+    const { licenseGuard } = await import('./core/license/license.js');
+    app.use(licenseGuard);
+  }
 
   await loadControllers(app);
   // ★ v1.11.1 — 깨진 사용자 파일은 건너뛰고 떴다는 것을 한 줄로 (기동 로그 200줄 사이에 묻히지 않게)
@@ -614,6 +677,7 @@ export async function createServer({includeApplicationRoutes=true}={}) {
   try {
     if (container.has('AccessLogService')) {
       const accessSvc = container.resolve('AccessLogService');
+      await accessSvc.startDurableQueue();
       accessSvc.start();
       // 종료 시 큐 flush 를 위해 app 에 보관
       app.set('accessLogService', accessSvc);
@@ -622,66 +686,6 @@ export async function createServer({includeApplicationRoutes=true}={}) {
     }
   } catch (e) {
     logger.warn(`[admin] could not start AccessLogService: ${e.message}`);
-  }
-
-  /* ★ v1.14.0 — 이중화 에이전트. HA_ENABLED=false(기본)면 아무것도 하지 않는다.
-       DB 관측은 여기서 주입한다 — 에이전트가 DB 구현을 몰라도 되게. */
-  try {
-    const { initHa } = await import('./core/ha/index.js');
-    await initHa({
-      logger,
-      db: {
-        ping: async () => { try { await db.execute('SELECT 1 AS ok', {}); return true; } catch { return false; } },
-        isWritable: async () => {
-          const r = await db.execute('SELECT @@read_only AS ro', {});
-          if (r.rows?.[0]?.ro == null) throw new Error('Database read-only state is unknown');
-          return Number(r.rows[0].ro) === 0;
-        },
-        replicationStatus: async () => {
-          // A live replication link blocks takeover; it is one observation, not fencing.
-          try {
-            const r = await db.execute('SHOW SLAVE STATUS', {});
-            const row = r.rows?.[0];
-            if (!row) return { ioRunning: false, lagSec: null, known: true, ready: true };
-            return {
-              ioRunning: String(row.Slave_IO_Running || '').toLowerCase() === 'yes',
-              sqlRunning: String(row.Slave_SQL_Running || '').toLowerCase() === 'yes',
-              lagSec: row.Seconds_Behind_Master == null ? null : Number(row.Seconds_Behind_Master),
-              known: true,
-              ready: String(row.Slave_SQL_Running || '').toLowerCase() === 'yes'
-                && row.Master_Log_File === row.Relay_Master_Log_File
-                && Number(row.Exec_Master_Log_Pos) >= Number(row.Read_Master_Log_Pos),
-            };
-          } catch { return { ioRunning: false, lagSec: null, known: false, ready: false }; }
-        },
-        setReadOnly: async (on) => { await db.execute(`SET GLOBAL read_only = ${on ? 'ON' : 'OFF'}`, {}); },
-      },
-      onRoleChange: (ev) => {
-        logger.warn(`[ha] role ${ev.from} → ${ev.to} (${ev.reason}) token=${ev.fenceToken}`);
-        /* ★ v1.14.1 — 진입 장치(Windows NLB 등)를 함께 돌린다.
-           NLB 는 앱 장애를 감지하지 못하므로, 앱이 스스로 판단한 결과를 이렇게 전달해야 한다.
-           훅이 없거나 실패해도 서비스는 계속된다 — 로그만 남긴다. */
-        const hook = config.ha?.roleHook;
-        if (!hook) return;
-        try {
-          const { spawn } = require('node:child_process');
-          const isPs = /\.ps1$/i.test(hook);
-          const cmd = isPs ? 'powershell' : hook;
-          const args = isPs
-            ? ['-ExecutionPolicy', 'Bypass', '-File', hook, '-Role', ev.to, '-Port', String(config.port)]
-            : [ev.to];
-          const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-          child.stdout.on('data', (d) => logger.info(`[ha-hook] ${String(d).trim()}`));
-          child.stderr.on('data', (d) => logger.warn(`[ha-hook] ${String(d).trim()}`));
-          child.on('error', (e) => logger.error(`[ha-hook] failed: ${e.message}`));
-        } catch (e) {
-          logger.error(`[ha-hook] failed: ${e.message}`);
-        }
-      },
-    });
-  } catch (e) {
-    logger.error(`[ha] could not start the agent: ${e.message}`);
-    if (config.ha?.enabled || (config.ha?.mode && config.ha.mode !== 'standalone')) throw e;
   }
 
   // ★ v1.11.0 — MCI keep-alive 예열 (minIdle > 0 일 때만 실제로 연결한다). 실패해도 기동을 막지 않는다.
@@ -707,7 +711,9 @@ export async function createServer({includeApplicationRoutes=true}={}) {
       if (p.startsWith('/api/') || p === '/health' || p.startsWith('/health/') || p.startsWith('/public/') || p.startsWith('/uploads/')) return next();
       if (p.includes('.')) return next();          // 정적 리소스류는 fallback 안 함
       if (!req.accepts('html')) return next();      // fetch/XHR(JSON) 요청 제외
-      res.sendFile(path.join(adminDistDir, 'index.html'));
+      // Anchor the fixed SPA entry within dist. An absolute sendFile path would
+      // mistake a hidden parent of the installation for a requested dotfile.
+      res.sendFile('index.html', { root: adminDistDir });
     });
     logger.info('[server] SPA history fallback on (admin-client/dist/index.html)');
   }

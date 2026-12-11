@@ -109,15 +109,8 @@ export function buildBootSummary({
       lines.push(`     Samples   ${migration.failed.length} failed (the core schema is fine) — see the [migration] lines above`);
     }
 
-    // 기본 비밀번호를 그대로 쓰는 중이면 여기서 알려 준다.
-    //   수백 줄 로그 사이의 WARN 한 줄은 사용자에게 도달하지 않는다는 것이 v1.7.3 에서 확인됐다.
-    //   운영(production)에서는 비밀번호 값을 절대 출력하지 않는다.
-    if (admin.defaultPassword && env !== 'production') {
-      lines.push(`     Sign in   ${admin.username || 'admin'} / ${admin.defaultPassword}`);
-      lines.push(`     ⚠ Note    ${admin.normalized ? 'the old default password was reset to the default. ' : ''}`
-        + 'this is the default password — change it under Users → My password');
-    } else if (admin.defaultPassword) {
-      lines.push('     Sign in   using the default password — change it as soon as you sign in');
+    if (admin.defaultPassword) {
+      lines.push('     Sign in   using the default password — change it under Users → My password');
     } else {
       lines.push('     Sign in   through the console');
     }

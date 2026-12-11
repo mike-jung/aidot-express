@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { X509Certificate } = require('node:crypto');
 const transport = require('../src/core/transport.cjs');
+const { pinValue, ipTarget, pinnedAgent } = require('../src/core/ipTls.cjs');
 const { readEnv } = require('../src/core/httpsConfig.cjs');
 const { parseAttachPort } = require('./security.cjs');
 
@@ -42,8 +43,14 @@ function prepareConnection(env = {}, baseDir = process.cwd()) {
   }
   const caFile = env.AIDOT_SERVER_CA_FILE ?? (raw ? '' : env.HTTPS_CA_FILE);
   if (!enabled && caFile) throw new Error('A CA file requires HTTPS; configure AIDOT_SERVER_URL');
+  let pin;
+  if (env.AIDOT_SERVER_TLS_SHA256 || env.AIDOT_SERVER_REJECT_UNAUTHORIZED === 'false') {
+    if (!raw || caFile || env.AIDOT_SERVER_REJECT_UNAUTHORIZED !== 'false') throw Error('Set an IP URL and select either CA trust or a pinned exception');
+    ipTarget(raw);
+    pin = pinValue(env.AIDOT_SERVER_TLS_SHA256);
+  }
   return { enabled, protocol: enabled ? 'https' : 'http', hostname, connectHost, port,
-    clientCa: enabled ? publicCa(caFile, baseDir) : undefined, certificate: null };
+    clientCa: enabled ? publicCa(caFile, baseDir) : undefined, certificate: null, ...(pin ? {pin} : {}) };
 }
 function loadConnection({ env = process.env, envFile, baseDir = process.cwd() } = {}) {
   const explicit = env.AIDOT_CLIENT_ENV_FILE;
@@ -61,12 +68,15 @@ function probeConnection(connection, timeoutMs = 5000) {
     const finish = (error, value) => { if (done) return; done = true; clearTimeout(timer); error ? reject(error) : resolve(value); };
     const timer = setTimeout(() => { req?.destroy(); finish(new Error('External service verification timed out')); }, timeoutMs);
     try {
-      req = transport.localRequest(connection, { host: connection.connectHost, port: connection.port, path: '/health/live', minVersion: 'TLSv1.2' }, res => {
+      const target = transport.urlFor(connection.protocol,connection.hostname,connection.port);
+      const request = connection.pin ? (opts, cb) => require('node:https').request({ ...opts, agent: pinnedAgent(target,connection.pin) },cb)
+        : (opts,cb) => transport.localRequest(connection,opts,cb);
+      req = request({ host: connection.connectHost, port: connection.port, path: '/health/live', minVersion: 'TLSv1.2' }, res => {
         try {
           if (res.statusCode !== 200) throw new Error(`External service health check returned HTTP ${res.statusCode}; redirects are not followed`);
           let certificate = null;
           if (connection.enabled) {
-            if (!res.socket.authorized) throw new Error('External service TLS certificate is not authorized');
+            if (!connection.pin && !res.socket.authorized) throw new Error('External service TLS certificate is not authorized');
             const leaf = new X509Certificate(res.socket.getPeerCertificate().raw);
             transport.assertCertificateTime(leaf);
             if (!transport.certificateMatches(leaf, connection.hostname)) throw new Error('External service certificate SAN does not match its address');
