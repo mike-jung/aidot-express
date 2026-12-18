@@ -23,18 +23,23 @@ const serviceMode = argv.includes('--service');
 const useHttps = argv.includes('--https');
 if (serviceMode && !useHttps) throw new Error('Service integration requires --https');
 const certificate = useHttps ? await certificates.generateCertificate({ baseDir: temporary }) : null;
-const prepared = transport.prepareTls(certificate?.settings || {});
+const keyExchange = argv.includes('--hybrid-required') ? 'hybrid-required' : 'auto';
+const prepared = transport.prepareTls({ ...certificate?.settings, keyExchange });
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const edition = pkg.aidotEdition || 'full';
 let initial = argv.includes('--default-password') ? 'test12345678!@' : `Initial-${crypto.randomBytes(12).toString('hex')}`;
 const changed = `Changed-${crypto.randomBytes(12).toString('hex')}`;
 const schema = `aidot_test_${crypto.randomBytes(6).toString('hex')}`;
+const dbCa = type === 'mariadb' && process.env.TEST_DB_TLS_CA_FILE;
+const negotiations = new Map();
 const values = {
+  HTTPS_KEY_EXCHANGE: keyExchange,
   NODE_ENV: argv.includes('--bootstrap-file') || useHttps ? 'production' : 'development',
   HTTPS_ENABLED: 'false', ...(serviceMode ? { AIDOT_DATA_DIR: temporary } : { ELECTRON_USER_DATA: temporary }), HOST: '127.0.0.1', PORT: port, CONTROL_PORT: port + 1,
   CONTROL_HOST: '127.0.0.1', CONTROL_ENABLED: 'true', SUPERVISOR_WATCHDOG: 'false',
   DB_TYPE: type, DB_FILE: path.join(temporary, 'test.sqlite'), DB_DATABASE: schema,
   DB_HOST: '127.0.0.1', DB_PORT: process.env.TEST_DB_PORT || 13306,
+  ...(dbCa ? { DB_TLS_CA_FILE: path.resolve(dbCa), DB_TLS_REQUIRED: 'true', DB_FALLBACK_TO_SQLITE:'false' } : {}),
   DB_USER: process.env.TEST_DB_USER || 'root', DB_PASSWORD: process.env.TEST_DB_PASSWORD || '',
   DB_APP_SCHEMA: '', DB_SAMPLE_SCHEMA: '', DB_SAMPLE_SCHEMA_SEPARATE: 'false', DB_AUTO_CREATE_DATABASE: 'true', DB_SAMPLES: 'false',
   APP_WORKSPACE: path.join(temporary, 'workspace'), LOG_DIR: path.join(temporary, 'log'),
@@ -49,11 +54,13 @@ const values = {
 };
 if (Object.values(values).some((value) => /[\r\n\0]/.test(String(value)))) throw new Error('Multiline test configuration is not supported');
 const envFile = path.join(temporary, '.env');
-fs.writeFileSync(envFile, Object.entries(values).map(([key, value]) => `${key}=${JSON.stringify(String(value))}`).join('\n'));
+// Write the same dotenv format as the installer. JSON escaping doubles
+// backslashes in Windows paths and can redirect a test to another directory.
+settingsFile.writePrivateFile(envFile, Object.entries(values).map(([key, value]) => `${key}=${settingsFile.quoteValue(value)}`).join('\n')+'\n');
 if (useHttps) settingsFile.saveTlsSettings(envFile, certificate.settings);
 const output = fs.openSync(path.join(temporary, 'server.log'), 'w');
-const child = spawn(process.execPath, serviceMode ? ['scripts/server/run.mjs', '--data-dir', temporary] : ['--import', './src/loader/register.mjs', 'src/supervisor.js'], {
-  cwd: root, env: { ...process.env, AIDOT_ENV_FILE: envFile }, stdio: ['ignore', output, output, 'ipc'],
+const child = spawn(process.execPath, serviceMode ? ['scripts/server/run.mjs', '--no-install', '--data-dir', temporary] : ['--import', './src/loader/register.mjs', 'src/supervisor.js'], {
+  cwd: root, env: { ...process.env, AIDOT_ENV_FILE: envFile, AIDOT_ENV_EXCLUSIVE:'true' }, stdio: ['ignore', output, output, 'ipc'],windowsHide:true,
 });
 fs.closeSync(output);
 const base = `${prepared.protocol}://127.0.0.1:${port}`;
@@ -68,6 +75,12 @@ async function request(route, { method = 'GET', token, cookie, body, headers = {
       headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(cookie ? { Cookie: cookie } : {}),
         ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': payload.length } : {}), ...headers },
     }, res => {
+      if (useHttps) {
+        const s = res.socket;
+        const item = { listener:controlApi?'control':'main', verified:s.authorized, protocol:s.getProtocol(),
+          cipher:s.getCipher().standardName, group:s.getEphemeralKeyInfo()?.name };
+        negotiations.set(JSON.stringify(item),item);
+      }
       const chunks = []; res.on('data', chunk => chunks.push(chunk)); res.on('error', reject);
       res.on('end', () => resolve({ status: res.statusCode, headers: new Headers(Object.entries(res.headers).map(([key, value]) => [key, Array.isArray(value) ? value.join(', ') : value])), text: Buffer.concat(chunks).toString() }));
     });
@@ -86,6 +99,9 @@ async function expectStatus(label, route, expected, options = {}) {
 async function login(username = 'admin', password = changed) {
   const response = await expectStatus('login', '/api/admin/auth/login', 200, { method: 'POST', body: { username, password } });
   assert.ok(response.body?.data?.accessToken && response.cookie);
+  const flags = response.headers.get('set-cookie') || '';
+  assert.ok(/;\s*HttpOnly/i.test(flags) && /;\s*SameSite=(Lax|Strict)/i.test(flags), 'safe session cookie attributes');
+  assert.ok(/no-store/i.test(response.headers.get('cache-control') || ''), 'authentication must not be cached');
   if (useHttps) assert.match(response.headers.get('set-cookie'), /; Secure/i, 'HTTPS authentication cookies must be Secure');
   return { token: response.body.data.accessToken, cookie: response.cookie, user: response.body.data.user };
 }
@@ -101,7 +117,7 @@ try {
   await ready();
   if (argv.includes('--bootstrap-file')) {
     initial = JSON.parse(fs.readFileSync(path.join(temporary, 'initial-admin-credentials.json'), 'utf8')).password;
-    assert.equal(initial, 'test12345678!@');
+    assert.ok(typeof initial === 'string' && initial.length >= 20 && /[A-Z]/.test(initial) && /[a-z]/.test(initial) && /[0-9]/.test(initial), 'unique production credential required');
     assert.equal(fs.readFileSync(path.join(temporary, 'server.log'), 'utf8').includes(initial), false, 'initial password is not logged');
     results.push({ check: 'production bootstrap credentials are local and absent from logs', status: 'passed' });
   }
@@ -143,6 +159,10 @@ try {
   const id = created.body.data.id;
   assert.ok(id);
   const limited = await login('reviewer');
+  if (edition === 'full') {
+    await expectStatus('limited account cannot export backup', '/api/admin/backup/download', 403, limited);
+    await expectStatus('limited account cannot restore backup', '/api/admin/backup/restore', 403, { ...limited, method:'POST', body:{dryRun:true} });
+  }
   await expectStatus('limited account cannot change HTTPS settings', '/api/admin/config/https', 403, { ...limited, method: 'PUT', body: { enabled: false } });
   await expectStatus('limited account cannot generate certificates', '/api/admin/config/https/certificate', 403, { ...limited, method: 'POST', body: {} });
   await expectStatus('limited account cannot administer users', '/api/admin/users/paged', 403, limited);
@@ -185,7 +205,10 @@ try {
   await expectStatus('persistent global logout', '/api/admin/auth/logout-all', 200, { ...admin, method: 'POST' });
   await expectStatus('global logout denies main process', '/api/admin/auth/me', 401, admin);
   await expectStatus('global logout denies control process', '/api/control/status', 401, { ...admin, controlApi: true });
-  if (argv.includes('--bootstrap-file')) assert.equal(fs.existsSync(path.join(temporary, 'initial-admin-credentials.json')), false, 'initial credential removed after password change');
+  if (argv.includes('--bootstrap-file')) {
+    assert.equal(fs.existsSync(path.join(temporary, 'initial-admin-credentials.json')), false, 'initial credential removed after password change');
+    results.push({check:'first sign-in credential file removed after rotation',status:'passed'});
+  }
   const current = await login();
   if (useHttps) {
     const state = await expectStatus('HTTPS settings are available', '/api/admin/config/https', 200, current);
@@ -233,7 +256,15 @@ try {
   // A killed supervisor cannot forward the child's final stdout into this log.
   if (!crashed) assert.match(fs.readFileSync(path.join(temporary, 'server.log'), 'utf8'), /PARENT_REQUEST/);
   results.push({ check: crashed ? 'supervisor crash closes orphaned main server' : 'IPC shutdown closes main and control servers', status: 'passed' });
-  console.log(JSON.stringify({ edition, protocol: prepared.protocol, database: type, version: pkg.version, checks: results.length, results }, null, 2));
+  if (useHttps) {
+    const observed = [...negotiations.values()];
+    assert.equal(new Set(observed.map(i=>i.listener)).size,2);
+    assert.ok(observed.every(i=>i.verified && /GCM|CHACHA20/.test(i.cipher)));
+    if (keyExchange === 'hybrid-required') assert.ok(observed.every(i=>i.protocol==='TLSv1.3' && i.group?.toUpperCase()==='X25519MLKEM768'));
+    results.push({check:'main and control verified HTTPS negotiations',status:'passed'});
+  }
+  console.log(JSON.stringify({ edition, protocol: prepared.protocol, keyExchange, database: type, version: pkg.version,
+    node:process.version, openssl:process.versions.openssl, negotiations:[...negotiations.values()], checks: results.length, results }, null, 2));
 } catch (error) {
   console.error(`${error.message}\nDiagnostic log: ${temporary}/server.log`);
   process.exitCode = 1;
@@ -249,7 +280,8 @@ try {
     try {
     const { createRequire } = await import('node:module');
     const mariadb = createRequire(path.join(root, 'package.json'))('mariadb');
-    const connection = await mariadb.createConnection({ host: '127.0.0.1', port: Number(values.DB_PORT), user: values.DB_USER, password: values.DB_PASSWORD });
+    const connection = await mariadb.createConnection({ host: '127.0.0.1', port: Number(values.DB_PORT), user: values.DB_USER, password: values.DB_PASSWORD,
+      ...(dbCa ? {ssl: { ca:fs.readFileSync(dbCa,'utf8'),rejectUnauthorized:true,minVersion:'TLSv1.2' }}:{}) });
     try { await connection.query(`DROP DATABASE IF EXISTS \`${schema}\``); } finally { await connection.end(); }
     } catch { console.error('Temporary MariaDB schema cleanup requires attention: ' + schema); process.exitCode = 1; }
   }

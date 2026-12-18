@@ -28,6 +28,13 @@ const TOKEN_RE = /\{\{\s*sample\s*\}\}/g;
 /** 식별자로 안전한 문자만 허용 — 설정 오타로 SQL 이 깨지는 것을 막는다. */
 const SAFE_PREFIX_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
+// The business DB may be aidot-app. Keep prefixes and sample tokens stricter:
+// prefixes become part of an unquoted table identifier.
+export function validAppSchema(value) {
+  return typeof value === 'string' && /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/.test(value)
+    && !/^(?:mysql|information_schema|performance_schema|sys)$/i.test(value);
+}
+
 /**
  * ★ v1.10.17 — 스키마 분리를 지원하는 DB 인가?
  *
@@ -164,7 +171,7 @@ export default { samplePrefix, renderSampleTokens, sampleTable, SAMPLE_TABLES, l
  * ★ v1.12.2 — 내가 만드는 업무 테이블이 있는 스키마 (.env 의 DB_APP_SCHEMA).
  *   비어 있으면 접속 스키마를 그대로 쓴다(예전 동작).
  *   SQLite 는 스키마 개념이 달라 항상 빈 문자열을 돌려준다.
- * @returns {string} 예: 'aidot_app' 또는 ''
+ * @returns {string} 예: 'aidot-app' 또는 ''
  */
 export function appSchemaName() {
   if (!supportsSampleSchema()) return '';   // SQLite 등은 스키마 개념이 다르다
@@ -172,8 +179,8 @@ export function appSchemaName() {
   if (!raw || typeof raw !== 'string') return '';
   const v = raw.trim();
   if (!v) return '';
-  if (!SAFE_PREFIX_RE.test(v)) {
-    throw new Error(`[tablePrefix] DB_APP_SCHEMA='${v}' 는 사용할 수 없습니다. 영문/숫자/밑줄만 쓰고 숫자로 시작하지 마세요.`);
+  if (!validAppSchema(v)) {
+    throw new Error('[tablePrefix] Invalid DB_APP_SCHEMA. Use a non-system name of up to 64 letters, digits, underscores or hyphens.');
   }
   return v;
 }
@@ -184,7 +191,12 @@ export function appSchemaName() {
  */
 export function qualifyAppTable(tableName) {
   const t = String(tableName || '').trim();
-  if (!t || t.includes('.')) return t;
-  const schema = appSchemaName();
-  return schema ? `${schema}.${t}` : t;
+  if (!t || !supportsSampleSchema()) return t;
+  // Keep explicit schema choices. Metadata queries bind raw names, whereas
+  // statements require backticks for a schema containing a hyphen.
+  const split = t.indexOf('.');
+  const schema = split < 0 ? appSchemaName() : t.slice(0, split);
+  const table = split < 0 ? t : t.slice(split+1);
+  if (!schema) return t;
+  return (schema.includes('-') && validAppSchema(schema) ? '`'+schema+'`' : schema) + '.' + table;
 }

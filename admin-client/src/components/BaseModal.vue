@@ -7,7 +7,7 @@
  *  키보드만 쓰는 사용자는 모달을 열어 둔 채 탭이 뒤 페이지로 빠져나간다.
  *
  *  이 컴포넌트가 보장하는 것
- *    · ESC 로 닫힘 (busy 중에는 막음)
+ *    · 명시적 닫기가 기본. 입력이 없는 창만 배경 클릭과 Esc로 닫을 수 있다.
  *    · 열릴 때 첫 요소로 포커스, 닫힐 때 **열기 전 요소로 복귀**
  *    · Tab / Shift+Tab 이 모달 안에서 순환 (포커스 트랩)
  *    · 배경 스크롤 잠금 — 중첩 모달을 대비해 카운터로 관리
@@ -24,8 +24,8 @@ const props = defineProps({
   size: { type: String, default: '' },
   /** 저장 중 등 — ESC·배경클릭·닫기버튼을 모두 막는다 */
   busy: { type: Boolean, default: false },
-  /** 배경 클릭으로 닫을지 */
-  dismissible: { type: Boolean, default: true },
+  /** 배경 클릭과 Escape로 닫기를 허용할지 */
+  dismissible: { type: Boolean, default: false },
 });
 const emit = defineEmits(['close']);
 
@@ -64,7 +64,8 @@ function focusables() {
 
 function onKeydown(e) {
   if (e.key === 'Escape') {
-    if (!props.busy) { e.stopPropagation(); requestClose(); }
+    e.stopPropagation();
+    if (props.dismissible && !e.isComposing) requestClose();
     return;
   }
   if (e.key !== 'Tab') return;
@@ -112,7 +113,7 @@ onBeforeUnmount(() => { if (props.open) unlockScroll(); });
            aria-modal="true"
            :aria-labelledby="titleId"
            @keydown="onKeydown"
-           @mousedown.self="onBackdrop">
+           @mousedown.self.prevent="onBackdrop">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"
              :class="size ? `modal-${size}` : ''"
              role="document">

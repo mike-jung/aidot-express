@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { writePrivateFile } = require('./httpsConfig.cjs');
 
 function credentialFile(directory = (process.env.AIDOT_DATA_DIR || process.env.ELECTRON_USER_DATA) || path.resolve(__dirname, '../../data')) {
   return path.join(directory, 'initial-admin-credentials.json');
@@ -7,7 +8,8 @@ function credentialFile(directory = (process.env.AIDOT_DATA_DIR || process.env.E
 function saveInitialCredential({ username, password,enrollmentTicket }, directory) {
   const file = credentialFile(directory);
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(file, JSON.stringify({ username, password,...(enrollmentTicket?{enrollmentTicket}:{} ) }, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+  // The same exclusive create as before, with the ACL set before any secret bytes.
+  writePrivateFile(file, JSON.stringify({ username, password,...(enrollmentTicket?{enrollmentTicket}:{} ) }, null, 2) + '\n');
   return file;
 }
 function clearInitialCredential(username, directory) {

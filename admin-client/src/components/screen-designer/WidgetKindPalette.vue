@@ -1,4 +1,5 @@
 <script setup>
+import { locale } from '../../composables/useI18n';
 /**
  * WidgetKindPalette — Widget 종류 선택 대화상자.
  *
@@ -59,7 +60,7 @@ function onPick(kind) {
         </div>
         <div class="modal-body">
           <p class="text-muted small mb-3">
-            Widget 의 종류를 선택하세요. 미구현 종류(Phase 24 확장 예정)는 기본 종류로 자동 대체됩니다.
+            {{ locale==='ko'?'선택한 위젯의 표시 방식과 데이터는 속성에서 변경할 수 있습니다.':'Choose a widget, then configure its data and appearance.' }}
           </p>
 
           <div v-for="cat in CATEGORIES" :key="cat.id" class="mb-4">
@@ -173,6 +174,17 @@ function onPick(kind) {
                         <line x1="14" y1="20" x2="16" y2="22" stroke="#64748b" stroke-width="1" />
                         <rect x="20" y="17" width="20" height="2" fill="#cbd5e1" />
                       </template>
+                      <template v-else-if="k.icon==='calendar'">
+                        <rect x="7" y="5" width="46" height="30" rx="3" fill="white" stroke="#234eaa"/>
+                        <path d="M8 13H52M8 24H52M23 14V34M37 14V34" stroke="#84a5cb"/>
+                        <rect x="25" y="15" width="10" height="8" rx="2" fill="#325fde"/>
+                      </template>
+                      <template v-else-if="k.icon==='fileTransfer'">
+                        <rect x="7" y="3" width="34" height="33" rx="4" fill="#e3edff" stroke="#4d71c4"/>
+                        <path d="M12 27l8-10 7 8 5-6 6 9H12Z" fill="#739fe8"/>
+                        <circle cx="42" cy="24" r="12" fill="#2859bb"/>
+                        <path d="M42 30V18m-5 5 5-5 5 5" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                      </template>
                       <!-- image: 풍경 아이콘 -->
                       <template v-else-if="k.icon === 'image'">
                         <rect x="6" y="6" width="48" height="28" rx="2" fill="#eff6ff" stroke="#bfdbfe" />
@@ -183,9 +195,6 @@ function onPick(kind) {
                   </div>
                   <div class="kind-label">
                     {{ catalogLabel('widget', k) }}
-                    <span v-if="k.fallbackKind" class="badge bg-light text-secondary border small ms-1" title="미구현 — runtime 대체">
-                      beta
-                    </span>
                   </div>
                 </button>
               </div>

@@ -5,6 +5,7 @@ import { useAuthStore } from '../stores/auth';
 import CodeEditor from '../components/CodeEditor.vue';
 import { getScenario } from '../utils/scenarioStore';
 import { runScenario } from '../utils/scenarioRunner';
+import ScenarioClientButton from '../components/ScenarioClientButton.vue';
 import { useI18n } from '../composables/useI18n';
 
 const route = useRoute();
@@ -93,13 +94,14 @@ onMounted(load);
 
 <template>
   <div class="card">
-    <div class="card-header d-flex justify-content-between align-items-center">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
       <span>
         <i class="bi bi-play-circle me-2"></i>
         {{ t('designer.scn_runTitle') }}
         <small v-if="scenario" class="text-secondary ms-2">{{ scenario.name }}</small>
       </span>
-      <div class="d-flex gap-2">
+      <div class="d-flex gap-2 flex-wrap">
+        <ScenarioClientButton v-if="scenario" :scenario="scenario" :disabled="running" />
         <button class="btn btn-sm btn-outline-secondary" @click="router.push({ name: 'scenarios' })">목록</button>
         <button v-if="scenario" class="btn btn-sm btn-outline-secondary"
                 @click="router.push({ name: 'scenario-edit', params: { id: scenario.id } })">
@@ -147,6 +149,7 @@ onMounted(load);
                 {{ stepResults[idx].status || 'ERR' }}
               </span>
               <small class="text-secondary">{{ stepResults[idx].timeMs }}ms</small>
+              <span v-if="stepResults[idx].transport" class="badge text-bg-primary">{{ stepResults[idx].transport }}</span>
             </template>
           </div>
 

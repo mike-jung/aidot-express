@@ -6,6 +6,7 @@
  * 네비게이션 카드를 배치. 각 그룹을 섹션으로 나누어 보여준다.
  */
 import { RouterLink } from 'vue-router';
+import { useAuthStore } from '../stores/auth';
 import ConsoleGlyph from '../components/ConsoleGlyph.vue';
 import { computed } from 'vue';
 // ★ v1.10.6 — 다국어
@@ -14,6 +15,7 @@ import { useUiFlagsStore } from '../stores/uiFlags'; // ★ v1.25.0
 
 const { t } = useI18n();
 const flags = useUiFlagsStore();
+const auth = useAuthStore();
 
 /* ★ v1.10.6 — computed 로 감싼다. 그냥 배열이면 t() 가 한 번만 평가되어
    언어를 바꿔도 문구가 그대로 남는다. */
@@ -79,7 +81,7 @@ const sections = computed(() => [
       },
       { path: '/openapi', icon: 'bi-file-code', title: t('menu.openapi'), desc: t('home.openapiDesc') },
       /* ★ v1.25.0 — 엔터프라이즈 카드는 서버가 켜 줬을 때만 (사이드바와 같은 기준) */
-      ...(flags.backupEnabled
+      ...(flags.backupEnabled && auth.user?.role === 'admin'
         ? [{ path: '/backup', icon: 'bi-archive', title: t('menu.backup'), desc: t('home.backupDesc') }]
         : []),
     ],
@@ -89,11 +91,11 @@ const sections = computed(() => [
 
 <template>
   <div class="home-page">
-    <header v-if="flags.mciLabEnabled" class="welcome">
+    <header v-if="flags.aiAssistantEnabled" class="welcome">
       <div>
         <h1>{{ t('home.ask') }}</h1>
         <p>{{ t('home.aiDesc') }}</p>
-        <RouterLink class="start-link" to="/controllers/integration-assistant?example=books">
+        <RouterLink class="start-link" to="/ai-studio?example=books">
           {{ t('home.try') }} <i class="bi bi-arrow-up-right"></i>
         </RouterLink>
       </div>

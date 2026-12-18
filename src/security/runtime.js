@@ -32,9 +32,10 @@ export function kmsIdentityVault(settings){
 }
 /** Called once after schema/SQL loading and before business services can accept requests. */
 export async function initializeIdentityRuntime({db,config,sqlRegistry,logger}) {
-  required=config.identity?.enabled===true;
-  if(config.identity?.required===true&&!required)reject('REQUIRED_IDENTITY_SECURITY_DISABLED',503);
-  if(!required){active=null;return null;}
+  active=null;
+  required=config.identity?.enabled===true || config.identity?.required===true || config.identity?.explicitOperations===true || !!config.identity?.passkeyOrigin;
+  if(required && config.identity?.enabled!==true)reject('REQUIRED_IDENTITY_SECURITY_DISABLED',503);
+  if(!required)return null;
   if(!['mariadb','mysql'].includes(config.db.type)||typeof db.currentAdapter==='function'&&db.currentAdapter()!=='mariadb')reject('IDENTITY_REQUIRES_SQL_DATABASE',503);
   const sql=name=>sqlRegistry.getFile('security_identity').get(name);
   const table=r=>{if(!['admin','user'].includes(r))reject('REALM_ADAPTER_REQUIRED',503);return r==='admin'?'admin_users':'users';};
@@ -58,8 +59,15 @@ export async function initializeIdentityRuntime({db,config,sqlRegistry,logger}) 
         expires_at:new Date(Math.min(rt.expiresAt.getTime(),session.expiresAt)),
       });
       return{accessToken:signAccessToken(account,{realm,session}),refreshToken:rt.token,accessExpiresIn:config.auth.accessTokenTtl,
-        consoleMode:config.identity.adminConsole,user:{consoleMode:config.identity.adminConsole,id:account.id,name:account.name,username:account.username,email:account.email,role:account.role,mustChangePassword:false}};
+        consoleMode:config.identity.adminConsole,user:{consoleMode:config.identity.adminConsole,id:account.id,name:account.name,username:account.username,email:account.email,role:account.role,mustChangePassword:false,
+          ...(realm==='admin' && session.amr.includes('recovery') ? {canReplaceAuthenticator:true} : {})}};
     }});
+  if(config.identity.passkeyOrigin) {
+    if(!config.identity.required)reject('PASSKEY_REQUIRES_MANDATORY_IDENTITY',503);
+    const {AdminPasskeys}=await import('./passkeys.js');
+    core.passkeys=new AdminPasskeys({core,db,origin:config.identity.passkeyOrigin,webauthn:await import('@simplewebauthn/server')});
+    await core.passkeys.assertReady();
+  }
   active={core,store,hasher,directory,
     async run(fn){try{return await fn(core);}catch(e){if(e instanceof IdentityError)throw e;logger?.warn?.('[identity] Operation unavailable');reject('AUTHENTICATION_UNAVAILABLE',503);}},
     checkPassword(realm,value,account){const problem=passwordProblem(value,account,core.policy(realm));if(problem)reject(problem,400);},
@@ -82,13 +90,15 @@ export async function initializeIdentityRuntime({db,config,sqlRegistry,logger}) 
         return store.transact(realm,String(previous.user_id),async c=>{
           const session=core.validateSessionContext(c,core.policy(realm,c.account),{sid:previous.family_id},{refreshVersion:previous.token_version});
           if(session.denied)return session;
-          if(previous.revoked_at||new Date(previous.expires_at).getTime()<=c.now){
+          const expiresAt=new Date(previous.expires_at).getTime();
+          if(previous.revoked_at||!Number.isFinite(expiresAt)||expiresAt<=c.now){
             session.revoked=true;await c.tx.execute(file.get('revokeTokenFamily'),{family_id:previous.family_id});c.event('session.refresh_reused','denied');
             return{denied:{code:'INVALID_REFRESH_TOKEN'}};
           }
           const pair=await rotateTokenInTransaction(c.tx,file,previous,c.account,meta,realm,session);
           if(!pair){session.revoked=true;c.event('session.refresh_reused','denied');return{denied:{code:'INVALID_REFRESH_TOKEN'}};}
-          return{...pair,consoleMode:config.identity.adminConsole,user:{...pair.user,consoleMode:config.identity.adminConsole}};
+          return{...pair,consoleMode:config.identity.adminConsole,user:{...pair.user,consoleMode:config.identity.adminConsole,
+            ...(realm==='admin' && session.amr.includes('recovery') && c.now-session.createdAt<300000 ? {canReplaceAuthenticator:true} : {})}};
         });
       });
     },

@@ -31,7 +31,7 @@ export default {
      * ★ v1.14.2 — 운영 모드. **기본은 standalone(한 대)** 이다.
      *   standalone      한 대로 운영. 이중화 판정을 하지 않고 언제나 액티브처럼 동작한다.
      *   active-standby  두 대. 평시 한쪽만 쓰기를 받고, 장애 시 반대쪽이 인수한다.
-     *   (active-active 는 세션·읽기 분산 설계가 더 필요해 아직 없다)
+     *   active-active   분리형에서 두 앱이 하나의 검증된 쓰기 DB를 사용한다. 작업 리더는 한 곳이다.
      *  옛 이름 HA_ENABLED=true 도 그대로 받는다 — 쓰던 설치본이 깨지면 안 된다.
      */
     mode: 'standalone',
@@ -291,7 +291,7 @@ export default {
          ② 프레임워크 예제 표    book · guestbook · students …                             → sampleSchema('sample')
          ③ **내가 만드는 업무 표**  snack · patient …                                       → 여기
        비워 두면 ③ 이 ① 과 같은 스키마에 섞인다(예전 동작). 이름을 넣으면 콘솔이 만드는 SQL 이
-       `FROM aidot_app.snack` 처럼 그 스키마로 한정되고, 테이블 컬럼도 그 스키마에서 읽는다.
+       FROM `aidot-app`.snack 처럼 그 스키마로 한정되고, 테이블 컬럼도 여기서 읽는다.
        ⚠ 이미 만든 테이블을 옮기지는 않는다 — 스키마를 정한 뒤 거기에 만들면 된다.
        ⚠ 'sample' 은 예제 전용이라 권하지 않는다 (예제 표가 같이 들어온다). */
     appSchema: '',

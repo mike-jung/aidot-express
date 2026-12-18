@@ -295,9 +295,9 @@ function methodBadge(m) { if(m.type==='multiSql') return{cls:'bg-warning text-da
 </script>
 
 <template>
-  <div class="app-modal-backdrop" @mousedown.self="$emit('close')">
-    <div ref="modalRef" class="app-modal" style="max-width:1100px">
-      <div ref="headerRef" class="modal-header"><h5 class="mb-0">{{ title }}</h5><button class="btn-close" @click="$emit('close')"></button></div>
+  <div class="app-modal-backdrop" @mousedown.self.prevent>
+    <div ref="modalRef" class="app-modal" role="dialog" aria-modal="true" :aria-label="title" style="max-width:1100px">
+      <div ref="headerRef" class="modal-header"><h5 class="mb-0">{{ title }}</h5><button type="button" class="btn-close" :aria-label="t('common.close')" :disabled="saving" @click="$emit('close')"></button></div>
       <div class="modal-body" style="max-height:80vh; overflow-y:auto">
         <div v-if="loading" class="text-center text-secondary py-5"><span class="spinner-border spinner-border-sm me-2"></span>{{ t('common.loading') }}</div>
         <div v-else>

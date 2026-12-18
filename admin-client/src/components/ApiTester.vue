@@ -96,7 +96,7 @@ onMounted(() => { if (routes.value.length > 0) selectedIdx.value = 0; });
 </script>
 
 <template>
-  <div class="app-modal-backdrop" @mousedown.self="$emit('close')">
+  <div class="app-modal-backdrop" @mousedown.self.prevent>
     <div ref="modalRef" class="app-modal" style="max-width:1100px">
       <div ref="headerRef" class="modal-header">
         <h5 class="mb-0">

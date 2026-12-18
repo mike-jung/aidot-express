@@ -1,3 +1,6 @@
+import { themeCss } from './themeCss.js';
+import { previewSource, previewClick, previewVisual } from '../widget-templates/visualWidgets.js';
+import { columnClasses, gridGap } from './responsiveLayout.js';
 /**
  * wholeAppPreviewBuilder — 프로젝트 전체를 iframe 하나에 렌더하는 미리보기.
  *
@@ -16,6 +19,7 @@
  *   - widget runtime 코드는 compositePreviewBuilder 의 것과 동일 (previewRuntimes.js 재사용)
  */
 import { WIDGET_PREVIEW_CODE, WIDGET_PREVIEW_CSS } from '../widget-templates/previewRuntimes.js';
+import { fileTransferMarkup, hasFileTransfer, transferPreview } from '../widget-templates/fileTransfer.js';
 
 /* ★ v1.11.7 — Vue 를 CDN 이 아니라 이 서버(public/vendor)에서 가져온다. 인터넷이 없는 병원망에서 미리보기가
    빈 화면이었다(CORS/ERR_FAILED). 미리보기 iframe 은 같은 출처라 상대 경로면 된다. */
@@ -43,7 +47,7 @@ export function buildWholeAppPreviewDoc({ project, authToken = '' } = {}) {
     return errorDoc('프로젝트 정보가 없습니다');
   }
   // ★ v1.11.7 — 로그인 토큰을 iframe 에 넘겨 인증이 걸린 API 도 미리보기에서 열리게 (같은 출처 srcdoc)
-  const tokenScript = authToken ? `<script>window.__previewToken=${JSON.stringify(String(authToken))};</script>` : '';
+  const tokenScript = authToken ? `<script>window.__previewToken=${JSON.stringify(String(authToken)).replaceAll('<', '\\u003c')};</script>` : '';
   const layout = normalizeLayout(project.layout);
   const screens = (project.screens || []).filter((s) => s && s.kind === 'composite');
 
@@ -56,15 +60,16 @@ export function buildWholeAppPreviewDoc({ project, authToken = '' } = {}) {
       const widgets = [];
       for (let i = 0; i < (row.widgets || []).length; i++) {
         const w = row.widgets[i];
-        const width = row.widths?.[i] || 12;
+        const width = columnClasses(row, i);
         let endpointVar = null;
-        if (w.source?.type === 'endpoint' && w.source.path) {
+        const source = previewSource(w, screens);
+        if (source?.type === 'endpoint' && source.path) {
           endpointVar = `ep_${String(w.id).replace(/[^a-zA-Z0-9_]/g, '_')}`;
           endpointVars.push({
             name: endpointVar,
-            method: w.source.method || 'GET',
-            path: w.source.path,
-            resultKey: w.source.resultKey || null,
+            method: source.method || 'GET',
+            path: source.path,
+            resultKey: source.resultKey || null,
           });
         }
         widgets.push({ widget: w, width, endpointVar });
@@ -100,7 +105,7 @@ export function buildWholeAppPreviewDoc({ project, authToken = '' } = {}) {
       seenEpNames.add(ep.name);
       const obj = { method: ep.method, path: ep.path };
       if (ep.resultKey) obj.resultKey = ep.resultKey;
-      allEpDecls.push(`const ${ep.name} = ${JSON.stringify(obj)};`);
+      allEpDecls.push(`const ${ep.name} = ${JSON.stringify(obj).replaceAll('<', '\\u003c')};`);
     }
   }
 
@@ -126,6 +131,7 @@ export function buildWholeAppPreviewDoc({ project, authToken = '' } = {}) {
 ${BASE_CSS}
 ${WIDGET_PREVIEW_CSS}
 ${layoutCss(layout)}
+${themeCss(project.config?.theme)}
 </style>
 </head>
 <body>
@@ -136,21 +142,25 @@ import { createApp, ref, computed, reactive, inject, provide, watch, onMounted, 
 
 // ---- Widget components ----
 ${WIDGET_PREVIEW_CODE}
+${hasFileTransfer(project) ? transferPreview+'\nWIDGETS.FileTransferWidget=FileTransferWidget;' : ''}
 
 // ---- Endpoint definitions (전역 공유) ----
 ${allEpDecls.join('\n')}
 
 // ---- 메뉴 / 화면 라우팅 (간이 SPA) ----
-const MENU = ${menuJson};
+const MENU = ${menuJson.replaceAll('<', '\\u003c')};
 /* ★ v1.9.2 — 화면 id → 정보. 메뉴에는 없는 화면(수정 화면 등)으로도 이동해야 하므로
    MENU 가 아니라 전체 화면 목록으로 만든다. */
 const SCREEN_INDEX = ${JSON.stringify(Object.fromEntries(
     screens.map((sc) => [sc.id, { id: sc.id, title: sc.title || sc.id, path: sc.path || '' }]),
-  ))};
-const currentScreenId = ref(${JSON.stringify(initialScreenId)});
-const currentPath = ref(${JSON.stringify(initialPath)});
+  )).replaceAll('<', '\\u003c')};
+const currentScreenId = ref(${JSON.stringify(initialScreenId).replaceAll('<', '\\u003c')});
+const currentPath = ref(${JSON.stringify(initialPath).replaceAll('<', '\\u003c')});
 
 function navigate(item) {
+  navParams.value = {};
+  __previewNav.params = {};
+  __previewNav.version++;
   currentScreenId.value = item.screenId;
   currentPath.value = item.path;
 }
@@ -163,6 +173,7 @@ function navigate(item) {
      메뉴에 없는 화면(수정 화면 등)으로 이동하면 돌아갈 길이 사라진다. */
 const navStack = ref([]);
 const navParams = ref({});
+watch(currentScreenId, () => { screenSearch.value = ''; });
 
 function __previewNavigate(targetScreenId, params, row) {
   const resolved = {};
@@ -171,7 +182,7 @@ function __previewNavigate(targetScreenId, params, row) {
          그 과정에서 백슬래시가 먹혀 매칭이 어긋난다(실제로 값이 안 풀리고
          'row.id' 문자열이 그대로 넘어갔다). 문자열 조작이면 그 문제가 없다. */
     const sv = String(v);
-    resolved[k] = sv.indexOf('row.') === 0 ? row?.[sv.slice(4)] : v;
+    resolved[k] = sv.indexOf('row.') === 0 ? (row ?? __previewNav.params)?.[sv.slice(4)] : v;
   }
   const target = SCREEN_INDEX[targetScreenId];
   if (!target) {
@@ -228,7 +239,7 @@ const App = {
       currentScreenId,
       currentPath,
       navigate,
-      __previewNavigate,
+      __previewNavigate, screenSearch, runButton,
       __previewBack,
       navStack,
       navParams,
@@ -281,7 +292,7 @@ const App = {
                 <code v-for="(v, k) in navParams" :key="k" class="me-1">{{ k }}={{ v }}</code>
               </small>
             </div>
-${screenMarkups}
+${screenMarkups.replaceAll('\\', '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${')}
             <div v-if="!currentScreenId" class="text-center text-muted py-5">
               ${hasAnyMenu(layout) ? '사이드바에서' : ''}화면을 선택하세요.
             </div>
@@ -313,6 +324,8 @@ ${screenMarkups}
 };
 
 const app = createApp(App);
+app.config.globalProperties.__previewNavigate = __previewNavigate;
+app.config.globalProperties.__previewBack = __previewBack;
 app.config.errorHandler = (err) => {
   document.getElementById('app').innerHTML =
     '<div style="padding:32px;color:#b91c1c;font-family:monospace;white-space:pre-wrap">' +
@@ -347,11 +360,11 @@ function screenMarkup({ screen, rowDescriptors, endpointVars }) {
 
   for (const { row, widgets } of rowDescriptors) {
     const rStyle = row.style || {};
-    const rowStyleStr = `gap:${rStyle.gap ?? 16}px`;
+    const rowStyleStr = gridGap(rStyle.gap);
     // Phase 31 (patch-10): rowContext 는 App.setup() 에서 provide — 단순 div.
     lines.push(`            <div class="row" style="${rowStyleStr}">`);
     for (const { widget, width, endpointVar } of widgets) {
-      lines.push(`              <div class="col-md-${width}">`);
+      lines.push(`              <div class="${width}">`);
       lines.push(`                ${widgetMarkup(widget, endpointVar)}`);
       lines.push('              </div>');
     }
@@ -363,18 +376,8 @@ function screenMarkup({ screen, rowDescriptors, endpointVars }) {
 }
 
 /** ★ v1.9.2 — 전체 앱 미리보기의 행 클릭 속성 */
-function appRowClickAttrs(widget) {
-  const rc = widget?.onRowClick;
-  if (!rc || rc.action !== 'navigate' || !rc.target) return '';
-  const pairs = Object.entries(rc.params || {})
-    .filter(([, v]) => v)
-    .map(([k, v]) => `${k}: '${String(v).replace(/'/g, '')}'`)
-    .join(', ');
-  const target = String(rc.target).replace(/'/g, '');
-  return ` :row-clickable="true" @row-click="(row) => __previewNavigate('${target}', { ${pairs} }, row)"`;
-}
-
 function widgetMarkup(widget, endpointVar) {
+  if(widget.kind==='fileTransfer')return fileTransferMarkup(widget);
   const title = widget.title || '';
   const cfg = widget.config || {};
   const s = widget.source;
@@ -385,17 +388,26 @@ function widgetMarkup(widget, endpointVar) {
   const widgetIdAttr = widget.id ? `widget-id=${attr(widget.id)}` : '';
 
   switch (widget.kind) {
+    case 'button':
+    case 'chart':
+    case 'calendar':
+    case 'progress':
+    case 'image':
+    case 'search':
+    case 'timeline':
+    case 'markdown':
+      return previewVisual(widget, endpointVar);
     case 'stat':
       if (hasEp) return `<StatWidget label=${attr(title)} :endpoint="${endpointVar}" ${resultKeyAttr} format=${attr(cfg.format || 'number')} color=${attr(cfg.color || 'primary')} ${widgetIdAttr} />`;
       return `<StatWidget label=${attr(title)} :value="null" format=${attr(cfg.format || 'number')} color=${attr(cfg.color || 'primary')} />`;
     case 'list':
       if (hasEp) {
-        return `<ListWidget title=${attr(title)} :endpoint="${endpointVar}" ${resultKeyAttr} :max-rows="${Number(cfg.maxRows) || 20}" ${widgetIdAttr}${appRowClickAttrs(widget)} />`;
+        return `<ListWidget title=${attr(title)} :endpoint="${endpointVar}" ${resultKeyAttr} :max-rows="${Number(cfg.maxRows) || 20}" ${widgetIdAttr}${previewClick(widget)} />`;
       }
-      return `<ListWidget title=${attr(title)} :rows="[]" :max-rows="${Number(cfg.maxRows) || 5}"${appRowClickAttrs(widget)} />`;
+      return `<ListWidget title=${attr(title)} :rows="[]" :max-rows="${Number(cfg.maxRows) || 5}"${previewClick(widget)} />`;
     case 'listPaged':
       if (hasEp) {
-        return `<ListPagedWidget title=${attr(title)} :endpoint="${endpointVar}" ${resultKeyAttr} :per-page="${Number(cfg.perPage) || 10}" ${widgetIdAttr} />`;
+        return `<ListPagedWidget title=${attr(title)} :endpoint="${endpointVar}" ${resultKeyAttr} :per-page="${Number(cfg.perPage) || 10}" ${widgetIdAttr}${previewClick(widget)} />`;
       }
       return `<ListPagedWidget title=${attr(title)} :endpoint="null" :per-page="${Number(cfg.perPage) || 10}" />`;
     case 'detail':
@@ -404,41 +416,27 @@ function widgetMarkup(widget, endpointVar) {
     case 'text':
       if (hasEp) return `<TextWidget label=${attr(title)} :endpoint="${endpointVar}" ${resultKeyAttr} format=${attr(cfg.format || 'auto')} ${widgetIdAttr} />`;
       return `<TextWidget label=${attr(title)} :value="null" format=${attr(cfg.format || 'auto')} />`;
-    case 'markdown': {
-      const body = String(cfg.body || '');
-      if (!body) return '<MarkdownWidget body="" />';
-      return `<MarkdownWidget :body='${JSON.stringify(body).replace(/'/g, "\\'")}' />`;
-    }
-
     // Phase 31 (patch-10): 새 widget kinds
     case 'queryForm': {
-      const fieldsJson = JSON.stringify(cfg.fields || []).replace(/'/g, "\\'");
+      const fieldsJson = JSON.stringify(cfg.fields || []).replace(/&/g,'&amp;').replace(/'/g,'&#39;').replace(/</g,'&lt;');
       const submitLabel = cfg.submitLabel || '조회';
       const targetId = cfg.targetWidgetId || '';
       // Phase 32 (patch-11): endpointHint 표시
       const hintAttr = cfg.endpointHint ? `endpoint-hint=${attr(cfg.endpointHint)}` : '';
       return `<QueryFormWidget title=${attr(title)} :fields='${fieldsJson}' submit-label=${attr(submitLabel)} target-widget-id=${attr(targetId)} ${hintAttr} />`;
     }
+    case 'form':
     case 'formDialog': {
-      const fieldsJson = JSON.stringify(cfg.fields || []).replace(/'/g, "\\'");
+      const fieldsJson = JSON.stringify(cfg.fields || []).replace(/&/g,'&amp;').replace(/'/g,'&#39;').replace(/</g,'&lt;');
       const btnLabel = cfg.buttonLabel || '실행';
       const btnVariant = cfg.buttonVariant || 'primary';
       const dlgTitle = cfg.dialogTitle || title || btnLabel;
       const confirm = !!cfg.confirmBeforeSubmit;
       const refreshId = cfg.refreshTargetWidgetId || '';
       const endpointAttr = hasEp ? `:endpoint="${endpointVar}"` : '';
-      return `<FormDialogWidget title=${attr(title)} ${endpointAttr} button-label=${attr(btnLabel)} button-variant=${attr(btnVariant)} dialog-title=${attr(dlgTitle)} :fields='${fieldsJson}' :confirm-before-submit="${confirm}" refresh-target-widget-id=${attr(refreshId)} />`;
+      return `<FormDialogWidget :inline="${widget.kind==='form'}" title=${attr(title)} ${endpointAttr} button-label=${attr(btnLabel)} button-variant=${attr(btnVariant)} dialog-title=${attr(dlgTitle)} :fields='${fieldsJson}' :confirm-before-submit="${confirm}" refresh-target-widget-id=${attr(refreshId)} />`;
     }
 
-    case 'button': {
-      /* ★ v1.11.7 — 버튼: 눌렀을 때 동작(화면 이동). 예전에는 자리만 차지하는 그림이었다 */
-      const label = String(title || cfg.label || '버튼');   // 제목이 곧 버튼 글자
-      const variant = String(cfg.variant || 'primary');
-      const rc = widget.onRowClick;
-      const click = (rc && rc.action === 'navigate' && rc.target)
-        ? ` @click="__previewNavigate('${String(rc.target).replace(/'/g, '')}', {}, null)"` : '';
-      return `<div class="card h-100"><div class="card-body d-flex align-items-center"><button type="button" class="btn btn-${variant}"${click}>${label.replace(/</g, '&lt;')}</button></div></div>`;
-    }
     default:
       return `<!-- unknown widget kind: ${widget.kind} -->`;
   }

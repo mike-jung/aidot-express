@@ -1,6 +1,8 @@
 /** Vue 3 teaching scaffold: preserve the WT-frontend directories and entry points. */
 import { pascal } from '../screens/helpers.js';
 import { routePathFor, viewName } from '../screens/compositeGen.js';
+import { needsBxpSdk, transportEnv, transportProxy, transportReadme } from '../screens/transportGen.js';
+import { transferProxy, transferHelp } from '../widget-templates/fileTransfer.js';
 
 // npm latest stable, checked 2026-09-17. Exact versions keep classroom installs consistent.
 export const FRONTEND_DEPENDENCIES = Object.freeze({
@@ -43,8 +45,8 @@ import { defineConfig, loadEnv } from 'vite';
 import vue from '@vitejs/plugin-vue';
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), '');
-  const target = env.VITE_API_PROXY_TARGET || 'http://localhost:7901';
+  const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'VITE_');
+  const target = env.VITE_API_PROXY_TARGET || '${needsBxpSdk(project) ? 'https://127.0.0.1:7901' : 'http://localhost:7901'}';
   const apiBase = env.VITE_API_BASE_URL || '/api';
   const proxyPath = apiBase.startsWith('/') && !apiBase.startsWith('//') ? apiBase : '/api';
   return {
@@ -61,7 +63,7 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       // 개발 중 API 요청을 서버로 전달한다. HTTPS 인증서 검증은 유지한다.
       proxy: {
-        [proxyPath]: {
+${transferProxy(project)}${transportProxy(project)}        [proxyPath]: {
           target,
           changeOrigin: true,
           secure: true,
@@ -157,7 +159,7 @@ main, .composite-view, .row > * { min-width: 0; }
 }
 
 function environment(project) {
-  let target = 'http://localhost:7901';
+  let target = needsBxpSdk(project) ? 'https://127.0.0.1:7901' : 'http://localhost:7901';
   let base = '/api';
   const configured = String(project.config?.apiBaseUrl || '').trim();
   if (configured) {
@@ -169,7 +171,7 @@ function environment(project) {
     } else if (/^\/(?!\/)[^\r\n#'"`]*$/.test(configured)) base = configured.replace(/\/$/, '') || '/api';
     else throw new Error('Use an HTTP(S) server URL or an absolute API path');
   }
-  return `# Public client configuration only; never put secrets in VITE_* variables.\nVITE_API_BASE_URL=${base}\nVITE_API_PROXY_TARGET=${target}\nVITE_API_TIMEOUT=15000\nVITE_AUTH_ENABLED=false\nVITE_APP_BASE=/\n# HTTPS private CA, if required for the Vite proxy: set NODE_EXTRA_CA_CERTS before npm run dev.\n`;
+  return `# Public client configuration only; never put secrets in VITE_* variables.\nVITE_API_BASE_URL=${base}\nVITE_API_PROXY_TARGET=${target}\nVITE_API_TIMEOUT=15000\nVITE_AUTH_ENABLED=false\nVITE_APP_BASE=/\n# HTTPS private CA, if required for the Vite proxy: set NODE_EXTRA_CA_CERTS before npm run dev.\n${transportEnv(project)}`;
 }
 
 export function genRouterIndex(composites = []) {
@@ -285,5 +287,5 @@ View에서도 같은 api 인스턴스를 가져와 호출할 수 있습니다.
 조회 함수는 Store에서 오류를 처리하므로 생명주기 호출에 void가 필요하지 않습니다.
 저장 함수는 실패를 호출자에게 전달하므로 폼에서는 await로 성공 여부를 확인합니다.
 `;
-  return file('README.md', text);
+  return file('README.md', text + transportReadme(project, lang) + transferHelp(project));
 }

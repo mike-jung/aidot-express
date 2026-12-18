@@ -271,7 +271,8 @@ function ensureUserEnv() {
     ? fs.readFileSync(source, 'utf8').replace(/^NODE_ENV=.*$/m, 'NODE_ENV=production')
     : ['# Created on first run.', 'DB_TYPE=mariadb', 'DB_HOST=127.0.0.1', 'DB_PORT=3306',
        'DB_USER=root', 'DB_PASSWORD=', 'DB_DATABASE=aidot_express', 'PORT=7901', 'NODE_ENV=production', ''].join('\n');
-  fs.writeFileSync(target, text, 'utf8');
+  // A cancelled first run must prompt again without ever starting the default DB.
+  httpsConfig.writePrivateFile(target, text.trimEnd() + '\nAIDOT_DB_SETUP_PENDING=true\n');
   ensureEnvSecret(target);
   console.log(`[electron] .env 를 만들었습니다: ${target}`);
   return target;
@@ -280,7 +281,8 @@ function ensureUserEnv() {
 /** `.env` 가 방금 만들어졌는가 — 그렇다면 접속 정보를 물어봐야 한다 */
 function isFirstRun() {
   const fs = require('node:fs');
-  return !fs.existsSync(path.join(app.getPath('userData'), '.env'));
+  const envFile = path.join(app.getPath('userData'), '.env');
+  return !fs.existsSync(envFile) || httpsConfig.readEnv(envFile).AIDOT_DB_SETUP_PENDING === 'true';
 }
 
 // 첫 설치와 로그인 전 DB 복구가 같은 입력·검증·저장 경로를 사용한다.
@@ -309,7 +311,12 @@ app.whenReady().then(async () => {
       const envPath = ensureUserEnv();
       if (first) {
         if (splashWin && !splashWin.isDestroyed()) splashWin.hide();
-        await showSetupWindow(envPath);
+        const setup = await showSetupWindow(envPath);
+        if (setup !== 'saved') {
+          closeSplash();
+          doQuit();
+          return;
+        }
         if (splashWin && !splashWin.isDestroyed()) splashWin.show();
       }
     }

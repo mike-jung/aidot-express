@@ -21,37 +21,36 @@ const edition = full ? 'full' : 'public';
 const target = args.includes('--linux') ? 'linux' : 'win';
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 if (full && pkg.aidotEdition === 'public') throw new Error('Full edition sources are not present');
-const fullTools = new Set(['client/socket-rest.mjs', 'scripts/bxp-adapter.mjs', 'scripts/bxp-inspect.mjs',
+const fullTools = new Set(['client/socket-rest.mjs', 'client/bxp/axios-adapter.mjs', 'client/bxp/scope.mjs', 'scripts/bxp-adapter.mjs', 'scripts/bxp-inspect.mjs',
   'scripts/server/start-mci-lab.mjs','scripts/server/gemma-setup.mjs','scripts/server/mci-mcp-check.mjs',
   'scripts/server/ha-gemma-model.py','examples/mci-assistant/darwin-login.json']);
-const runtimePath = (rel) => !rel.startsWith('electron/build/') && (rel === 'package.json' || rel === '.env.example'
+const dbSetupFiles = ['scripts/server/db-choice.mjs', 'scripts/server/db-docker.mjs', 'admin-client/src/assets/SUIT-Variable.woff2'];
+const runtimePath = (rel) => !rel.startsWith('electron/build/') && (rel === 'package.json' || rel === '.env.example' || dbSetupFiles.includes(rel)
   || /^(electron|src|lib|public|docs|mci-server)\//.test(rel) || (full && fullTools.has(rel)));
-const localSecurityEvidence = rel => (rel.startsWith('docs/security/') && rel !== 'docs/security/APPLY-SECURITY-KO.md')
-  || /^docs\/[^/]*Security-Test-Guide[^/]*\.pptx$/i.test(rel);
-const separatelyDelivered = new Set(['docs/AI_최초설정_실행검증_20261212.json','docs/aidot-express-ai-tutorial-1.47.0-AI-따라하기.pptx']);
+const localSecurityEvidence = rel => rel.startsWith('docs/security/') && rel !== 'docs/security/APPLY-SECURITY-KO.md';
+// Training decks, offline archives and local test evidence are distributed separately.
+const separatelyDelivered = rel => /^docs\/(?:배포용-|설치캡처_|verification\/)/i.test(rel)
+  || /^docs\/[^/]+(?:\.(?:pptx|pdf|zip)(?:\.sha256)?|(?:검증[^/]*|_\d{8})\.json)$/i.test(rel);
 let entries;
 if (full) {
   const foreignHost = 'lib/admin/board/native/' + (target === 'win' ? 'linux/' : 'windows/');
-  entries = walkFiles(root).filter((rel) => !rel.startsWith(foreignHost) && !forbiddenFullPath(rel) && runtimePath(rel) && !localSecurityEvidence(rel) && !separatelyDelivered.has(rel)
+  entries = walkFiles(root).filter((rel) => !rel.startsWith(foreignHost) && !forbiddenFullPath(rel) && runtimePath(rel) && !localSecurityEvidence(rel) && !separatelyDelivered(rel)
     && !/\.(?:map|test\.mjs)$/.test(rel) && !/^(docs\/(?:answers|tutorial-src|tutorial-i18n)|mci-server\/samples)\//.test(rel))
     .map((rel) => ({ source: rel, destination: rel }));
   const dir = path.join(root, 'admin-client/dist');
   const marker = JSON.parse(fs.readFileSync(path.join(dir, 'aidot-edition.json'), 'utf8'));
   if (marker.edition !== 'full' || marker.version !== pkg.version) throw new Error('Run npm run build:admin:full first');
   entries.push(...walkFiles(dir).map((rel) => ({ source: `admin-client/dist/${rel}`, destination: `admin-client/dist/${rel}` })));
-  const novncSource = 'admin-client/src/vendor/board-novnc';
-  if (fs.existsSync(path.join(root,novncSource,'core/rfb.js'))) {
-    entries.push(...walkFiles(path.join(root,novncSource)).map(rel => ({
-      source: novncSource + '/' + rel, destination: 'docs/third-party/noVNC/' + rel,
-    })));
-  }
+  if (entries.some(({destination}) => /(?:BoardDesktop-|board-novnc|desktopRfb\.mjs)/i.test(destination)))
+    throw new Error('Rebuild the Full console and remove retired desktop components before packaging');
 } else {
   const all = publicEntries(root);
   scanEntries(root, all);
   const assets = verifyPublicAssets(root, pkg.version);
   scanEntries(root, assets);
-  entries = [...all.filter((entry) => runtimePath(entry.destination)), ...assets];
+  entries = [...all.filter((entry) => runtimePath(entry.destination) && !separatelyDelivered(entry.destination)), ...assets];
 }
+for (const required of dbSetupFiles) if (!entries.some(entry => entry.destination === required)) throw new Error('Missing first-run DB setup resource: ' + required);
 for (const entry of entries) if (fs.lstatSync(path.join(root, entry.source)).isSymbolicLink()) throw new Error(`Symlink in package: ${entry.destination}`);
 const unchanged = entries.filter((entry) => entry.source === entry.destination).map((entry) => entry.source);
 const remapped = entries.filter((entry) => entry.source !== entry.destination);

@@ -35,17 +35,22 @@ function lockLocalWindow(win) {
 function validateSetup(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Invalid setup settings');
   const out = {};
-  for (const key of ['type', 'database', 'serverPort', 'dbfile', 'host', 'port', 'user', 'password', 'service']) {
+  for (const key of ['type', 'database', 'serverPort', 'dbfile', 'host', 'port', 'user', 'password', 'service', 'caFile', 'imageFile']) {
     if (input[key] == null) continue;
     const value = String(input[key]);
     if (value.length > 1024 || /[\r\n\0]/.test(value)) throw new Error(`Invalid setup value: ${key}`);
     out[key] = value;
   }
-  if (!['mariadb', 'mysql', 'sqlite', 'oracle'].includes(out.type)) throw new Error('Unsupported database type');
-  for (const key of ['port', 'serverPort']) {
-    if (out[key] && (!/^\d+$/.test(out[key]) || Number(out[key]) < 1 || Number(out[key]) > 65535)) throw new Error(`Invalid port: ${key}`);
+  for (const key of ['allowMigration', 'confirmDocker', 'ssl']) {
+    if (input[key] === undefined) continue;
+    if (typeof input[key] !== 'boolean') throw new Error('선택 항목을 확인하세요.');
+    out[key] = input[key];
   }
-  if (Number(out.serverPort) === 65535) throw new Error('Server port must leave room for the control port');
+  if (!['docker', 'mariadb', 'mysql', 'sqlite', 'oracle'].includes(out.type)) throw new Error('Unsupported database type');
+  for (const key of ['port', 'serverPort']) {
+    if (out[key] && (!/^\d+$/.test(out[key]) || Number(out[key]) < 1 || Number(out[key]) > 65535)) throw new Error('포트는 1~65535 범위의 숫자만 입력하세요.');
+  }
+  if (Number(out.serverPort) === 65535) throw new Error('서버 포트는 65534 이하로 입력하세요.');
   return out;
 }
 

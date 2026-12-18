@@ -95,7 +95,7 @@ export function assertPublicOutputPaths(names, policy) {
     if (forbiddenLocalPath(name) || internalPublicPath(name)) throw new Error(`Internal or local file in Public output: ${name}`);
     if (name === 'PUBLIC_MANIFEST.json') continue;
     if (name.startsWith('admin-client/dist/')) {
-      if (/(?:RemoteSupport|BoardDesktop|BoardNative|BoardPanel|board-novnc|board-attended|HaPage|BackupPage|SecureColumnsPage|MciController|MciTemplate|MciAbbreviations|MciIntegrationAssistant|MciAiSetup)/i.test(name)) throw new Error(`Enterprise asset in Public output: ${name}`);
+      if (/(?:SecurityReview|RemoteSupport|BoardDesktop|BoardNative|BoardPanel|board-novnc|board-attended|HaPage|BackupPage|SecureColumnsPage|MciController|MciTemplate|MciAbbreviations|MciIntegrationAssistant|MciAiSetup)/i.test(name)) throw new Error(`Enterprise asset in Public output: ${name}`);
       continue;
     }
     const destination = name.startsWith('stubs/') ? name.slice(6) : name;
@@ -135,7 +135,7 @@ export function verifyPublicAssets(root, version, folder = 'dist-public') {
   if (marker.edition !== 'public' || marker.version !== version) throw new Error('Rebuild the public console for this version');
   const entries = walkFiles(dir);
   for (const file of entries) {
-    if (/(?:RemoteSupport|BoardDesktop|BoardNative|BoardPanel|board-novnc|board-attended|HaPage|BackupPage|SecureColumnsPage|ProductLicense|MciController|MciTemplate|MciAbbreviations|MciIntegrationAssistant|MciAiSetup)/i.test(file)) throw new Error('Enterprise view found in public assets');
+    if (/(?:SecurityReview|RemoteSupport|BoardDesktop|BoardNative|BoardPanel|board-novnc|board-attended|HaPage|BackupPage|SecureColumnsPage|MciController|MciTemplate|MciAbbreviations|MciIntegrationAssistant|MciAiSetup)/i.test(file)) throw new Error('Enterprise view found in public assets');
     if (file.endsWith('.js') && /console_settings_(?:preview|apply)|workspace_controller_apply|\/api\/admin\/mci-lab\/(?:call|mcp)|gemma\s*4/i.test(fs.readFileSync(path.join(dir,file),'utf8'))) {
       throw new Error('Enterprise assistant code found in public assets: ' + file);
     }

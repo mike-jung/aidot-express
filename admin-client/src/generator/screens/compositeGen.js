@@ -1,3 +1,6 @@
+import { visualMarkup, searchInput } from '../widget-templates/visualWidgets.js';
+import { fileTransferMarkup } from '../widget-templates/fileTransfer.js';
+import { columnClasses, gridGap } from './responsiveLayout.js';
 /**
  * compositeGen — Composite 화면 spec → Vue SFC 코드 파일.
  *
@@ -76,7 +79,7 @@ export function genCompositeScreen(spec, { resourceCollector = new Map(), screen
   ctx.lifecycle = buildLifecyclePlan(ctx);
   ctx.formFields = new Map();
   for (const widget of (spec.rows || []).flatMap(row => row.widgets || [])) {
-    if (['formDialog', 'queryForm'].includes(widget.kind)) {
+    if (['formDialog', 'form', 'queryForm'].includes(widget.kind)) {
       ctx.formFields.set(widget.id, {
         name: `formFields${ctx.formFields.size + 1}`,
         fields: widget.config?.fields || [],
@@ -252,7 +255,7 @@ function buildContext(spec, resourceCollector) {
   function resolveWidget(widget) {
     const defaults = { primary: 'null', rowsExpr: '[]', loading: 'false', error: "''" };
     const s = widget.source;
-    if (!s) return defaults;
+    if (!s || widget.kind==='fileTransfer') return defaults;
 
     if (s.type === 'endpoint') {
       const name = extractResourceName(s.path || '');
@@ -353,7 +356,7 @@ function buildImports(ctx, setup, template) {
 
   const widgets = [
     'StatWidget', 'ListWidget', 'ListPagedWidget', 'DetailWidget',
-    'TextWidget', 'MarkdownWidget', 'QueryFormWidget', 'FormDialogWidget',
+    'TextWidget', 'MarkdownWidget', 'QueryFormWidget', 'FormDialogWidget', 'VisualWidget', 'FileTransferWidget',
   ];
 
   for (const name of widgets) {
@@ -375,7 +378,7 @@ function buildLifecyclePlan(ctx) {
     new RegExp(`(\\{${param.name}\\}|/:${param.name}(?![A-Za-z0-9_]))`).test(info.endpointPath || ''),
   );
   const readResources = [...ctx.usedResources]
-    .filter(([key]) => widgetsFor(key).some(widget => widget.kind !== 'formDialog'));
+    .filter(([key]) => widgetsFor(key).some(widget => !['formDialog','form','button'].includes(widget.kind)));
   const autoResources = readResources.filter(([key, info]) =>
     ['GET', 'HEAD'].includes(info.method.toUpperCase())
     && widgetsFor(key).some(widget => widget.kind !== 'queryForm')
@@ -385,7 +388,7 @@ function buildLifecyclePlan(ctx) {
     .filter(([, info]) => info.realtime && ['GET', 'HEAD'].includes(info.method.toUpperCase()))
     .map(([key]) => key);
   const hasForm = (ctx.spec.rows || []).some(row =>
-    (row.widgets || []).some(widget => widget.kind === 'formDialog'),
+    (row.widgets || []).some(widget => ['formDialog','form'].includes(widget.kind)),
   );
 
   return {
@@ -403,6 +406,31 @@ function buildLifecyclePlan(ctx) {
 
 function buildSetup(ctx, template) {
   const lines = [];
+  if (ctx.searchable) {
+    lines.push(`const screenSearch = ref('');
+function filterRows(rows) {
+  const term = screenSearch.value.trim().toLocaleLowerCase();
+  if (!Array.isArray(rows)) return [];
+  return term ? rows.filter(row => JSON.stringify(row)?.toLocaleLowerCase().includes(term)) : rows;
+}
+`);
+  }
+  for (const widget of (ctx.spec.rows || []).flatMap(row => row.widgets || [])) {
+    if (widget.kind !== 'button' || widget.onRowClick?.action === 'navigate') continue;
+    const store = ctx.widgetBindings.get(widget.id)?.storePrefix;
+    if (!store) continue;
+    const method = String(widget.source?.method || 'GET').toUpperCase();
+    const action = method === 'GET' ? `${store}Store.fetchList()` : `${store}Store.submitForm(${JSON.stringify(method)}, {})`;
+    lines.push(`async function runButton_${widget.id}() {
+  ${method === 'DELETE' ? "if (!window.confirm('삭제할까요?')) return;" : ''}
+  try {
+    await ${action};
+    if (${store}Store.error) window.alert(${store}Store.error);
+  } catch (error) {
+    window.alert(error.message);
+  }
+}`);
+  }
   if (ctx.rowClick?.needsRouter) lines.push('const router = useRouter();', '');
 
   const customCode = [
@@ -541,6 +569,7 @@ function buildSetup(ctx, template) {
 
 function buildTemplate(ctx) {
   const { spec } = ctx;
+  ctx.searchable = spec.rows?.some(row => row.widgets.some(w => w.kind === 'search'));
   const lines = [];
   // Phase 21: Bootstrap container utility 활용. custom composite-view class 제거.
   lines.push('<div class="container-fluid py-3">');
@@ -567,7 +596,7 @@ function buildTemplate(ctx) {
     const customGap = rStyle.gap != null && rStyle.gap !== 16;
     const rowClass = customGap ? 'row mb-3' : 'row g-3 mb-3';
     const extraStyle = [];
-    if (customGap) extraStyle.push(`gap: ${rStyle.gap}px`);
+    if (customGap) extraStyle.push(gridGap(rStyle.gap));
     if (rStyle.padding) extraStyle.push(`padding: ${rStyle.padding}px`);
     if (rStyle.bgColor) extraStyle.push(`background-color: ${rStyle.bgColor}`);
     const styleAttr = extraStyle.length ? ` style="${extraStyle.join('; ')}"` : '';
@@ -575,14 +604,15 @@ function buildTemplate(ctx) {
     lines.push(`  <div class="${rowClass}"${styleAttr}>`);
     for (let i = 0; i < row.widgets.length; i++) {
       const widget = row.widgets[i];
-      const width = row.widths[i];
+      const column = columnClasses(row, i);
       const binding = ctx.widgetBindings.get(widget.id)
         || { primary: 'null', rowsExpr: '[]', loading: 'false', error: "''" };
       const widgetStyle = widgetStyleAttr(widget);
-      lines.push(`    <div class="col-md-${width}"${widgetStyle}>`);
+      lines.push(`    <div class="${column}"${widgetStyle}>`);
       const markup = widgetMarkup(
-        widget, binding, ctx.usedResources.keys().next().value || null,
-        ctx.lifecycle.refreshAfterSave, ctx.formFields.get(widget.id)?.name,
+        widget, ctx.searchable ? { ...binding, rowsExpr: `filterRows(${binding.rowsExpr})` } : binding,
+        ctx.usedResources.keys().next().value || null,
+        ctx.lifecycle.refreshAfterSave, ctx.formFields.get(widget.id)?.name, ctx,
       );
       lines.push(...formatWidgetTag(markup).split('\n').map(line => '      ' + line));
       lines.push(`    </div>`);
@@ -613,27 +643,17 @@ function widgetStyleAttr(widget) {
   return parts.length ? ` style="${parts.join('; ')}"` : '';
 }
 
-function widgetMarkup(widget, binding, fallbackPrefix = null, refreshAfterSave = false, fieldsName = null) {
+function widgetMarkup(widget, binding, fallbackPrefix, refreshAfterSave, fieldsName, ctx) {
+  if(widget.kind==='fileTransfer')return fileTransferMarkup(widget);
   const title = escapeAttr(widget.title || '');
   const cfg = widget.config || {};
-  // Phase 24: 신규 widget kind (chart/progress/timeline/form/button/search/image) 는
-  //   fallbackKind 로 runtime 렌더. WIDGET_KINDS 의 fallbackKind 속성을 참고.
-  //
-  // Phase 33 (patch-12): listPaged / queryForm / formDialog 는 독립 widget 으로 export.
-  //   - listPaged: ListPagedWidget.vue 로 export (페이저 UI 내장)
-  //   - queryForm: QueryFormWidget.vue — 입력값을 store.fetchOne() 에 전달
-  //   - formDialog: FormDialogWidget.vue — 버튼+모달+폼 (create/update/delete)
-  const FALLBACK = {
-    chart:    'list',
-    progress: 'stat',
-    timeline: 'list',
-    form:     'detail',
-    button:   'markdown',
-    search:   'text',
-    image:    'markdown',
-  };
-  const effectiveKind = FALLBACK[widget.kind] || widget.kind;
-  switch (effectiveKind) {
+  const visual = visualMarkup(widget, {
+    rows: binding.rowsExpr, value: binding.primary, click: rowClickAttrs(widget),
+    state: ` :error="${binding.error}" :loading="${binding.loading}"`,
+  });
+  if (visual) return visual;
+  switch (widget.kind) {
+    case 'search': return searchInput(widget);
     case 'stat':
       return `<StatWidget label="${title}" :value="${binding.primary}" format="${escapeAttr(cfg.format || 'number')}" color="${escapeAttr(cfg.color || 'primary')}" />`;
     case 'list': {
@@ -674,6 +694,7 @@ function widgetMarkup(widget, binding, fallbackPrefix = null, refreshAfterSave =
       const onSubmit = storePrefix ? ` @submit="(params) => ${storePrefix}Store.fetchOne(params)"` : '';
       return `<QueryFormWidget title="${title}" :fields="${fieldsJson}" submit-label="${submitLabel}"${endpointHint} ${onSubmit} />`;
     }
+    case 'form':
     case 'formDialog': {
       // Phase 33 (patch-12): 버튼+모달+폼. 제출 시 store.submitForm(params) → 성공 후 fetchList 재호출.
       const storePrefix = binding.storePrefix || fallbackPrefix;
@@ -683,24 +704,28 @@ function widgetMarkup(widget, binding, fallbackPrefix = null, refreshAfterSave =
       const dlgTitle = escapeAttr(cfg.dialogTitle || widget.title || btnLabel);
       const confirm = !!cfg.confirmBeforeSubmit;
       const method = escapeAttr(widget.source?.method || 'POST');
-      return `<FormDialogWidget title="${title}" button-label="${btnLabel}" button-variant="${btnVariant}" dialog-title="${dlgTitle}" :fields="${fieldsJson}" :confirm-before-submit="${confirm}" method="${method}"${storePrefix ? ` :submit-action="(params) => ${storePrefix}Store.submitForm('${method}', params)"` : ''}${refreshAfterSave ? ' @success="refreshData"' : ''} />`;
+      // 경로에 있어야 하는 값만 현재 화면에서 전달한다. 입력 값으로 대상 ID를 바꾸지 않는다.
+      const path = widget.source?.path || '';
+      const names = new Set(Array.from(path.matchAll(/(?:\/:|\{)(\w+)/g), match => match[1]));
+      const fromRoute = ctx.lifecycle.screenParams.filter(({ name }) => names.has(name))
+        .map(({ name }) => `${name}: props.${name}`);
+      const payload = fromRoute.length ? `{ ...params, ${fromRoute.join(', ')} }` : 'params';
+      // 화면에 명시한 동일 주소의 조회 결과만 수정 양식의 초기값으로 연결한다.
+      const detail = /^(PUT|PATCH)$/i.test(method) && path && ctx.spec.rows.flatMap(row => row.widgets)
+        .find(w => w.kind === 'detail' && w.source?.path === path && /^(GET)$/i.test(w.source.method || 'GET'));
+      const initial = detail && ctx.widgetBindings.get(detail.id)?.primary;
+      const prefill = initial ? ` :initial-record="${initial}"` : '';
+      const submit = storePrefix ? ` :submit-action="(params) => ${storePrefix}Store.submitForm('${method}', ${payload})"` : '';
+      return `<FormDialogWidget${widget.kind==='form'?' inline':''} title="${title}" button-label="${btnLabel}" button-variant="${btnVariant}" dialog-title="${dlgTitle}" :fields="${fieldsJson}" :confirm-before-submit="${confirm}" method="${method}"${prefill}${submit}${refreshAfterSave ? ' @success="refreshData"' : ''} />`;
     }
-    case 'markdown': {
-      // button / image / kanban placeholder 를 markdown 으로 렌더할 때 약간의 힌트 추가
-      let body = String(cfg.body || '');
-      if (widget.kind === 'button') {
-        const label = String(widget.title || cfg.label || '버튼');   // 제목이 곧 버튼 글자
-        const variant = String(cfg.variant || 'primary');
-        const rc = widget.onRowClick;
-        const click = (rc && rc.action === 'navigate' && rc.target) ? ` @click="onRowClick_${widget.id}({})"` : '';   // ★ v1.11.7 화면 이동
-        return `<div class="card h-100"><div class="card-body"><button type="button" class="btn btn-${variant}"${click}>${escapeAttr(label)}</button></div></div>`;
-      }
-      if (widget.kind === 'image') {
-        return `<div class="card h-100"><div class="card-body text-center"><i class="bi bi-image fs-1 text-muted"></i><div class="small text-muted">(image widget — placeholder)</div></div></div>`;
-      }
-      if (!body && widget.kind !== 'markdown') body = `[${widget.kind} widget — Phase 24 beta]`;
-      if (!body) return '<MarkdownWidget body="" />';
-      return `<MarkdownWidget :body="${escapeAttr(JSON.stringify(body))}" />`;
+    case 'button': {
+      const label = escapeAttr(widget.title || cfg.label || '버튼').replaceAll('{', '&#123;');
+      const variant = escapeAttr(cfg.variant || 'primary');
+      const rc = widget.onRowClick;
+      const source = ctx.lifecycle.screenParams.length ? 'props' : '{}';
+      const click = rc?.action === 'navigate' && rc.target ? ` @click="onRowClick_${widget.id}(${source})"`
+        : binding.storePrefix ? ` @click="runButton_${widget.id}"` : '';
+      return `<button type="button" class="btn btn-${variant}"${click}>${label}</button>`;
     }
     default:
       return `<!-- unknown widget kind: ${widget.kind} -->`;

@@ -102,7 +102,6 @@ export const WIDGET_KINDS = [
     icon: 'chart',
     allowedSources: ['endpoint', 'storeState', 'customVar'],
     defaultConfig: { chartType: 'bar' },
-    fallbackKind: 'list',   // 미구현 — runtime 은 list 로 fallback
   },
   {
     id: 'progress',
@@ -112,7 +111,11 @@ export const WIDGET_KINDS = [
     icon: 'progress',
     allowedSources: ['storeState', 'storeCompute', 'customVar'],
     defaultConfig: { max: 100 },
-    fallbackKind: 'stat',
+  },
+  {
+    id: 'calendar', label:'일정 달력', description:'날짜별 일정을 월 단위로 표시합니다.',
+    category: 'viz', icon:'calendar', allowedSources:['endpoint','storeState','customVar'],
+    defaultConfig: {dateField:'date',labelField:'title'},
   },
   {
     id: 'timeline',
@@ -123,7 +126,6 @@ export const WIDGET_KINDS = [
     allowedSources: ['endpoint', 'storeState', 'customVar'],
     rowClickable: true,   // ★ v1.9.0 — 행이 있어 클릭 대상이 된다
     defaultConfig: {},
-    fallbackKind: 'list',
   },
   // ═════════ 입력/액션 (Phase 24 신규) ═════════
   {
@@ -134,7 +136,7 @@ export const WIDGET_KINDS = [
     icon: 'form',
     allowedSources: ['endpoint'],
     defaultConfig: { fields: [] },
-    fallbackKind: 'detail',
+
   },
   {
     id: 'queryForm',
@@ -173,7 +175,6 @@ export const WIDGET_KINDS = [
     icon: 'button',
     allowedSources: ['endpoint'],
     defaultConfig: { label: '버튼', variant: 'primary' },
-    fallbackKind: 'markdown',
     rowClickable: true,   // ★ v1.11.7 — 행은 없지만 "눌렀을 때 동작(화면 이동)" 을 같은 골격으로 쓴다
   },
   {
@@ -184,7 +185,11 @@ export const WIDGET_KINDS = [
     icon: 'search',
     allowedSources: [],
     defaultConfig: { placeholder: '검색어 입력…' },
-    fallbackKind: 'text',
+  },
+  {
+    id:'fileTransfer',label:'파일 전송',description:'이미지를 선택하고 서버에 올린 뒤 원본과 비교하거나 내려받습니다.',
+    category:'media',icon:'fileTransfer',allowedSources:[],
+    defaultConfig:{ api:'/api/note-files',maxMB:5,chooseLabel:'이미지 선택',submitLabel:'업로드',showList:true },
   },
   // ═════════ 미디어 ═════════
   {
@@ -195,7 +200,6 @@ export const WIDGET_KINDS = [
     icon: 'image',
     allowedSources: ['storeState', 'customVar'],
     defaultConfig: { alt: '' },
-    fallbackKind: 'markdown',
   },
 ];
 
@@ -478,11 +482,11 @@ export function createCompositeSpecForKind(kind, { title, path } = {}) {
       ]));
       break;
 
+    case 'fileTransfer':
+      spec.rows.push(makeRowOne('fileTransfer',{title:title||'파일 전송'}));
+      break;
     case 'calendar':
-      spec.rows.push(makeRowOne('markdown', {
-        title: '캘린더',
-        config: { body: '# 월별 일정\n\n캘린더 widget 은 Phase 24 확장 예정. 현재는 placeholder.' },
-      }));
+      spec.rows.push(makeRowOne('calendar', { title: title || '일정' }));
       break;
 
     case 'chart':
@@ -637,7 +641,7 @@ export function createWidget({ kind = 'text' } = {}) {
     kind: meta.id,
     title: '',
     source: null,
-    config: { ...meta.defaultConfig },
+    config: JSON.parse(JSON.stringify(meta.defaultConfig)),
     style: { ...DEFAULT_WIDGET_STYLE },
     // ★ v1.9.0 — 행이 있는 위젯만 뜻이 있다. 없으면 클릭해도 아무 일 없음(기존 동작).
     ...(meta.rowClickable ? { onRowClick: createRowClick() } : {}),
@@ -724,7 +728,7 @@ export const ROW_PRESETS = [
 
 export function validateWidths(widths) {
   if (!Array.isArray(widths) || widths.length === 0) return false;
-  if (widths.length > 6) return false;
+  if (widths.length > 12) return false;
   for (const w of widths) {
     if (!Number.isInteger(w) || w < 1 || w > 12) return false;
   }
@@ -739,7 +743,7 @@ export function validateWidths(widths) {
  */
 export function appendWidth(widths, preferred = null) {
   const existing = [...widths];
-  if (existing.length >= 6) return existing;
+  if (existing.length >= 12) return existing;
   let target = preferred ?? Math.max(1, Math.floor(12 / (existing.length + 1)));
   const stealable = existing.reduce((a, w) => a + Math.max(0, w - 1), 0);
   target = Math.min(target, stealable, 12 - existing.length);
@@ -797,7 +801,9 @@ export { pascal, camel };
    ══════════════════════════════════════════════════════════════════════════ */
 
 /** 위젯 소스에서 고를 수 있는 행 필드 후보 */
-export function rowFieldCandidates(widget) {
+export function rowFieldCandidates(widget, sourceScreen) {
+  // 버튼의 row는 Vue의 props, React와 미리 보기의 현재 화면 파라미터다.
+  if (widget?.kind === 'button') return effectiveParams(sourceScreen).map(p => p.name);
   const cfg = widget?.config || {};
   const cols = cfg.columns || cfg.fields || cfg.keys;
   const names = Array.isArray(cols)
@@ -834,9 +840,11 @@ export function diagnoseScreen(spec) {
   const widgets = rows.flatMap((r) => r.widgets || []);
   if (!widgets.length) return out;
 
-  const wantsParam = /:[A-Za-z_]\w*/.test(String(spec.path || ''));
+  const wantsParam = effectiveParams(spec).length>0;
   const singleKinds = new Set(['detail', 'form', 'formDialog', 'queryForm']);
-  const usesSingle = widgets.some((w) => singleKinds.has(w.kind));
+  const usesSingle = widgets.some((w) => singleKinds.has(w.kind) &&
+    (w.kind==='detail'||(w.kind==='queryForm' && !w.source)||['PUT','PATCH','DELETE'].includes(w.source?.method)) &&
+    !w.config?.fields?.some(f=>f.name==='id'));
 
   /* ② 단건을 다루는 화면인데 경로에 파라미터가 없다 */
   if (usesSingle && !wantsParam) {
@@ -846,6 +854,8 @@ export function diagnoseScreen(spec) {
   }
 
   for (const w of widgets) {
+    if (w.kind==='fileTransfer' || w.kind==='markdown' || w.kind==='image' && w.config?.src ||
+        w.kind==='button' && w.onRowClick?.action==='navigate') continue;
     /* ① 데이터 소스가 없다 */
     if (!w.source) {
       out.push({ level: 'warn', widgetId: w.id,
@@ -912,12 +922,16 @@ export function validateRowClick(widget, screens = [], selfScreenId = null) {
       }
     }
     // 바인딩한 필드가 실제로 있는가 — 오타 하나로 undefined 가 URL 에 들어간다
-    const cands = rowFieldCandidates(widget);
+    const source = widget.kind === 'button' ? screens.find(sc => sc.id === selfScreenId) : null;
+    const cands = rowFieldCandidates(widget, source);
     for (const [name, binding] of Object.entries(rc.params || {})) {
       if (!binding) continue;
       const field = rowFieldOf(binding);
       if (!field) {
         out.push({ level: 'error', message: `'${name}' 의 값 '${binding}' 은 row.필드 형식이어야 합니다.` });
+      } else if (source && !cands.includes(field)) {
+        out.push({ level: 'error',
+          message: `'${name}' ← row.${field} — 현재 화면에서 '${field}' 파라미터를 받지 않습니다.` });
       } else if (cands.length && !cands.includes(field)) {
         out.push({ level: 'warn',
           message: `'${name}' ← row.${field} — 이 위젯의 열 목록에 '${field}' 가 없습니다. 오타가 아닌지 확인하세요.` });

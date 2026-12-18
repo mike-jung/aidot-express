@@ -2,6 +2,7 @@ import {identityEnabled} from '../security/runtime.js';
 import {actionRule,actionRead,enforceAction} from '../security/action-authorization.js';
 import { assertCurrentAccount } from './accountState.js';
 import {assertAdminOperation} from '../security/operations.js';
+import {enterpriseEnabled} from './license/license.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
@@ -10,6 +11,11 @@ import config from '../config/index.js';
 import { existingDirs } from './appPaths.js';
 import { META } from './decorators.js';
 import { mergeParams } from './paramParser.js';
+import { RequestFieldsError } from '../database/insertInputs.js';
+import { InputValidationError, validateInputs } from './requestRules.js';
+import { handlerContract, schemaProblems } from './controllerInputs.js';
+import { isWorkspaceFile } from './appPaths.js';
+import sqlRegistry from './sqlLoader.js';
 /* ★ v1.10.35 — 요청 추적에 단계를 남긴다.
    `addStep()` 을 부르는 곳이 db.js 하나뿐이라, [요청 추적] 상세를 열면
    **SQL 만** 보였다. 어느 핸들러가 받았는지도, 응답이 뭐였는지도 없으니
@@ -58,6 +64,60 @@ const projectRoot = path.resolve(path.dirname(__filename), '..', '..');
 
 /* 등록된 컨트롤러 추적 (동적 재로딩 지원) */
 const registeredControllers = new Map(); // basePath → {router, ctor, file}
+let serviceRevision = 0;
+
+// Controller instances and schemas stay private. Only trusted backend code
+// receives the selected handler, never the raw admin HTTP response.
+export function registeredInputDefinition(file, route) {
+  const info=registeredControllers.get(file);
+  if (!info) return {};
+  const handler=route.handler || route.handlerName;
+  const match=info.ctor[META.ROUTES].find(r=>r.handler===handler &&
+    r.method.toUpperCase()===route.method.toUpperCase() &&
+    joinPath(info.basePath,r.path).replace(/\/+$/,'')===joinPath(info.basePath,route.path).replace(/\/+$/,''));
+  return match ? {contract:info.contracts?.get(match),method:info.ctor.prototype[handler]} : {};
+}
+
+// Cache static analysis per loaded class, and field rules per route. SQL and
+// service reloads invalidate both. No request payload participates in the key.
+function runtimePlanner(file,basePath) {
+  if (!file || !isWorkspaceFile(file) || /^\/api\/(?:admin|workspace-lab)(?:\/|$)/.test(basePath)) return null;
+  const id=path.parse(file).name;
+  let revision,graph;
+  const cache=new Map();
+  return (route,contract,fullPath)=>{
+    if (!container.has('ControllerMetaService')) return null;
+    const current=[serviceRevision,sqlRegistry.revision,process.env.AIDOT_LICENSE_MODE,config.db?.database,config.db?.appSchema].join('/');
+    if (current!==revision) {
+      graph=null;
+      cache.clear();
+      revision=current;
+    }
+    const prev=cache.get(route);
+    if (prev && prev.until>Date.now()) return prev.promise;
+    const entry={until:Date.now()+30000};
+    entry.promise=(async()=>{
+      const service=container.resolve('ControllerMetaService');
+      if (typeof service.analyzeFlow!=='function') return [];
+      graph ??= service.analyzeFlow(id,file);
+      const flow=await graph;
+      if (!flow || flow.basePath!==basePath) return [];
+      const [{analyzeInputs},{workspaceInputColumns}]=await Promise.all([
+        import('../../lib/admin/service/inputContract.js'),import('../database/db.js')]);
+      const result=await analyzeInputs({flow,route,contract,fullPath,runtime:true,
+        sqlMetaService:{getTableColumns:workspaceInputColumns}});
+      return result.rules;
+    })().catch(()=>{
+      // AST analysis is optional. Declarative rules and DB/MCI boundary
+      // validation remain active when a legacy file cannot be inspected.
+      if (cache.get(route)===entry) { graph=null; entry.until=Date.now()+5000; }
+      logger.warn('[Input] 자동 분석을 건너뛰었습니다. '+id+'.'+route.handler);
+      return [];
+    });
+    cache.set(route,entry);
+    return entry.promise;
+  };
+}
 
 /**
  * 동적으로 추가되는 컨트롤러를 위한 전용 라우터.
@@ -138,6 +198,8 @@ function _buildRouter(Ctor, sourceFile = null) {
 
   const instance = new Ctor();
   const router = express.Router();
+  const contracts=new Map();
+  const plan=isAdminController ? null : runtimePlanner(sourceFile,basePath);
 
   for (const r of routes) {
     const fullPath = joinPath(basePath, r.path);
@@ -147,6 +209,8 @@ function _buildRouter(Ctor, sourceFile = null) {
     }
     if (typeof instance[r.handler] !== 'function') throw new Error(`[Controller] handler is not a function: ${Ctor.name}.${r.handler}`);
     const handler = instance[r.handler].bind(instance);
+    const contract=handlerContract(Ctor,r,fullPath);
+    contracts.set(r,contract);
 
     methodFn.call(router, r.path || '/', async (req, res, next) => {
 
@@ -246,7 +310,7 @@ function _buildRouter(Ctor, sourceFile = null) {
         if(identityEnabled()&&!await enforceAction(req,res,actionRule(req._metricsRouteInfo,req.params,req.body)))return;
 
         if (/^\/api\/workspace-lab\//i.test(basePath)) {
-          if (config.edition === 'public') return res.sendStatus(404);
+          if (!enterpriseEnabled()) return res.sendStatus(404);
           const {requireLabRequest} = await import('./mci/labTools.js');
           requireLabRequest(req);
         }
@@ -254,10 +318,13 @@ function _buildRouter(Ctor, sourceFile = null) {
         let params = mergeParams(req);
 
         // 3) @Validate 스키마 검증
-        const schema = Ctor.__validators?.[r.handler];
+        if (contract.explicit && (contract.schema || !plan || isSse)) contract.validate(params);
+        const schema = contract.schema;
         if (schema) {
-          const parsed = schema.safeParse(params);
+          const parsed = typeof schema.safeParseAsync==='function' ?
+            await schema.safeParseAsync(params) : schema.safeParse(params);
           if (!parsed.success) {
+            if (!isAdminController) throw schemaProblems(parsed,params);
             return res.status(400).json(buildErrorResponse(400, 'Validation failed', params.requestCode, {
               errors: parsed.error.issues.map((e) => ({
                 field: e.path.join('.'),
@@ -267,6 +334,18 @@ function _buildRouter(Ctor, sourceFile = null) {
             }));
           }
           params = parsed.data;
+        }
+        if (plan && !isSse && params && typeof params==='object') {
+          const rules=await plan(r,contract,fullPath);
+          if (rules?.length || (contract.explicit && !schema)) {
+            const issues=validateInputs(rules || [],params);
+            if (contract.explicit && !schema) {
+              const already=new Set(issues.map(i=>i.field));
+              for (const issue of validateInputs(contract.hints(),params))
+                if (!already.has(issue.field)) issues.push(issue);
+            }
+            if (issues.length) throw new InputValidationError(issues);
+          }
         }
 
         // 3-b) SSE 라우트라면 응답을 스트림으로 전환하고, 핸들러가 고른 채널에 구독시킨다.
@@ -379,6 +458,19 @@ function _buildRouter(Ctor, sourceFile = null) {
           res.json(output);
         }
       } catch (err) {
+        if (err instanceof InputValidationError && !res.headersSent) {
+          const code=req.body?.requestCode ?? req.query?.requestCode;
+          return res.status(400).json(buildErrorResponse(400,err.message,
+            typeof code==='string'?code:null,{fields:err.fields,errors:err.issues}));
+        }
+        if (err instanceof RequestFieldsError && !res.headersSent) {
+          const requestCode = req.body?.requestCode ?? req.query?.requestCode;
+          return res.status(400).json(buildErrorResponse(400, err.message,
+            typeof requestCode === 'string' ? requestCode : null, {
+              fields: err.fields,
+              errors: err.fields.map(field => ({field, code:'required', message:'필수 항목입니다.'})),
+            }));
+        }
         next(codeError(err));
       }
     });
@@ -386,7 +478,7 @@ function _buildRouter(Ctor, sourceFile = null) {
     logger.info(`[Route] ${r.method.toUpperCase().padEnd(6)} ${fullPath}  →  ${Ctor.name}.${r.handler}`);
   }
 
-  return { router, basePath, routes };
+  return { router, basePath, routes, contracts };
 }
 
 /* 등록된 라우터를 app 또는 Router 의 스택에서 제거 */
@@ -435,6 +527,7 @@ export async function loadSingleServiceFile(file, { fresh = true, allowEmpty = f
     }
     container.validateReplacements();
   }));
+  serviceRevision++;
   if (!quiet) logger.info(`[Service] loaded one: ${baseName}`);
   return { name: baseName };
 }
@@ -554,7 +647,7 @@ export async function loadSingleControllerFile(app, file, { replacesFile = file 
       registeredControllers.delete(base);
     }
     targetRouter.stack.splice(index, 0, layer);
-    registeredControllers.set(file, { router: built.router, ctor: Ctor, file, basePath });
+    registeredControllers.set(file, { router: built.router, ctor: Ctor, file, basePath, contracts:built.contracts });
     return { Ctor, basePath, file };
   });
 }
@@ -614,4 +707,17 @@ export function listRegisteredControllers() {
     });
   }
   return out;
+}
+
+// Filter the console catalog only. Keep the internal registry intact for route
+// collision checks and for reactivation without replacing customer controllers.
+export async function listAvailableControllers() {
+  const controllers = listRegisteredControllers();
+  if (config.edition !== 'full' || enterpriseEnabled()) return controllers;
+  const {enterpriseRoute} = await import('./license/editionGuard.js');
+  return controllers.filter(controller => {
+    controller.routes = controller.routes.filter(route =>
+      !enterpriseRoute(joinPath(controller.basePath, route.path)));
+    return controller.routes.length > 0;
+  });
 }

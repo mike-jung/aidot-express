@@ -1,9 +1,14 @@
 import crypto from 'node:crypto';
+import {isLocalBootstrapHash} from '../core/bootstrapPassword.cjs';
 import {Secret,TOTP} from '../vendor/otpauth/otpauth.node.mjs';
 import {identityPolicy,passwordProblem,reject} from './policy.js';
 const digest=s=>crypto.createHash('sha256').update(s).digest('hex');
 const credential=a=>digest(a.password_hash||'');
 const denied=(code='INVALID_CREDENTIALS',status=401)=>({denied:{code,status}});
+// MariaDB can return integer columns as decimal strings or bigints. Missing
+// and empty values must never stand in for version zero.
+const validVersion=value=>['number','string','bigint'].includes(typeof value)&&
+  /^(0|[1-9]\d*)$/.test(String(value))&&Number.isSafeInteger(Number(value));
 const same=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.length===b.length&&crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b));
 const nonce=()=>crypto.randomBytes(32).toString('base64url');
 const factorAad=(realm,id,factor)=>JSON.stringify({purpose:'identity-mfa',realm,account:String(id),factor});
@@ -28,7 +33,7 @@ export class IdentitySecurityService {
     this.policies=Object.fromEntries(['admin','user','superapp'].map(r=>[r,identityPolicy(r,policies[r])]));
     this.publisherPolicy=identityPolicy('user',{...this.policies.user,mfaRequired:true,manualUnlock:true,maxSessions:1,inactiveDays:90});
   }
-  policy(realm,account){const p=this.policies[realm];if(!p)reject('INVALID_REALM',400);return realm==='user'&&['admin','vendor','miniapp_vendor'].includes(account?.role)?this.publisherPolicy:p;}
+  policy(realm,account){if(!Object.hasOwn(this.policies,realm))reject('INVALID_REALM',400);return realm==='user'&&['admin','vendor','miniapp_vendor'].includes(account?.role)?this.publisherPolicy:this.policies[realm];}
   _ready(c,p){
     const {state:s,account:a,now}=c;
     if(a.status!=='active')return false;
@@ -57,6 +62,8 @@ export class IdentitySecurityService {
     return {nextAction:stage,challengeToken:raw,expiresIn:p.challengeSeconds,passwordPolicy:{minLength:p.minPasswordLength,maxLength:p.maxPasswordLength,profile:p.profile}};
   }
   async _finish(c,p,amr){
+    if(p.mfaRequired && (!c.state.mfa || !amr.some(x=>x==='otp'||x==='recovery'||x==='uv')))
+      return denied('MFA_REQUIRED');
     this._prune(c);c.state.failures=0;c.state.lockedUntil=null;c.state.lastAuthAt=c.now;c.state.inactiveExemptionUntil=null;
     const session={id:crypto.randomUUID(),version:c.state.version,credential:credential(c.account),createdAt:c.now,lastActivityAt:c.now,
       expiresAt:c.now+p.absoluteSeconds*1000,revoked:false,amr:[...amr]};
@@ -67,7 +74,7 @@ export class IdentitySecurityService {
     const pair=await this.issue({account:c.account,session,realm:p.realm,tx:c.tx});
     return{...pair,nextAction:'complete'};
   }
-  async login(realm,input){
+  async login(realm,input,{directLocal=false}={}){
     this.policy(realm);
     if(typeof input?.username!=='string'||input.username.length>200||typeof input.password!=='string'||Buffer.byteLength(input.password)>1024)reject('INVALID_CREDENTIALS');
     const account=await this.store.find(realm,input.username);
@@ -76,10 +83,32 @@ export class IdentitySecurityService {
       const p=this.policy(realm,c.account);
       if(!this._ready(c,p))return denied();
       if(!await this.hasher.verify(c.account.password_hash,input.password))return this._fail(c,p);
+      if(realm==='admin'&&directLocal!==true&&isLocalBootstrapHash(c.account.password_hash))return denied('LOCAL_BOOTSTRAP_REQUIRED',403);
       if(c.state.mfa)return this._challenge(c,p,'verify_mfa');
       if(p.mfaRequired)return this._challenge(c,p,'enroll_mfa');
       if(this._due(c,p))return this._challenge(c,p,'change_password');
       return this._finish(c,p,['pwd']);
+    });
+  }
+  async replaceAdminFactor(proof,currentPassword){
+    if(proof?.realm!=='admin'||proof.role!=='admin'||typeof currentPassword!=='string'||Buffer.byteLength(currentPassword)>1024)
+      reject('RECOVERY_SESSION_REQUIRED',403);
+    return this.actionContext('admin',String(proof.id),proof,async(c,session)=>{
+      if(!session.amr.includes('recovery') || c.now-session.createdAt>=300000)return denied('RECOVERY_SESSION_REQUIRED',403);
+      const policy=this.policy('admin');
+      if(!await this.hasher.verify(c.account.password_hash,currentPassword))return this._fail(c,policy,'mfa.recovery_denied');
+      // The old factor remains usable if this ceremony is cancelled. No
+      // partial state can produce a session without a verified second factor.
+      c.state.version++;c.state.challenges=[];c.state.sessions=[];
+      const next=this._challenge(c,policy,'confirm_mfa');
+      const ch=c.state.challenges[0],secret=new Secret({size:32});
+      try {
+        ch.replacesFactor=c.state.mfa.id;
+        ch.factorId=crypto.randomUUID();
+        ch.pendingCiphertext=await this.vault.encrypt(secret.base32,factorAad('admin',c.account.id,ch.factorId));
+        c.event('mfa.recovery_started');
+        return {...next,secret:secret.base32};
+      } finally {secret.bytes.fill(0);}
     });
   }
   async continue(realm,raw,input){
@@ -124,11 +153,18 @@ export class IdentitySecurityService {
         }finally{secret.bytes.fill(0);}
       }
       if(ch.stage==='confirm_mfa'){
-        if(input?.action!=='confirm_mfa'||c.state.mfa||!ch.pendingCiphertext||!ch.factorId)return denied('INVALID_CHALLENGE');
+        if(input?.action!=='confirm_mfa'||!ch.pendingCiphertext||!ch.factorId)return denied('INVALID_CHALLENGE');
+        if(ch.replacesFactor ? (realm!=='admin'||c.state.mfa?.id!==ch.replacesFactor) : c.state.mfa)return denied('INVALID_CHALLENGE');
         const secret=await this.vault.decrypt(ch.pendingCiphertext,factorAad(realm,c.account.id,ch.factorId));
         const step=otpStep(secret,input.otp,c.now);
         if(step===null)return this._fail(c,p,'mfa.failed');
         const codes=Array.from({length:10},()=>crypto.randomBytes(16).toString('hex'));
+        if(ch.replacesFactor) {
+          if(this.passkeys)await c.tx.execute('DELETE FROM aidot_sec_passkeys WHERE account_id=:id',{id:String(c.account.id)});
+          delete ch.replacesFactor;
+          c.state.challenges=[ch];c.state.sessions=[];c.state.mustChange=true;
+          c.event('mfa.replaced');
+        }
         c.state.mfa={id:ch.factorId,ciphertext:ch.pendingCiphertext,lastStep:step,recovery:codes.map(x=>digest(factorAad(realm,c.account.id,ch.factorId)+':recovery:'+x))};
         delete ch.pendingCiphertext;delete ch.factorId;ch.mfaSatisfied=true;ch.method='otp';ch.attempts=0;c.event('mfa.enrolled');
         const recoveryCodes=codes.map(x=>x.match(/.{1,8}/g).join('-'));
@@ -177,12 +213,27 @@ export class IdentitySecurityService {
   validateSessionContext(c,p,proof,{activity=false,recentMfa=false,refreshVersion}={}){
       if(!this._ready(c,p))return denied('SESSION_REVOKED');
       const s=c.state.sessions.find(x=>x.id===proof?.sid&&!x.revoked);
-      const versionOK=refreshVersion===undefined?proof?.sv===s?.version:Number(refreshVersion)===Number(c.account.token_version||0);
+      // Repeat claim checks under the account lock. A role or token version
+      // can change between the request guard and an operation's transaction.
+      if(!proof || (proof.realm!==undefined && proof.realm!==p.realm) ||
+        (proof.role!==undefined && proof.role!==c.account.role) ||
+        [proof.id,proof.sub].some(id=>id!==undefined && String(id)!==String(c.account.id)))
+        return denied('SESSION_REVOKED');
+      const presented=refreshVersion===undefined ? proof.ver : refreshVersion;
+      if(presented!==undefined && (!validVersion(presented) || !validVersion(c.account.token_version) ||
+        Number(presented)!==Number(c.account.token_version)))return denied('SESSION_REVOKED');
+      const versionOK=refreshVersion!==undefined || proof.sv===s?.version;
       if(!s||s.version!==c.state.version||!versionOK||s.credential!==credential(c.account))return denied('SESSION_REVOKED');
+      if(s.createdAt>s.lastActivityAt || s.lastActivityAt>c.now)return denied('SESSION_REVOKED');
+      // Tightening a lifetime also applies to existing sessions. Increasing
+      // it cannot extend the original deadline or its refresh family.
+      s.expiresAt=Math.min(s.expiresAt,s.createdAt+p.absoluteSeconds*1000);
       if(s.expiresAt<=c.now||s.lastActivityAt+p.idleSeconds*1000<=c.now){s.revoked=true;c.event('session.expired');return denied('SESSION_EXPIRED');}
       if(this._due(c,p)){s.revoked=true;c.event('session.password_change_required');return denied('PASSWORD_CHANGE_REQUIRED');}
-      if(p.mfaRequired&&!s.amr.some(x=>x==='otp'||x==='recovery'))return denied('MFA_REQUIRED');
-      if(recentMfa&&(!s.amr.some(x=>x==='otp'||x==='recovery')||s.createdAt+300000<=c.now))return denied('REAUTHENTICATION_REQUIRED',403);
+      const verified=s.amr.some(x=>x==='otp'||x==='recovery')||
+        (p.realm==='admin' && s.amr[0]==='webauthn' && s.amr[1]==='uv' && this.passkeys);
+      if((p.mfaRequired||c.state.mfa)&&(!c.state.mfa||!verified))return denied('MFA_REQUIRED');
+      if(recentMfa&&(!verified||s.createdAt+300000<=c.now))return denied('REAUTHENTICATION_REQUIRED',403);
       if(activity)s.lastActivityAt=c.now;
       return s;
   }
@@ -197,7 +248,10 @@ export class IdentitySecurityService {
   async logout(realm,id,sid){return this.store.transact(realm,id,async c=>{const s=c.state.sessions.find(x=>x.id===sid);if(s)s.revoked=true;c.event('session.logout');return{revoked:true};});}
   async changePassword(realm,id,proof,input){
     return this.store.transact(realm,id,async c=>{
-      const p=this.policy(realm,c.account),session=this.validateSessionContext(c,p,proof,{recentMfa:p.mfaRequired&&!proof?.actionAuthorization});
+      const p=this.policy(realm,c.account),grant=proof?.actionAuthorization;
+      const authorized=grant?.operation==='account.password' && Number.isSafeInteger(grant.verifiedAt) &&
+        grant.verifiedAt<=c.now && c.now-grant.verifiedAt<60000 && /^[a-f0-9]{64}$/.test(grant.binding);
+      const session=this.validateSessionContext(c,p,proof,{recentMfa:p.mfaRequired&&!authorized});
       if(session.denied)return session;
       if(typeof input?.currentPassword!=='string'||!await this.hasher.verify(c.account.password_hash,input.currentPassword))return this._fail(c,p,'password.current_failed');
       const problem=passwordProblem(input.newPassword,c.account,p);if(problem)return denied(problem,400);

@@ -4,6 +4,7 @@ import { useRouter, useRoute } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import http from '../api/http';
 import IdentityChallenge from '../components/IdentityChallenge.vue';
+import { available } from '../api/passkeys';
 
 // ★ v1.10.0 — 다국어. 로그인 화면은 서버가 준 기본 언어로 그려진다.
 import { useI18n, applyServerDefault } from '../composables/useI18n';
@@ -16,6 +17,7 @@ const form = reactive({ username: '', password: '' });
 const loading = ref(false);
 const error = ref(null);
 const showPw = ref(false);
+const passkeyReady = ref(false);
 
 /* 아이디 저장 — 브라우저에 **아이디만** 남긴다.
  *   · 비밀번호·토큰은 저장하지 않는다 (토큰은 메모리 + HttpOnly refresh 쿠키 방식 유지)
@@ -82,6 +84,7 @@ const dbCardTooltip = computed(() => {
 
 onMounted(() => {
   checkHealth();
+  available().then(enabled => { passkeyReady.value = enabled; });
   if (route.query.reason === 'expired') error.value = t('login.sessionExpired');
   try {
     const saved = localStorage.getItem(REMEMBER_KEY);
@@ -118,41 +121,40 @@ async function onSubmit() {
     loading.value = false;
   }
 }
+async function usePasskey() {
+  loading.value = true;
+  form.password = '';
+  error.value = null;
+  try {
+    await auth.loginWithPasskey();
+    finishLogin();
+  } catch { error.value = t('passkey.failed'); }
+  finally { loading.value = false; }
+}
 function finishLogin(){router.push(auth.user?.consoleMode==='operations'?'/security':route.query.redirect||'/');}
-</script>
-
-<script>
-// 브랜드 마크 (구조화 계층 + 번개) — 좌측 브랜드 / 우측 카드 로고에 재사용.
-const brandSvg = `<svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="lg-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2563EB"/><stop offset="1" stop-color="#1D4ED8"/>
-    </linearGradient>
-    <linearGradient id="lg-bolt" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFE066"/><stop offset="1" stop-color="#F5A623"/>
-    </linearGradient>
-  </defs>
-  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#lg-bg)"/>
-  <g>
-    <rect x="13" y="15" width="38" height="7.5" rx="3.75" fill="#fff" opacity="0.95"/>
-    <rect x="13" y="28.25" width="38" height="7.5" rx="3.75" fill="#fff" opacity="0.72"/>
-    <rect x="13" y="41.5" width="38" height="7.5" rx="3.75" fill="#fff" opacity="0.5"/>
-  </g>
-  <path d="M38 9 L24 34 H33 L26 55 L46 27 H36 Z" fill="url(#lg-bolt)" stroke="#1D4ED8" stroke-width="1.4" stroke-linejoin="round"/>
-</svg>`;
-export default { data() { return { brandSvg }; } };
 </script>
 
 <template>
   <div class="login-page">
 
     <section class="login-visual">
-      <div class="wordmark"><span v-html="brandSvg" aria-hidden="true"></span>Aidot Express</div>
+      <div class="wordmark">
+        <img src="../assets/aidot-express.png" width="44" height="44" alt="" />
+        Aidot Express
+      </div>
       <div class="pitch">
         <h1>{{ t(fullEdition ? 'loginArt.aiHeadline' : 'loginArt.headlinePlain') }}</h1>
         <p>{{ t(fullEdition ? 'loginArt.aiIntro' : 'loginArt.introPlain') }}</p>
       </div>
-      <img class="login-illustration" src="../assets/conversation.png" fetchpriority="high" alt="" />
+      <div class="login-illustration" aria-hidden="true">
+        <div class="conversation-scene">
+          <img src="../assets/conversation.png" width="1402" height="1122" fetchpriority="high" alt="" />
+          <i class="typing-dot"></i>
+          <i class="typing-dot"></i>
+          <i class="typing-dot"></i>
+          <span class="window-glint"></span>
+        </div>
+      </div>
     </section>
 
     <!-- =================== 우측 폼 =================== -->
@@ -174,6 +176,10 @@ export default { data() { return { brandSvg }; } };
         </div>
 
         <form v-if="!auth.pendingIdentity && !auth.recoveryCodes.length" @submit.prevent="onSubmit">
+          <button v-if="passkeyReady" type="button" class="btn btn-outline-primary w-100 mb-3"
+                  :disabled="loading || dbHealth.ok === false" @click="usePasskey">
+            <i class="bi bi-key me-2"></i>{{ t('passkey.login') }}
+          </button>
           <div class="form-field">
             <label class="field-label" for="login-id">{{ t('login.username') }}</label>
             <div class="input-wrap">

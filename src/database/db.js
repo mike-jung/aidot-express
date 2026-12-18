@@ -1,3 +1,5 @@
+import { prepareUpdate, legacyUpdateInput, updateError } from './partialUpdate.js';
+import { columnsFor, describeInsert, runInsert } from './insertInputs.js';
 import {verifiedDatabaseTls} from '../security/profile.js';
 /**
  * DB 접속 래퍼 (멀티 어댑터).
@@ -31,6 +33,7 @@ import config, {activeTransport} from '../config/index.js';
 import logger, { isAdminSql, sqlLogger } from '../util/logger.js';
 import { addStep, enterTransaction, exitTransaction } from '../core/requestContext.js';
 import sqlRegistry from '../core/sqlLoader.js';
+import { appSchemaName } from './tablePrefix.js';
 import metrics from '../core/metrics.js';
 import {
   openSqliteDb, sqliteExecute, sqliteTransaction, sqliteClose,
@@ -42,6 +45,25 @@ const projectRoot = path.resolve(path.dirname(__filename), '..', '..');
 let adapter = 'sqlite';
 let pool = null;        // mariadb/postgres: pool 객체. oracle: pool 객체. sqlite: Database 인스턴스.
 let driver = null;      // oracledb 모듈 캐시
+let openBusinessPool;
+let businessPool;
+let businessSchema;
+
+// Never USE a different database on the framework pool. A checkout may be
+// reused for login, migration or log writes by another request. The optional
+// workspace pool inherits the writer election, TLS and driver parameters.
+function workspacePool() {
+  if (adapter !== 'mariadb' || !pool || !openBusinessPool) return pool;
+  const schema = appSchemaName();
+  if (schema !== businessSchema) {
+    const next = schema && schema !== config.db.database ? openBusinessPool(schema) : null;
+    const previous = businessPool;
+    businessPool = next;
+    businessSchema = schema;
+    if (previous) previous.end().catch(() => logger.warn('[DB] failed to retire previous application pool'));
+  }
+  return businessPool || pool;
+}
 
 /** SQLite 기본 파일 경로 결정.
  *  우선순위:
@@ -81,7 +103,7 @@ export function isDbUnavailable() {
 }
 
 /** 스키마 이름으로 쓸 수 있는가 — 식별자는 파라미터 바인딩이 안 되므로 직접 검사한다 */
-const SAFE_DB_NAME = /^[A-Za-z_][A-Za-z0-9_$]*$/;
+const SAFE_DB_NAME = /^[A-Za-z_][A-Za-z0-9_$-]{0,63}$/;
 
 /**
  * ★ v1.9.3 — MariaDB/MySQL 스키마가 없으면 만든다.
@@ -98,7 +120,7 @@ async function ensureDatabaseExists(config, logger, overrideName) {
 
   if (!SAFE_DB_NAME.test(name)) {
     // 식별자는 바인딩할 수 없어 문자열로 넣어야 한다 — 이상한 이름은 아예 시도하지 않는다
-    logger.warn(`[DB] DB_DATABASE='${name}' cannot be created automatically (letters, digits and underscore only).`);
+    logger.warn('[DB] Invalid database name for automatic provisioning.');
     return;
   }
 
@@ -199,9 +221,7 @@ export async function initDb() {
       /* 업무 테이블 스키마 (DB_APP_SCHEMA) — 콘솔에서 만드는 테이블이 들어갈 곳.
          기동할 때 없으면 만들어 둔다. 그래야 스키마 이름만 정해 두고 바로 테이블을 만들 수 있다. */
       {
-        const { appSchemaName } = await import('./tablePrefix.js');
-        let appSchema = '';
-        try { appSchema = appSchemaName(); } catch (e) { logger.warn(`[DB] ${e.message}`); }
+        const appSchema = appSchemaName();
         if (appSchema && appSchema !== config.db.database) {
           await ensureDatabaseExists(config, logger, appSchema);
         }
@@ -232,7 +252,10 @@ export async function initDb() {
       minDelayValidation: 500,
       leakDetectionTimeout: 60_000,
     };
-    pool = independent ? (await import('../core/ha/writerPool.js')).createWriterPool(config,activeTransport.clientCa,poolOptions,createPool) : createPool(poolOptions);
+    const writerPool = independent ? (await import('../core/ha/writerPool.js')).createWriterPool : null;
+    const open = options => writerPool ? writerPool(config, activeTransport.clientCa, options, createPool) : createPool(options);
+    pool = open(poolOptions);
+    openBusinessPool = database => open({ ...poolOptions, database, minimumIdle: 0 });
     adapter = 'mariadb';
     logger.info(
       `[DB] mariadb pool ready ${config.db.host}:${config.db.port}/${config.db.database} ` +
@@ -367,28 +390,9 @@ function sqlNameOf(sql) {
   try { return sqlRegistry.nameOf(sql); } catch { return null; }
 }
 
-/**
- * ★ v1.10.31 — SQL 이 요구하는데 안 넘어온 자리표시자를 null 로 채운다.
- *
- *  이게 없으면 이렇게 죽습니다.
- *
- *      SQL   UPDATE snack SET name=:name, price=:price, memo=:memo WHERE id=:id
- *      호출  db.execute(sql, { id, name })
- *      →     Placeholder 'price' is not defined
- *
- *  v1.10.29 에서 **생성기**를 고쳤지만, 그건 "앞으로 새로 만들 파일" 에만
- *  적용됩니다. **이미 만들어 둔 컨트롤러·서비스는 그대로 죽었습니다.**
- *  기존 파일을 손대지 않고도 동작해야 정상이므로, 여기서 막습니다.
- *
- *  ⚠ 왜 null 인가: 빠진 값을 "안 바꾼다" 로 해석해 원래 값을 유지하는 편이
- *    더 친절해 보이지만, 그러려면 SQL 을 다시 써야 합니다(COALESCE 등).
- *    실행 시점에 SQL 을 고쳐 쓰는 것은 예측할 수 없는 결과를 낳습니다.
- *    **명시적으로 보낸 값만 반영되고 나머지는 비워진다** 는 규칙이 단순합니다.
- *
- *  ⚠ 문자열 리터럴 안의 `:` 는 자리표시자가 아닙니다 ('12:30' 같은 시각).
- *    따옴표 안을 지운 뒤에 찾습니다.
- */
-function fillMissingPlaceholders(sql, params) {
+// Compatibility for ordinary queries. Generated updates select the submitted
+// fields and validate every predicate before reaching the DB/encryption hook.
+function fillMissingPlaceholders(sql, params, inTransaction = false) {
   if (typeof sql !== 'string') return params;
   const stripped = sql
     .replace(/'(?:[^']|'')*'/g, "''")     // 홑따옴표 문자열
@@ -397,12 +401,25 @@ function fillMissingPlaceholders(sql, params) {
     .replace(/\/\*[\s\S]*?\*\//g, '');     // 블록 주석
   const needed = new Set((stripped.match(/(?<![:\w]):(\w+)/g) || []).map((v) => v.slice(1)));
   if (!needed.size) return params;
+  // A present key with an undefined value is *also* missing to the MariaDB
+  // connector (45018). Allow optional SELECT filters to see SQL NULL, while
+  // refusing to turn a missing write bind into a match-all IS NULL filter.
+  const mutation = /^\s*(?:UPDATE|DELETE)\b/i.test(stripped) ||
+    (/^\s*WITH\b/i.test(stripped) && /\b(?:UPDATE|DELETE)\b/i.test(stripped));
+  const read = !mutation && /^\s*(?:SELECT|WITH)\b/i.test(stripped);
+  if (inTransaction && !read && !mutation) return params;
   const out = { ...(params || {}) };
   const filled = [];
   for (const k of needed) {
-    if (!(k in out)) { out[k] = null; filled.push(k); }
+    if (Object.hasOwn(out,k) && out[k] !== undefined) continue;
+    if (mutation) {
+      throw Object.assign(new Error('변경에 필요한 값 또는 대상 조건이 누락되었습니다.'), {status:400});
+    }
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    out[k] = null;
+    filled.push(k);
   }
-  if (filled.length) {
+  if (filled.length && !read) {
     logger.warn(
       `[DB] SQL 이 요구하는 값이 안 넘어와 null 로 채웠습니다: ${filled.join(', ')}`
       + ' — 호출부에서 이 값들을 함께 보내는지 확인하세요.',
@@ -424,12 +441,49 @@ export function getExecuteHook() { return _executeHook; }
 /** 훅을 거치지 않는 실행 — 마이그레이터(이미 암호화된 값을 그대로 넣을 때)용 */
 export async function rawExecute(sql, params = {}) { return executeCore(sql, params); }
 
+async function runUpdate(template, params, next) {
+  const data = prepareUpdate(template, params);
+  try {
+    return await next(data.sql, data.params);
+  } catch (err) {
+    throw updateError(err);
+  }
+}
+
+// The hook must see only the actual columns to be written. Metrics still use
+// the name of the registered SQL template even if encryption changes the SQL.
+function dispatchUpdate(template, params, selectedPool) {
+  const run = (sql, values) => executeCore(sql, values, selectedPool, template);
+  return runUpdate(template, params, (sql, values) =>
+    _executeHook ? _executeHook(sql, values, run) : run(sql, values));
+}
+
+export async function executeUpdate(sql, params = {}) {
+  return dispatchUpdate(sql, params, pool);
+}
+
 export async function execute(sql, params = {}) {
+  const values = legacyUpdateInput(sql, params);
+  if (values) return executeUpdate(sql, values);
+  if (isRegisteredInsert(sql)) return executeInsertOrQuery(sql, params, pool);
   if (_executeHook) return _executeHook(sql, params, executeCore);
   return executeCore(sql, params);
 }
 
-async function executeCore(sql, params = {}) {
+// Workspace services already use appExecute. Also cover older relative
+// imports using a registered :insert query, without touching internal writes.
+function isRegisteredInsert(sql) {
+  return /^\s*INSERT\s+INTO\s/i.test(sql) && sqlNameOf(sql)?.endsWith(':insert');
+}
+
+function executeInsertOrQuery(sql, params, selectedPool) {
+  const run = (statement, values) => executeCore(statement, values, selectedPool);
+  const send = values => _executeHook ? _executeHook(sql, values, run) : run(sql, values);
+  const plan = describeInsert(sql);
+  return plan ? runInsert(plan, params, selectedPool, adapter, run, send) : send(params);
+}
+
+async function executeCore(sql, params = {}, selectedPool = pool, template = sql) {
   const preview = sql.replace(/\s+/g, ' ').trim().slice(0, 200);
   /* ★ v1.10.26 — 프레임워크 배관(request_steps 등)은 kind=internal 로 내린다.
      끄지 않고 나누는 이유: 추적 기능 자체가 이상할 때는 이 로그를 봐야 한다.
@@ -480,7 +534,7 @@ async function executeCore(sql, params = {}) {
        `framework` 는 이미 위에서 판정해 둔 값이다(admin_* · request_* 테이블). */
     try {
       if (framework) return;   // 프레임워크 배관 SQL 은 단계로 남기지 않는다
-      addStep('sql', sqlNameOf(sql) || preview.slice(0, 80), {
+      addStep('sql', sqlNameOf(template) || preview.slice(0, 80), {
         ms: Math.round(ms), ok, rows: rows ?? null,
         detail: err ? String(err.message).slice(0, 200) : null,
       });
@@ -510,7 +564,7 @@ async function executeCore(sql, params = {}) {
     }
 
     if (adapter === 'mariadb') {
-      const conn = await pool.getConnection();
+      const conn = await selectedPool.getConnection();
       try {
         const hasParams = params && Object.keys(params).length > 0;
         const res = hasParams ? await conn.query(sql, params) : await conn.query(sql);
@@ -543,7 +597,7 @@ async function executeCore(sql, params = {}) {
           meta: res,
         };
       } catch (error) {
-        throw pool.errorForConnection?.(error,conn) ?? error;
+        throw selectedPool.errorForConnection?.(error,conn) ?? error;
       } finally {
         conn.release();
       }
@@ -579,8 +633,8 @@ export const query = execute;
  * 페이지네이션 SELECT.
  * SQLite / MariaDB 모두 LIMIT/OFFSET 문법 동일. Oracle 만 OFFSET/FETCH.
  */
-export async function executeList(sql, params = {}, pageOpts = {}) {
-  const res = await executeListCore(sql, params, pageOpts);
+export async function executeList(sql, params = {}, pageOpts = {}, selectedPool = pool) {
+  const res = await executeListCore(sql, params, pageOpts, selectedPool);
   // ★ v1.11.5 — 페이지 목록의 행도 훅(암호화 인터셉터)을 거친다. 훅에는 원본 SELECT 를 보이고, 실행은 이미 끝났으니 결과만 넘긴다.
   if (_executeHook && res && Array.isArray(res.rows) && res.rows.length) {
     const hooked = await _executeHook(sql, params, async () => res);
@@ -589,7 +643,7 @@ export async function executeList(sql, params = {}, pageOpts = {}) {
   return res;
 }
 
-async function executeListCore(sql, params = {}, pageOpts = {}) {
+async function executeListCore(sql, params = {}, pageOpts = {}, selectedPool = pool) {
   const page     = normPositiveInt(pageOpts.page, 1);
   const perPage  = Math.min(
     normPositiveInt(pageOpts.perPage, 20),
@@ -628,7 +682,7 @@ async function executeListCore(sql, params = {}, pageOpts = {}) {
   if (adapter === 'mariadb') {
     const pagedSql = `${base} LIMIT :__limit OFFSET :__offset`;
     const countSql = `SELECT COUNT(*) AS total FROM (${base}) _cnt_`;
-    const conn = await pool.getConnection();
+    const conn = await selectedPool.getConnection();
     try {
       const [countRes, rowsRes] = await Promise.all([
         conn.query(countSql, params),
@@ -641,7 +695,7 @@ async function executeListCore(sql, params = {}, pageOpts = {}) {
         header: { total, page, perPage, totalPages: Math.ceil(total / perPage) },
       };
     } catch (error) {
-      throw pool.errorForConnection?.(error,conn) ?? error;
+      throw selectedPool.errorForConnection?.(error,conn) ?? error;
     } finally {
       conn.release();
     }
@@ -678,14 +732,30 @@ function normPositiveInt(v, def) {
   return Math.floor(n);
 }
 
+// Retain the transaction's own connection. In particular an UPDATE must not
+// check a second connection out of the pool or escape a later rollback.
+function transactionApi(raw, selectedPool, workspace) {
+  const bound = (sql, params) => raw(sql, fillMissingPlaceholders(sql, params, true));
+  const send = (sql, params) => _executeHook ? _executeHook(sql, params, bound) : bound(sql, params);
+  const executeUpdate = (sql, params) => runUpdate(sql, params, send);
+  const execute = (sql, params = {}) => {
+    const input = legacyUpdateInput(sql, params);
+    if (input) return executeUpdate(sql, input);
+    const plan = (workspace || isRegisteredInsert(sql)) && describeInsert(sql);
+    return plan ? runInsert(plan, params, selectedPool, adapter, raw, values => send(sql, values))
+      : send(sql, params);
+  };
+  return { execute, query: execute, executeUpdate };
+}
+
 /** 트랜잭션 */
-export async function transaction(fn) {
+export async function transaction(fn, selectedPool = pool, workspace = false) {
   if (adapter === 'sqlite') {
     enterTransaction();
-    try { return await sqliteTransaction(pool, fn); } finally { exitTransaction(); }
+    try { return await sqliteTransaction(pool, tx => fn(transactionApi(tx.execute, selectedPool, workspace))); } finally { exitTransaction(); }
   }
   if (adapter === 'mariadb') {
-    const conn = await pool.getConnection();
+    const conn = await selectedPool.getConnection();
     try {
       await conn.beginTransaction();
       const txRaw = async (sql, params = {}) => {
@@ -693,11 +763,7 @@ export async function transaction(fn) {
         if (Array.isArray(res)) return { rows: res, rowsAffected: res.length };
         return { rows: [], rowsAffected: res.affectedRows ?? 0, insertId: res.insertId };
       };
-      const tx = {
-        // ★ v1.11.5 — 트랜잭션 안에서도 훅(암호화)을 거친다. 예전에는 tx.execute 가 드라이버를 직접 불러 평문이 저장됐다.
-        async execute(sql, params = {}) { return _executeHook ? _executeHook(sql, params, txRaw) : txRaw(sql, params); },
-        query: async (...a) => tx.execute(...a),
-      };
+      const tx = transactionApi(txRaw, selectedPool, workspace);
       enterTransaction();
       let result;
       try { result = await fn(tx); } finally { exitTransaction(); }
@@ -705,7 +771,7 @@ export async function transaction(fn) {
       return result;
     } catch (e) {
       try { await conn.rollback(); } catch { /* ignore */ }
-      throw pool.errorForConnection?.(e,conn) ?? e;
+      throw selectedPool.errorForConnection?.(e,conn) ?? e;
     } finally {
       conn.release();
     }
@@ -713,13 +779,10 @@ export async function transaction(fn) {
   if (adapter === 'oracle') {
     const conn = await pool.getConnection();
     try {
-      const tx = {
-        async execute(sql, params = {}) {
-          const res = await conn.execute(sql, params);
-          return { rows: res.rows ?? [], rowsAffected: res.rowsAffected ?? 0, meta: res };
-        },
-        query: async (...a) => tx.execute(...a),
-      };
+      const tx = transactionApi(async (sql, params) => {
+        const res = await conn.execute(sql, params);
+        return { rows: res.rows ?? [], rowsAffected: res.rowsAffected ?? 0, meta: res };
+      }, selectedPool, workspace);
       enterTransaction();
       let result;
       try { result = await fn(tx); } finally { exitTransaction(); }
@@ -735,7 +798,42 @@ export async function transaction(fn) {
   throw new Error(`알 수 없는 DB adapter: ${adapter}`);
 }
 
+// The workspace entry point changes only the default schema. Keep encryption
+// hooks, pagination, tracing and transactions on the normal execution path.
+// Registered SQL only. Share the adapter, workspace pool and in-flight
+// metadata read with the actual INSERT rather than querying a second schema.
+export async function workspaceInputColumns(tableName) {
+  const parts = /^([a-z_][\w-]*\.)?([a-z_]\w*)$/i.exec(tableName);
+  if (!parts) return {columns:[]};
+  const selectedPool = workspacePool();
+  const query = (sql, params) => executeCore(sql, params, selectedPool);
+  const plan={schema:parts[1]?.slice(0,-1),table:parts[2]};
+  return {columns:await columnsFor(selectedPool,plan,adapter,query)};
+}
+
+export async function appExecuteUpdate(sql, params = {}) {
+  return dispatchUpdate(sql, params, workspacePool());
+}
+
+export async function appExecute(sql, params = {}) {
+  const values = legacyUpdateInput(sql, params);
+  if (values) return appExecuteUpdate(sql, values);
+  return executeInsertOrQuery(sql, params, workspacePool());
+}
+export async function appRawExecute(sql, params = {}) {
+  return executeCore(sql, params, workspacePool());
+}
+export async function appExecuteList(sql, params, pageOpts) {
+  return executeList(sql, params, pageOpts, workspacePool());
+}
+export async function appTransaction(fn) {
+  return transaction(fn, workspacePool(), true);
+}
+
 export async function closeDb() {
+  const previous = businessPool;
+  openBusinessPool = businessPool = businessSchema = undefined;
+  if (previous) await previous.end().catch(() => logger.warn('[DB] failed to close application pool'));
   if (!pool) return;
   try {
     if (adapter === 'sqlite') sqliteClose(pool);
@@ -775,7 +873,7 @@ function safeStringify(obj) {
   }
 }
 
-export default { initDb, execute, executeList, query, transaction, closeDb, currentAdapter, __sqliteHandle, getDbStatus, isDbUnavailable, dbFixHint, setExecuteHook, getExecuteHook, rawExecute };
+export default { initDb, execute, executeUpdate, executeList, query, transaction, closeDb, currentAdapter, __sqliteHandle, getDbStatus, isDbUnavailable, dbFixHint, setExecuteHook, getExecuteHook, rawExecute };
 
 /** .env 에 예제 파일의 자리표시자가 그대로 남아 있는지 */
 const PLACEHOLDER_VALUES = ['여기에_DB_비밀번호', 'CHANGE_ME', 'your_password', 'password_here'];

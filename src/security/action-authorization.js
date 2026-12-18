@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {identityRuntime} from './runtime.js';import {reject,IdentityError} from './policy.js';
-import {actionRule,actionRead,actionIntent,actionDigest,actionToken} from './action-policy.js';
+import {actionRule,actionRead,actionIntent,actionDigest,actionToken,actionAllowed,matchesActionProof} from './action-policy.js';
+import {guardAuthOrigin} from './auth-response.js';
 const denied=(code,status=403)=>({denied:{code,status}}),uuid=()=>crypto.randomUUID(),token=kind=>kind+'.'+crypto.randomBytes(32).toString('base64url');
 const fields=(b,allowed)=>{if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).some(k=>!allowed.includes(k)))reject('ACTION_FIELDS_INVALID',400);};
 const runtime=()=>{const r=identityRuntime();if(!r)reject('ACTION_SECURITY_REQUIRED',503);return r;};
@@ -22,7 +23,7 @@ async function rate(c,u,type){
 async function run(req,fn){const u=identity(req),r=runtime();return r.run(core=>core.actionContext(u.realm,String(u.id),u,(c,session)=>fn(core,c,u,session)));}
 function rawPath(req){if(Object.keys(req.query||{}).length)reject('ACTION_QUERY_FORBIDDEN',400);return String(req.originalUrl||req.url||'').split('?')[0];}
 export {actionRule,actionRead};
-export async function prepareAction(req,body){fields(body,['path','body']);const u=identity(req),intent=actionIntent(body.path,body.body,u.realm);if(u.realm==='admin'&&u.role!=='admin'&&intent.rule.id!=='account.password')reject('ACTION_FORBIDDEN',403);return run(req,async(core,c,user,session)=>{
+export async function prepareAction(req,body){fields(body,['path','body']);const u=identity(req),intent=actionIntent(body.path,body.body,u.realm);if(!actionAllowed(u,intent.rule.id))reject('ACTION_FORBIDDEN',403);return run(req,async(core,c,user,session)=>{
  const hash=await digestFor(core,c,user,intent),limited=await rate(c,user,'prepare');if(limited)return limited;
  await c.tx.execute('DELETE FROM aidot_sec_action_proofs WHERE realm=:realm AND account_id=:id AND expires_at<=:now',{realm:user.realm,id:String(user.id),now:c.now});
  const active=await query(c,"SELECT token_hash FROM aidot_sec_action_proofs WHERE realm=:realm AND account_id=:id AND stage='challenge' ORDER BY expires_at,token_hash",{realm:user.realm,id:String(user.id)});
@@ -31,7 +32,7 @@ export async function prepareAction(req,body){fields(body,['path','body']);const
  await audit(c,user,req.ip,intent.rule,'prepared',hash);return {challengeToken:raw,description:intent.rule.label,target:intent.rule.target,reason:intent.rule.reason,details:intent.rule.details,expiresAt:Math.min(c.now+120000,session.expiresAt),serverTime:c.now,nextOtpIn:Math.max(0,Math.ceil(((c.state.mfa.lastStep+1)*30000-c.now)/1000))};});}
 export async function verifyAction(req,body){fields(body,['challengeToken','otp']);const offered=actionToken(body.challengeToken,'SU1');if(typeof body.otp!=='string'||!/^\d{6}$/.test(body.otp))reject('ACTION_OTP_INVALID',400);return run(req,async(core,c,u,session)=>{
  const rows=await query(c,"SELECT * FROM aidot_sec_action_proofs WHERE token_hash=:hash AND realm=:realm AND account_id=:id FOR UPDATE",{hash:offered,realm:u.realm,id:String(u.id)}),row=rows[0];
- if(!row||row.stage!=='challenge'||row.session_id!==session.id||Number(row.session_version)!==session.version||row.factor_id!==c.state.mfa.id||Number(row.expires_at)<=c.now||Number(row.attempts)>=5)return denied('ACTION_CHALLENGE_EXPIRED');
+ if(!matchesActionProof(row,'challenge',u,session,c.state.mfa.id,c.now))return denied('ACTION_CHALLENGE_EXPIRED');
  const limited=await rate(c,u,'verify');if(limited)return limited;
  await c.tx.execute('UPDATE aidot_sec_action_proofs SET attempts=attempts+1 WHERE token_hash=:hash',{hash:offered});
  const rule={id:row.operation,target:row.resource_id},verified=await core.actionOtp(c,u.realm,body.otp);
@@ -41,9 +42,10 @@ export async function verifyAction(req,body){fields(body,['challengeToken','otp'
  await audit(c,u,req.ip,rule,'verified',row.request_digest);return {actionToken:raw,expiresAt:Math.min(c.now+60000,session.expiresAt)};});}
 export async function consumeAction(req,rule){const intent=actionIntent(rawPath(req),req.body||{},identity(req).realm);if(intent.rule.id!==rule.id)reject('ACTION_ROUTE_MISMATCH',403);const raw=req.get('x-aidot-action-token');if(!raw)reject('ACTION_PROOF_REQUIRED',403);const offered=actionToken(raw,'SG1');return run(req,async(core,c,u,session)=>{
  const row=(await query(c,'SELECT * FROM aidot_sec_action_proofs WHERE token_hash=:hash AND realm=:realm AND account_id=:id FOR UPDATE',{hash:offered,realm:u.realm,id:String(u.id)}))[0];
- if(!row||row.stage!=='grant'||row.session_id!==session.id||Number(row.session_version)!==session.version||row.factor_id!==c.state.mfa.id||Number(row.expires_at)<=c.now)return denied('ACTION_PROOF_EXPIRED');
+ if(!matchesActionProof(row,'grant',u,session,c.state.mfa.id,c.now))return denied('ACTION_PROOF_EXPIRED');
  const expected=await digestFor(core,c,u,intent);if(expected!==row.request_digest||row.operation!==rule.id){await c.tx.execute("UPDATE aidot_sec_action_proofs SET stage='used' WHERE token_hash=:hash",{hash:offered});await audit(c,u,req.ip,rule,'binding_rejected',expected);return denied('ACTION_INPUT_CHANGED');}
  await c.tx.execute("UPDATE aidot_sec_action_proofs SET stage='used' WHERE token_hash=:hash",{hash:offered});await audit(c,u,req.ip,rule,'consumed',expected);return {operation:rule.id,binding:expected,verifiedAt:c.now};});}
 export async function enforceAction(req,res,rule){if(!rule)return true;try{
+ guardAuthOrigin(req);
  if(req.method!=='POST'||!req.is('application/json'))reject('ACTION_BODY_INVALID',415);const proof=await consumeAction(req,rule);Object.defineProperty(req.user,'actionAuthorization',{value:proof,enumerable:false});return true;
  }catch(e){const known=e instanceof IdentityError,status=known?e.status:503;res.set('Cache-Control','no-store');res.status(status).json({code:status,error:known?e.code:'ACTION_SECURITY_UNAVAILABLE',message:known?e.code:'재인증 연결을 확인해 주세요.',data:null});return false;}}

@@ -17,13 +17,17 @@ import { ref, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import { useScreenProjectsStore } from '../../stores/screenProjects';
+import ResourceScreens from './ResourceScreens.vue';
+import ScreenFlow from './ScreenFlow.vue';
+import {copyScreen,linksFor} from '../../generator/screens/screenFlow';
+import {locale} from '../../composables/useI18n';
 import { getHeaderKind } from '../../generator/screens/compositeSchema';
 import ScreenCreateModal from './ScreenCreateModal.vue';
 import ScreenWizardModal from './ScreenWizardModal.vue';
 import { useI18n } from '../../composables/useI18n';
 
 /* ★ v1.20.0 — t() 를 쓰면 선언도 있어야 한다. 없으면 화면을 여는 순간 죽는다. */
-const { t } = useI18n();
+const { t,catalogLabel } = useI18n();
 
 const route = useRoute();
 const router = useRouter();
@@ -41,6 +45,9 @@ const screens = computed(() => activeProject.value?.screens || []);
 /* ─── 생성 ─── */
 async function onScreenCreated(spec) {
   if (!activeProject.value) return;
+  const path = spec.path;
+  let suffix = 2;
+  while (screens.value.some(screen=>screen.path===spec.path)) spec.path=path+'-'+suffix++;
   const next = [...screens.value, spec];
   try {
     await store.savePatch(activeId.value, { screens: next });
@@ -54,6 +61,9 @@ async function onScreenCreated(spec) {
  */
 async function onWizardCreate(spec) {
   if (!activeProject.value) return;
+  const path = spec.path;
+  let suffix = 2;
+  while (screens.value.some(screen=>screen.path===spec.path)) spec.path=path+'-'+suffix++;
   const next = [...screens.value, spec];
   try {
     await store.savePatch(activeId.value, { screens: next });
@@ -68,7 +78,17 @@ async function onWizardCreate(spec) {
 }
 
 /* ─── 삭제 ─── */
+const tr=(ko,en)=>locale.value==='ko'?ko:en;
+const saveLinks=next=>store.savePatch(activeId.value,{screens:next});
+async function copyPage(screen) {
+  await onScreenCreated(copyScreen(screen,screens.value,tr(' 복사본',' copy')));
+}
 async function onDelete(screen) {
+  const linked=linksFor(screens.value).filter(link=>link.target?.id===screen.id);
+  if(linked.length){
+    notifyError(tr('화면 연결 확인','Linked screens'),new Error(tr('먼저 연결 편집에서 이 화면으로 오는 연결을 해제하세요.','Unlink references to this screen before deleting it.')));
+    return;
+  }
   if (!await confirmDelete(screen.title, { title: t('screensTab.k21') })) return;
   deletingId.value = screen.id;
   const next = screens.value.filter((s) => s.id !== screen.id);
@@ -141,7 +161,7 @@ function rowCount(screen) {
 }
 function headerLabel(screen) {
   const k = screen.header?.kind || 'page-title';
-  return getHeaderKind(k).label;
+  return catalogLabel('header',getHeaderKind(k));
 }
 </script>
 
@@ -158,6 +178,7 @@ function headerLabel(screen) {
           {{ t('screensTab.k2') }}
         </p>
       </div>
+      <ResourceScreens :screens="screens" :saving="saving" :save="saveLinks" />
       <button class="btn btn-outline-primary btn-sm me-2" @click="showWizardModal = true" :disabled="saving">
         <i class="bi bi-magic me-1"></i>{{ t('screensTab.k3') }}
       </button>
@@ -165,6 +186,8 @@ function headerLabel(screen) {
         <i class="bi bi-plus-lg me-1"></i>{{ t('screensTab.k4') }}
       </button>
     </div>
+
+    <ScreenFlow v-if="screens.length" :screens="screens" :saving="saving" :save="saveLinks" @edit="openStudio" />
 
     <!-- 빈 상태 -->
     <div v-if="screens.length === 0" class="card">
@@ -229,6 +252,10 @@ function headerLabel(screen) {
                 <button class="btn btn-sm btn-outline-primary me-1"
                         @click="openStudio(s)" :title="t('screensTab.k16')">
                   <i class="bi bi-pencil-square"></i> {{ t('screensTab.k13') }}
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary me-1"
+                        :disabled="saving" @click="copyPage(s)" :title="tr('화면 복제','Duplicate screen')">
+                  <i class="bi bi-copy"></i> {{tr('복제','Copy')}}
                 </button>
                 <div class="btn-group me-1">
                   <button class="btn btn-sm btn-outline-secondary"

@@ -29,10 +29,12 @@
  *  한국어로 만들면 `실시간`, English 로 만들면 `Live` 가 들어간 파일이 나온다.
  */
 import { genStrings } from '../genStrings.js';
+import { visualSfc } from './visualWidgets.js';
 
 export function genWidgetSfcs(lang) {
   const S = genStrings(lang);
   return [
+    { path: 'src/components/widgets/VisualWidget.vue', content: visualSfc, source: 'widget' },
     { path: 'src/components/widgets/StatWidget.vue',     content: STAT_WIDGET,     source: 'widget' },
     { path: 'src/components/widgets/ListWidget.vue',     content: LIST_WIDGET(S),     source: 'widget' },
     { path: 'src/components/widgets/ListPagedWidget.vue', content: LIST_PAGED_WIDGET(S), source: 'widget' },
@@ -520,7 +522,7 @@ const FORM_DIALOG_WIDGET = (S) => `<script setup>
  *   [버튼] 클릭 → 모달 열림 → 사용자 입력 → [제출] → submitAction(params) 비동기 함수.
  *   submitAction에서 store.submitForm(method, params)를 기다리고, 성공 시 @success 이벤트로 refresh 유도.
  */
-import { ref, reactive, onBeforeUnmount, useId } from 'vue';
+import { ref, reactive, onBeforeUnmount, useId, watch } from 'vue';
 import { errorMessage } from '@/api/axios';
 
 const props = defineProps({
@@ -529,9 +531,11 @@ const props = defineProps({
   buttonVariant: { type: String, default: 'primary' },
   dialogTitle: { type: String, default: '' },
   fields: { type: Array, default: () => [] },
+  inline: Boolean,
   confirmBeforeSubmit: { type: Boolean, default: false },
   method: { type: String, default: 'POST' },
   submitAction: { type: Function, default: null },
+  initialRecord: { type: Object, default: null },
 });
 const emit = defineEmits(['success']);
 const titleId = useId();
@@ -551,11 +555,22 @@ const success = ref('');
 
 function reset() {
   for (const f of (props.fields || [])) {
-    values[f.name] = f.default != null ? f.default : '';
+    values[f.name] = (f.default === '' ? null : f.default) ?? props.initialRecord?.[f.name] ?? '';
   }
   error.value = '';
   success.value = '';
 }
+
+if (props.inline) reset();
+// 늦게 도착한 조회 응답이 편집 중인 입력을 덮어쓰지 않도록 한다.
+watch(() => props.initialRecord, (record, previous) => {
+  if (!record || (!props.inline && !open.value)) return;
+  for (const field of props.fields) {
+    if (field.default != null && field.default !== '') continue;
+    const key = field.name;
+    if (values[key] === (previous?.[key] ?? '')) values[key] = record[key] ?? '';
+  }
+});
 
 function openDialog() {
   clearTimeout(closeTimer);
@@ -616,7 +631,8 @@ async function doSubmit() {
     success.value = '${S.done}';
     emit('success');
     closeTimer = setTimeout(() => {
-      open.value = false;
+      if (props.inline) reset();
+      else open.value = false;
     }, 600);
   } catch (e) {
     error.value = errorMessage(e);
@@ -627,16 +643,16 @@ async function doSubmit() {
 </script>
 
 <template>
-  <div class="d-inline-block">
-    <button :class="'btn btn-' + (buttonVariant || 'primary')" @click="openDialog">{{ buttonLabel }}</button>
-    <div v-if="open" role="dialog" aria-modal="true" :aria-labelledby="titleId" @keydown.esc="closeDialog"
-         class="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
-         style="background: rgba(15, 23, 42, 0.45); z-index: 2000;"
-         @click.self="closeDialog">
-      <div class="card" style="width: 100%; max-width: 480px;">
+  <div :class="inline ? 'w-100' : 'd-inline-block'">
+    <button v-if="!inline" :class="'btn btn-' + (buttonVariant || 'primary')" @click="openDialog">{{ buttonLabel }}</button>
+    <div v-if="inline || open" :role="inline ? 'group' : 'dialog'" :aria-modal="inline ? undefined : 'true'" :aria-labelledby="titleId"
+         :class="inline ? '' : 'position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3'"
+         :style="inline ? null : {background: 'rgba(15, 23, 42, 0.45)', zIndex: 2000}"
+         @mousedown.self.prevent>
+      <div class="card w-100 overflow-auto" :style="inline ? null : {maxWidth:'480px',maxHeight:'95vh'}">
         <div class="card-header d-flex justify-content-between align-items-center">
           <h5 :id="titleId" class="mb-0">{{ dialogTitle || buttonLabel }}</h5>
-          <button type="button" class="btn-close" @click="closeDialog" :disabled="submitting" aria-label="Close"></button>
+          <button v-if="!inline" type="button" class="btn-close" @click="closeDialog" :disabled="submitting" aria-label="Close"></button>
         </div>
         <div class="card-body">
           <div v-for="f in (fields || [])" :key="f.name" class="mb-2">
@@ -658,7 +674,7 @@ async function doSubmit() {
           <div v-if="success" class="alert alert-success py-1 px-2 mt-2 mb-0 small">{{ success }}</div>
         </div>
         <div class="card-footer d-flex justify-content-end gap-2">
-          <button class="btn btn-sm btn-outline-secondary" @click="closeDialog" :disabled="submitting">${S.cancel}</button>
+          <button v-if="!inline" class="btn btn-sm btn-outline-secondary" @click="closeDialog" :disabled="submitting">${S.cancel}</button>
           <button :class="'btn btn-sm btn-' + (buttonVariant || 'primary')"
                   @click="doSubmit" :disabled="submitting || !!success">
             <span v-if="submitting">…</span>

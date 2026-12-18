@@ -12,9 +12,6 @@ const load = createRequire(import.meta.url);
 export default defineConfig(({ command }) => {
   const config = {
     plugins: [vue(), editionPlugin()],
-    // The optional, dynamically imported noVNC client probes video decoders before exporting RFB.
-    // Keep the default Vite targets for the regular console and preserve this one ESM feature.
-    esbuild: { supported: { 'top-level-await': true } },
     define: { __AIDOT_EDITION__: JSON.stringify('full') },
   };
   if (command !== 'serve') return config;
@@ -54,8 +51,14 @@ export default defineConfig(({ command }) => {
   }
   console.log(`[vite] Console: ${devOrigins[0]}; API: ${apiTarget}`);
   return { ...config, server: { port: 5174, host: '127.0.0.1', strictPort: true,
+    fs: { allow: ['admin-client', 'src/core/requestRules.js', 'client/bxp/scope.mjs',
+      'client/socket-rest.mjs', 'src/core/socketCodec.mjs'].map(item => path.join(root, item)) },
     allowedHosts: transport.certificateHosts(prepared),
     https: prepared.enabled ? prepared.options : undefined,
-    proxy: { '/api/control': proxyOptions(controlTarget), '/api': proxyOptions(apiTarget), '/health': proxyOptions(apiTarget) },
+    proxy: {
+      '/api/control': proxyOptions(controlTarget), '/api': proxyOptions(apiTarget), '/health': proxyOptions(apiTarget),
+      '^/_bxp/scope$': proxyOptions(apiTarget),
+      '^/_bxp$': { ...proxyOptions(apiTarget), ws: true, rewriteWsOrigin: false },
+    },
   } };
 });

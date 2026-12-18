@@ -9,6 +9,31 @@ export function sameOriginApiUrl(value, base = globalThis.location?.origin) {
   return url.href;
 }
 
+const fullConsole = typeof __AIDOT_EDITION__ !== 'undefined' && __AIDOT_EDITION__ === 'full';
+let bxpSession;
+
+// Only the active listener matters. Pending changes take effect on restart.
+export function setConsoleBxp(active) {
+  if (fullConsole && active) bxpSession ??= {};
+  else {
+    bxpSession?.transport?.close();
+    bxpSession = undefined;
+  }
+}
+
+export async function consoleApiFetch(value, init) {
+  const url = sameOriginApiUrl(value);
+  const options = {...init, redirect: 'error'};
+  if (fullConsole && bxpSession && url.startsWith('https:')) {
+    const session = bxpSession;
+    const { createConsoleTransport } = await import('../api/bxpFetch.js');
+    if (session !== bxpSession) throw new Error('Console session changed');
+    session.transport ??= createConsoleTransport();
+    return session.transport.send(url, options);
+  }
+  return fetch(url, options);
+}
+
 export function controlApiBase(metadata, base = globalThis.location?.origin, override = '') {
   const current = new URL(base);
   const target = new URL(override || current.origin);

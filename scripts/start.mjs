@@ -5,7 +5,7 @@
  *  순서
  *   0) Node.js LTS 보안 패치 기준 확인
  *   1) 필수 의존성과 실제 native 동작을 확인. online 모드에서만 ci/install 및 승인된 빌드 실행
- *   2) .env 가 없으면 SQLite 기본값과 랜덤 시크릿으로 생성, 기존 설정은 그대로 보존
+ *   2) .env 가 없으면 SQLite 기본값과 랜덤 시크릿으로 생성. Full은 첫 기동에 HTTPS도 준비
  *   2a) 실제 서버 설정/TLS 검증 — 인증서 누락 시 콘솔 빌드 전에 복구 방법 안내
  *   3) 관리자 콘솔(admin-client):
  *        - admin-client/src, index.html, vite.config.js, public 의 내용 해시가 바뀌었거나 dist 가 없으면 `vite build`
@@ -30,13 +30,20 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import util from 'node:util';
 import { ensureEnvSecret } from '../src/core/secretPolicy.cjs';
 import { ensureDependencies, hasInstalledDevDependencies, npmCommand } from './startup-dependencies.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
 const args = new Set(process.argv.slice(2));
-const flag = (name, envKey) => !args.has(`--no-${name}`) && process.env[envKey] !== 'false' && process.env[envKey] !== '0';
+// Read only these two launch choices before npm/dotenv are available. An
+// explicit offline/no-build launch always wins over a saved console setting.
+const preferencesFile = path.resolve(process.env.AIDOT_ENV_FILE || path.join(root, '.env'));
+const preferences = typeof util.parseEnv === 'function' && fs.existsSync(preferencesFile)
+  ? util.parseEnv(fs.readFileSync(preferencesFile,'utf8').replace(/^\uFEFF/,'')) : {};
+const flag = (name, envKey) => !args.has(`--no-${name}`) &&
+  !/^(false|0|off|no)$/i.test(process.env[envKey] ?? preferences[envKey] ?? 'true');
 const AUTO_INSTALL = flag('install', 'AIDOT_AUTO_INSTALL');
 const DEPENDENCY_MODE = args.has('--offline') || !AUTO_INSTALL ? 'offline' : (process.env.AIDOT_DEPENDENCY_MODE || 'online');
 const AUTO_BUILD = flag('build', 'AIDOT_AUTO_BUILD');
@@ -100,6 +107,15 @@ const writeHash = (name, v) => { fs.mkdirSync(cacheDir, { recursive: true }); fs
 {
   const envPath = process.env.AIDOT_ENV_FILE ? path.resolve(process.env.AIDOT_ENV_FILE) : path.join(root, '.env');
   const example = path.join(root, '.env.example');
+  const dbOption=name=>{
+    const args=process.argv.slice(2),i=args.findIndex(a=>a===name||a.startsWith(name+'='));
+    if(i<0)return undefined;
+    const v=args[i]===name?args[i+1]:args[i].slice(name.length+1);
+    if(!v||v.startsWith('--'))throw Error('Missing value for '+name);
+    return v;
+  };
+  const configFile=dbOption('--db-config'),database=dbOption('--database');
+  if(fs.existsSync(envPath)&&(configFile!==undefined||database!==undefined))throw Error('[DB_SETUP] 기존 .env 설정을 보존했습니다. 새 설정은 별도 데이터 경로로 server:run을 사용하세요.');
   if (!fs.existsSync(envPath)) {
     if (process.env.AIDOT_ENV_FILE) throw new Error('AIDOT_ENV_FILE does not exist; existing service configuration must be restored explicitly.');
     if (!fs.existsSync(example)) throw new Error('Missing .env.example; cannot initialize the local configuration.');
@@ -110,10 +126,31 @@ const writeHash = (name, v) => { fs.mkdirSync(cacheDir, { recursive: true }); fs
     for (const [key, value] of Object.entries(process.env)) {
       if (/^(?:DB_[A-Z0-9_]+|PORT|HOST|CONTROL_PORT|CONTROL_HOST)$/.test(key)) initial[key] = value;
     }
+    // Explicit legacy DB_TYPE values for Oracle and other adapters remain intact.
+    if(configFile!==undefined||database!==undefined||process.env.DB_SETUP_MODE||!process.env.DB_TYPE){
+      const {getDatabasePlan,prepareDatabase}=await import('./server/db-choice.mjs');
+      const plan=await getDatabasePlan({database,configFile});
+      const dataDir=path.resolve(process.env.AIDOT_DATA_DIR||path.join(root,'data'));
+      Object.assign(initial,await prepareDatabase(plan,{dataDir,offline:DEPENDENCY_MODE==='offline',
+        ports:[initial.PORT||7901,initial.CONTROL_PORT||7902],log}));
+    }
     if (initial.DB_TYPE === 'sqlite') {
       initial.DB_APP_SCHEMA ??= '';
       initial.DB_SAMPLE_SCHEMA_SEPARATE ??= 'false';
       initial.DB_FILE ??= 'data/app.db';
+    }
+    // Only initialise TLS for a new Full source installation. Existing profiles,
+    // explicitly selected environment files and Public keep their own transport.
+    if (JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).aidotEdition === 'full') {
+      const { default: certs } = await import('../src/core/certificates.cjs');
+      const { default: tls } = await import('../src/core/transport.cjs');
+      const host = initial.HOST || dotenv.parse(text).HOST || '127.0.0.1';
+      const local = ['localhost', '127.0.0.1', '::1'];
+      const target = local.includes(host) ? { hosts: local, serverName: 'localhost' }
+        : (await import('../src/core/managedTls.cjs')).default.hardwareHosts(host);
+      const { settings } = await certs.generateCertificate({ ...target, days: 365, baseDir: root });
+      for (const [key, envKey] of Object.entries(tls.ENV_KEYS)) initial[envKey] = settings[key];
+      log('Initial HTTPS certificate prepared. Client trust certificate: ' + settings.caFile);
     }
     const quote = value => {
       value = String(value);
@@ -141,6 +178,15 @@ const writeHash = (name, v) => { fs.mkdirSync(cacheDir, { recursive: true }); fs
   }
   process.env.AIDOT_ENV_FILE = envPath;
   process.env.AIDOT_ENV_EXCLUSIVE = 'true';
+  if (JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).aidotEdition === 'public') {
+    const {default:dotenv}=await import('dotenv');
+    const settings={...process.env,...dotenv.parse(fs.readFileSync(envPath))};
+    const mode=settings.AIDOT_LICENSE_MODE?.trim().toLowerCase();
+    const data=path.resolve(settings.AIDOT_DATA_DIR || path.join(root,'data'));
+    if (mode==='enterprise' || (!mode && (settings.AIDOT_LICENSE_FILE || fs.existsSync(path.join(data,'license','aidot-express.license.json'))))) {
+      log('Public 소스로 시작합니다. Enterprise 전환은 동일 버전의 Public 서버 배포본에서 추가 설치 후 다시 시작하세요.');
+    }
+  }
 }
 
 /* 실제 서버와 같은 설정 로더로 검증. 별도 프로세스로 부모 환경을 오염시키지 않는다. */
@@ -216,7 +262,11 @@ if (PREPARE_ONLY) { log('--prepare-only: 준비 완료. 서버는 기동하지 �
   const entry = MAIN_ONLY ? 'src/app.js' : 'src/supervisor.js';
   const nodeArgs = ['--import', './src/loader/register.mjs', entry];
   log(`서버 기동: node ${nodeArgs.join(' ')}`);
-  const child = spawn(process.execPath, nodeArgs, { cwd: root, stdio: 'inherit', env: process.env });
+  const child = spawn(process.execPath, nodeArgs, { cwd: root, stdio: 'inherit', env: {
+    ...process.env, AIDOT_SOURCE_LAUNCH:'1',
+    AIDOT_START_AUTO_INSTALL: DEPENDENCY_MODE==='offline' ? '0':'1',
+    AIDOT_START_AUTO_BUILD: DEPENDENCY_MODE!=='offline' && AUTO_BUILD ? '1':'0',
+  } });
   const forward = (sig) => { try { child.kill(sig); } catch { /* noop */ } };
   process.on('SIGINT', () => forward('SIGINT'));
   process.on('SIGTERM', () => forward('SIGTERM'));

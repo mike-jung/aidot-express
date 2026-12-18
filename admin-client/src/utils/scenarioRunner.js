@@ -1,4 +1,4 @@
-import { sameOriginApiUrl } from './apiUrl.js';
+import { consoleApiFetch } from './apiUrl.js';
 /**
  * 시나리오 실행 엔진.
  *
@@ -58,7 +58,7 @@ export async function runStep(step, vars, defaultHeaders) {
   const t0 = performance.now();
   let res, text;
   try {
-    res = await fetch(sameOriginApiUrl(finalUrl), {
+    res = await consoleApiFetch(finalUrl, {
       method: step.method,
       headers: h,
       body,
@@ -105,6 +105,7 @@ export async function runStep(step, vars, defaultHeaders) {
     statusOk,
     status: res.status,
     statusText: res.statusText,
+    transport: res.transport,
     timeMs: Math.round(performance.now() - t0),
     finalUrl,
     requestBody: body,

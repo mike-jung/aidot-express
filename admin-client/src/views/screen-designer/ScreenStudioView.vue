@@ -25,7 +25,8 @@ import { notifyError } from '../../composables/useNotify';
  *    각 action 은 Phase 5-b 의 순수 변환 함수를 로컬 state 에 적용.
  */
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
+import { resizeRow, keepOverrides } from '../../generator/screens/responsiveLayout.js';
 import { storeToRefs } from 'pinia';
 import { useScreenProjectsStore } from '../../stores/screenProjects';
 import {
@@ -92,6 +93,10 @@ function resetLocal() {
   localScreen.value = copy;
   // 저장 baseline 설정 — 이 시점의 값이 "서버와 동기화된 상태"
   lastSavedJson = JSON.stringify(copy);
+  lastSnapshot = lastSavedJson;
+  undoStack.value = [];
+  redoStack.value = [];
+  saveState.value = 'idle';
 }
 
 /* ─── 선택 상태 ─── */
@@ -100,6 +105,7 @@ const selection = ref(null);   // null | { kind, rowId, widgetId? }
 function clearSelection() { selection.value = null; }
 
 /* ─── 편집 / 미리보기 모드 전환 ─── */
+const deviceWidth = ref('desktop');
 const studioMode = ref('edit');   // 'edit' | 'preview'
 
 /* ─── 저장 (디바운스) ─── */
@@ -108,34 +114,59 @@ let pendingTimer = null;
 let savedAnimTimer = null;
 const DEBOUNCE_MS = 500;
 
+// Serialize writes. A later response must not undo a more recent edit.
+let runningSave;
 async function flush() {
-  if (!activeId.value || !localScreen.value || !activeProject.value) return;
-  // Phase 7-d: 변경 없으면 저장 스킵 (페이지 로드 시 watcher 첫 트리거 무효화)
-  const currentJson = JSON.stringify(localScreen.value);
-  if (currentJson === lastSavedJson) {
-    // 이전에 'pending' 으로 표시됐을 수 있으니 idle 로 되돌림
-    saveState.value = 'idle';
-    return;
+  clearTimeout(pendingTimer);
+  clearTimeout(savedAnimTimer);
+  pendingTimer = null;
+  if (runningSave) return runningSave;
+  runningSave = persistChanges();
+  try { return await runningSave; }
+  finally { runningSave = null; }
+}
+async function persistChanges() {
+  const id = activeId.value;
+  if (!id || !localScreen.value || !activeProject.value) return true;
+  while (id === activeId.value && localScreen.value && snapshot() !== lastSavedJson) {
+    const json = snapshot();
+    const screen = JSON.parse(json);
+    saveState.value = 'saving';
+    const screens = activeProject.value.screens || [];
+    if (!screens.some(s => s.id === screen.id)) { saveState.value='error'; return false; }
+    try {
+      await store.savePatch(id, {screens: screens.map(s=>s.id===screen.id ? screen : s)});
+      lastSavedJson = json;
+    } catch {
+      saveState.value = 'error';
+      return false;
+    }
   }
-  saveState.value = 'saving';
-  try {
-    const next = (activeProject.value.screens || []).map((s) =>
-      s.id === localScreen.value.id ? localScreen.value : s
-    );
-    await store.savePatch(activeId.value, { screens: next });
-    lastSavedJson = currentJson;  // baseline 갱신
-    saveState.value = 'saved';
-    if (savedAnimTimer) clearTimeout(savedAnimTimer);
-    savedAnimTimer = setTimeout(() => { saveState.value = 'idle'; savedAnimTimer = null; }, 2000);
-  } catch (e) {
-    saveState.value = 'error';
+  saveState.value = 'saved';
+  savedAnimTimer = setTimeout(() => { if (saveState.value==='saved') saveState.value='idle'; }, 2000);
+  return true;
+}
+async function beforeNavigation() {
+  if (!localScreen.value || (!runningSave && snapshot()===lastSavedJson)) return true;
+  if (await flush()) return true;
+  return confirmDialog({title:'저장하지 못했습니다', message:'이 화면에서 바꾼 내용을 버리고 이동할까요?', confirmText:'변경 취소 후 이동', cancelText:'계속 편집', variant:'danger'});
+}
+onBeforeRouteLeave(beforeNavigation);
+onBeforeRouteUpdate(beforeNavigation);
+function warnBeforeUnload(event) {
+  if (localScreen.value && (runningSave || snapshot() !== lastSavedJson)) {
+    event.preventDefault(); event.returnValue = '';
   }
 }
+onMounted(()=>window.addEventListener('beforeunload',warnBeforeUnload));
+onBeforeUnmount(()=>window.removeEventListener('beforeunload',warnBeforeUnload));
 
 function schedule() {
   if (!activeId.value || !localScreen.value) return;
   // Phase 7-d: 변경 없으면 pending 표시도 생략 (페이지 로드 직후 watcher 첫 트리거)
-  if (JSON.stringify(localScreen.value) === lastSavedJson) return;
+  if (JSON.stringify(localScreen.value) === lastSavedJson && !runningSave) {
+    clearTimeout(pendingTimer); pendingTimer=null; saveState.value='idle'; return;
+  }
   saveState.value = 'pending';
   if (pendingTimer) clearTimeout(pendingTimer);
   pendingTimer = setTimeout(async () => {
@@ -193,6 +224,7 @@ function pushHistory() {
 
 function applySnapshot(json) {
   applyingHistory = true;
+  clearSelection();
   localScreen.value = JSON.parse(json);
   lastSnapshot = json;
   nextTick(() => { applyingHistory = false; });
@@ -265,7 +297,6 @@ onBeforeUnmount(async () => {
   if (pendingTimer) {
     clearTimeout(pendingTimer);
     pendingTimer = null;
-    await flush();
   }
   if (savedAnimTimer) clearTimeout(savedAnimTimer);
 });
@@ -291,7 +322,15 @@ function goBack() {
 
 function applyRows(nextRows) {
   if (!localScreen.value) return;
-  localScreen.value = { ...localScreen.value, rows: nextRows };
+  const old=localScreen.value.rows;
+  const rows=nextRows.map(row=>{
+    const prior=old.find(r=>r.id===row.id);
+    // Keep device widths attached to the widget through move, delete and insert.
+    if (!prior || !prior.responsive || row.responsive!==prior.responsive ||
+        (row.widgets.length===prior.widgets.length && row.widgets.every((w,i)=>prior.widgets[i]?.id===w.id))) return row;
+    return {...row,responsive:keepOverrides(prior,row).responsive};
+  });
+  localScreen.value = { ...localScreen.value, rows };
 }
 
 function onRowsUpdate(nextRows) { applyRows(nextRows); }
@@ -302,14 +341,19 @@ function onRowsUpdate(nextRows) { applyRows(nextRows); }
 const actions = {
   setRowWidths(rowId, widths) {
     if (!validateWidths(widths)) return;
-    const next = localScreen.value.rows.map((r) => {
-      if (r.id !== rowId) return r;
-      const newLen = widths.length;
-      let widgets = r.widgets.slice(0, newLen);
-      while (widgets.length < newLen) widgets.push(ensureWidgetStyle(createWidget({ kind: 'text' })));
-      return { ...r, widths: [...widths], widgets };
-    });
+    const rows=localScreen.value.rows;
+    const next=resizeRow(rows,rowId,widths);
     applyRows(next);
+    if(next.length>rows.length) notifySuccess('남는 위젯을 다음 행으로 옮겼습니다');
+  },
+  setResponsive(rowId, device, values) {
+    applyRows(localScreen.value.rows.map(row => {
+      if (row.id!==rowId) return row;
+      const responsive={...row.responsive};
+      if(values)responsive[device]=values;
+      else delete responsive[device];
+      return {...row,responsive};
+    }));
   },
 
   moveRow(rowId, dir) {
@@ -345,7 +389,8 @@ const actions = {
         ...r,
         widgets: r.widgets.map((w) =>
           w.id === widgetId
-            ? { ...w, kind, config: { ...meta.defaultConfig } }
+              ? { ...w, kind, config: JSON.parse(JSON.stringify(meta.defaultConfig)),
+                  ...(kind==='fileTransfer'?{source:null,onRowClick:undefined}:{}) }
             : w
         ),
       };
@@ -447,7 +492,7 @@ const actions = {
   addWidgetToRow(rowId) {
     const next = localScreen.value.rows.map((r) => {
       if (r.id !== rowId) return r;
-      if (r.widgets.length >= 6) return r;
+      if (r.widgets.length >= 12) return r;
       const newWidths = appendWidth(r.widths);
       if (newWidths.length === r.widths.length) return r;
       const newWidget = ensureWidgetStyle(createWidget({ kind: 'text' }));
@@ -644,7 +689,7 @@ const actions = {
         </ul>
       </div>
 
-            <CompositeBuilder
+            <CompositeBuilder v-model:device="deviceWidth"
               :spec="localScreen"
               :selection="selection"
               @update:rows="onRowsUpdate"
@@ -658,7 +703,7 @@ const actions = {
 
       <!-- 오른쪽: Properties 패널 -->
       <div class="studio-props-wrap">
-        <PropertiesPanel
+        <PropertiesPanel v-model:device="deviceWidth"
             :open-source-tick="openSourceTick"
           :spec="localScreen"
           :selection="selection"

@@ -66,7 +66,7 @@ function splitList(raw) {
 
 /** 설치본에서 쓸 수 있는 폴더 — Electron 이 알려 준다 (없으면 null) */
 function userDataWorkspace() {
-  const base = (process.env.AIDOT_DATA_DIR || process.env.ELECTRON_USER_DATA);
+  const base = process.env.AIDOT_DATA_DIR || process.env.ELECTRON_USER_DATA_PATH || process.env.ELECTRON_USER_DATA;
   if (!base) return null;
   return path.join(base, 'workspace');
 }
@@ -143,6 +143,11 @@ export function writeDirFor(kind, { create = true } = {}) {
       const abs = path.join(ws, SUBDIR[kind]);
       if (writable(abs)) return abs;
     }
+    // An installed instance owns only its data area. An elevated process
+    // can sometimes write to Program Files, but those files vanish on upgrade.
+    if (userDataWorkspace()) throw Object.assign(
+      new Error('서버 데이터 폴더의 workspace 쓰기 권한을 확인하세요.'),
+      { code: 'NO_WRITABLE_DIR', kind, tried: workspaceRoots() });
   }
   for (const d of [...resolveDirs(kind)].reverse()) if (writable(d)) return d;
   /* 어디에도 못 쓰면 그 사실을 분명히 알린다 — 조용히 실패하면 원인을 못 찾는다 */
@@ -218,7 +223,7 @@ export default { projectRoot, workspaceRoot, resolveDirs, existingDirs, writeDir
  *  `C:\Program Files\...` 이고 파일은 `%APPDATA%` 라 서로 밖에 있어
  *  이런 모양이 됐다:
  *
- *      ../../../../Users/mikej/AppData/Roaming/Aidot Express/workspace/sql/snack.sql
+ *      ../../../../Users/<user>/AppData/Roaming/Aidot Express/workspace/sql/snack.sql
  *
  *  틀린 경로는 아니지만 읽을 수가 없다. 상대 경로는 **같은 뿌리 아래일 때만**
  *  쓸모가 있다.
@@ -269,7 +274,7 @@ export function displayPath(abs) {
  */
 export function runMode() {
   if (process.env.AIDOT_SERVICE_MODE === '1') return { id: 'installed', label: 'Service', hint: 'Node.js service with a browser console and a separate data directory' };
-  if ((process.env.AIDOT_DATA_DIR || process.env.ELECTRON_USER_DATA)) {
+  if (userDataWorkspace()) {
     return {
       id: 'installed',
       label: 'Installed',

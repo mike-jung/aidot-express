@@ -20,6 +20,7 @@ const fmt = useFormat();
 import { useRoute, useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import { useScreenProjectsStore } from '../../stores/screenProjects';
+import DesignerTheme from '../../components/screen-designer/DesignerTheme.vue';
 import LayoutTab from '../../components/screen-designer/LayoutTab.vue';
 import ScreensTab from '../../components/screen-designer/ScreensTab.vue';
 import CodeExportPanel from '../../components/screen-designer/CodeExportPanel.vue';
@@ -243,7 +244,10 @@ async function saveNow() {
           <div class="spinner-border spinner-border-sm me-2"></div>{{ t('projectEditor.k11') }}
         </div>
       </div>
-      <LayoutTab v-else />
+      <template v-else>
+        <DesignerTheme :project="activeProject" />
+        <LayoutTab />
+      </template>
     </div>
 
     <div v-if="activeTab === 'screens'">

@@ -802,7 +802,7 @@ const dbCardTooltip = computed(() => {
     </div>
 
     <!-- ───── 환경설정 편집 대화상자 ───── -->
-    <div v-if="configEditor.open" class="modal-backdrop fade show" @click="closeConfigEditor"></div>
+    <div v-if="configEditor.open" class="modal-backdrop fade show" aria-hidden="true"></div>
     <div v-if="configEditor.open" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true">
       <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">

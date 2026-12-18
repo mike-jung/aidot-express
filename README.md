@@ -10,7 +10,7 @@ and hot-reload that means you almost never restart.
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Node](https://img.shields.io/badge/node-24.24.0%20LTS-brightgreen)
-![Version](https://img.shields.io/badge/version-1.48.0-orange)
+![Version](https://img.shields.io/badge/version-1.50.0-orange)
 
 </div>
 
@@ -65,8 +65,12 @@ cd aidot-express
 npm start
 ```
 
-Open **http://localhost:7901** and log in with `admin` / `test12345678!@`
-on a new local installation. Change the password in Settings. For a remote or proxied first login, set a unique `ADMIN_INITIAL_PASSWORD` before the first start. Existing accounts keep their passwords. Refreshing a page restores your signed-in session.
+For a new Full source installation use **https://localhost:7901** or the URL shown at startup.
+Read `username` and `password` in `data/initial-admin-credentials.json` on that machine.
+If you explicitly set `ADMIN_INITIAL_PASSWORD` in the active `.env` before first startup,
+use that value. Existing accounts keep their current passwords. Change the initial password
+in Settings immediately. Never share this file or your environment configuration.
+See [첫 로그인과 데이터 폴더](docs/FIRST-LOGIN-KO.md).
 `npm start` prepares missing dependencies, creates a fresh development `.env`
 with SQLite and a unique authentication secret, builds the console when needed,
 applies pending database migrations, and starts the server. Existing configuration
