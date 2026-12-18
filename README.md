@@ -16,20 +16,21 @@ and hot-reload that means you almost never restart.
 
 ---
 
-## Release 1.50.0
+## What's new in 1.50.0
 
-[Public downloads and release notes](https://github.com/mike-jung/aidot-express/releases/tag/v1.50.0) · [Public upgrade guide](docs/UPGRADE.md) · [Server installation](docs/SERVER_INSTALL.md)
+[Public downloads](https://github.com/mike-jung/aidot-express/releases/tag/v1.50.0) · [Quick start](#quick-start) · [AI Studio](#ai-studio) · [Enterprise HA](#enterprise-high-availability) · [Upgrade guide](docs/UPGRADE.md)
 
-| Change | What to check |
-|---|---|
-| First sign-in | New source installations generate a local administrator password. Follow the [login steps](#first-sign-in) below. |
-| Administrator security | Passkey support requires a fixed, trusted HTTPS origin and a compatible administrator profile. Enroll and test a recovery method before enforcing MFA. |
-| Licenses | The verifier supports ML-DSA-65 and migration policies for existing Ed25519 licenses. Existing trust anchors and licenses remain in place during upgrade. |
-| Enterprise Full | Active/Standby remains the default. Optional Active/Active can route requests to both applications while the database keeps a single writer. |
+**Public includes AI Studio for general chat.** Point it at an Ollama instance with an installed model. Enterprise Full adds MCI integration tools, application failover and database recovery options.
 
-Use the **Releases** page in your own repository for the matching edition. Full operators should review the bundled HA and database guides before changing replication. The optional hybrid TLS link requires separate configuration and failover testing.
+| Task | Public | Enterprise Full |
+|---|---|---|
+| Develop and test APIs | Controllers, services, named SQL, request tracing and reusable API collections | All Public capabilities |
+| Generate a client | Vue 3 or React projects from screens and supported test scenarios | Also supports BXP transport for compatible clients |
+| Ask AI for help | AI Studio with configurable Ollama server and model | Also includes MCI practice tools and integration assistance |
+| Configure administrator access | Initial password rotation and optional passkeys with the required identity profile | Also plan a stable HTTPS origin across HA nodes |
+| Keep serving during a node failure | Single-server deployment | Active/Standby or Active/Active applications, optional L4 and controlled database failback |
 
-Before upgrading, back up the database, active `.env`, `workspace/` and certificates. Restore a compatible set together if you roll back.
+Use the release for your edition. Back up the database, active `.env`, `workspace/` and certificates before upgrading. Restore a compatible set together if you roll back.
 
 ## Why another Node framework?
 
@@ -52,7 +53,7 @@ export default class SnackController {
 }
 ```
 
-That is a working REST endpoint. No route table, no manual DI container, no restart.
+With a registered `SnackService` exposing `listAll()`, this controller serves `GET /api/snack/`. The framework registers the route and injects the service.
 
 ---
 
@@ -61,14 +62,52 @@ That is a working REST endpoint. No route table, no manual DI container, no rest
 | | |
 |---|---|
 | **Spring-style annotations** | `@Controller` `@Service` `@Autowired` `@Sql` `@Log` `@Roles` `@Auth` — in plain `.js` or `.ts`, no build step required |
-| **SQL in SQL files** | Named queries in `.sql` files with `:param` binding. MariaDB / MySQL / Oracle native binding, not string concatenation |
+| **Named SQL** | Write SQL in `.sql` files with `:param` binding. Start locally with SQLite or configure the database adapter for your deployment. |
 | **Hot reload that holds** | Save a controller and the route is live. Add a file by hand and the console offers to load it — no restart |
 | **A console, not just a framework** | Create controllers, services and SQL from the browser. Test endpoints. Watch load, logs and per-request traces |
-| **Screen designer** | Compose CRUD screens visually and export a complete Vue 3 project you can build and run |
+| **Screen designer** | Connect list, detail and form screens. Export a Vue 3 or React project with its own build instructions. |
 | **Request tracing** | Follow one request from route to service to SQL, with timings — then find who made it |
-| **Runs offline** | Hospital networks, air-gapped sites. Vendored assets, no CDN at runtime |
+| **Runs offline** | Offline server kits include a runtime and production packages. AI models and external services are provisioned separately. |
 
 ---
+
+## Public features in 1.50.0
+
+### API collections and scenario clients
+
+Use **API Test** to keep related requests together. A collection saves the steps and checks you want to repeat. For example, when testing a catalog:
+
+1. Save a create request, expect the status your endpoint returns and capture the new record ID from its response.
+2. Use the captured ID in a detail request. Set a response check for the expected name or price.
+3. Send an update for one field and read the record again. Verify that the other fields kept their values.
+4. Open **Client code** on a supported scenario. Choose Vue 3 or React, review the preview and download the project ZIP. Supply the server address, inputs and credentials in your own environment. The download leaves out runtime values and credentials.
+
+The request editor separates route parameters from other inputs. It reports missing required fields when the API exposes that information. Partial updates apply to supported generated CRUD statements. Omitted fields keep their values. A missing record key or an empty change set needs correction before the operation runs.
+
+### Screen designer
+
+Select **Resource screens** for a controller with a collection GET route. Choose a stable row identifier, then connect a list selection to its detail or edit screen. Use the form, theme and responsive layout controls to adjust what the user sees. Export the result as a Vue 3 or React project. The screen export creates a user interface. The scenario export above reproduces a sequence of API calls.
+
+### AI Studio
+
+AI Studio (**AI 작업실**) is available in **both editions**. The feature is enabled by default when `FEATURE_AI_ASSISTANT` is unset. A working chat also needs an Ollama server and a model installed on that server.
+
+1. An administrator opens **Settings → Features → AI Studio** (설정 → 기능 관리 → AI 작업실).
+2. Set the Ollama base URL and model. The defaults are `http://127.0.0.1:11434` and `gemma4:e2b`. The loopback address refers to the computer running Aidot Express. Select an installed model and use a trusted HTTPS endpoint for a remote service.
+3. Check the connection, confirm model availability and save. Open **Channel → AI Studio** with an eligible console account. An ordinary API account cannot open the workspace. Operations-only accounts are restricted to security screens.
+4. Try “Suggest an HTTP method and path for listing books.” A possible answer is `GET /books`. General chat returns text. It does not create a controller or change database records.
+
+If the menu is missing, check your role and the feature switch. Set `FEATURE_AI_ASSISTANT=false` to disable the menu and chat API. If the menu opens but chat fails, check the server address, TLS trust and model availability. Prompts go to the configured model server. Use synthetic examples and keep credentials and patient data out of prompts.
+
+**Full only:** MCI practice tools provide a separate simulated integration environment and AI-assisted message workflows. Access requires an Enterprise license, an authorized administrator and a development environment or approved sandbox. Enable the simulated MCI endpoint and test APIs separately.
+
+### Database and administrator setup
+
+On a new installation choose SQLite for a local exercise, an existing MariaDB server or the Docker workflow where supported. See [server installation](docs/SERVER_INSTALL.md) for the prerequisites. Keep existing database settings when upgrading.
+
+For passkeys, first configure the mandatory identity profile, MFA enrollment and a trusted HTTPS origin. Register a passkey using a compatible device and test recovery before enforcing access for operators. A passkey is bound to the relying party. Changing the client-facing hostname during failover can prevent sign-in.
+
+The license verifier supports ML-DSA-65 and policies for migrating existing Ed25519 licenses. Updating the program does not issue a new license, replace your trust keys or enroll an authenticator.
 
 ## Quick start
 
@@ -76,10 +115,10 @@ The source builds were checked with Node.js **24.24.0** and npm **11.21.3**. See
 
 For the public edition, clone the repository and enter its directory.
 
-~~~bash
+```bash
 git clone https://github.com/mike-jung/aidot-express.git
 cd aidot-express
-~~~
+```
 
 For Full, open the root of your authorized Full checkout. The `aidotEdition` field in `package.json` identifies which edition you have.
 
@@ -87,11 +126,11 @@ For Full, open the root of your authorized Full checkout. The `aidotEdition` fie
 
 Run these commands in a new project directory without an existing `.env`.
 
-~~~bash
+```bash
 npm ci
 npm --prefix admin-client ci
 npm start -- --database sqlite
-~~~
+```
 
 SQLite runs locally. Startup prepares a development `.env` and authentication secret, builds the console if needed and applies pending migrations. For later starts or an existing installation, run `npm start` without the database option. To use MariaDB, follow the [database setup instructions](docs/SERVER_INSTALL.md) before connecting your application to an existing database.
 
@@ -296,15 +335,56 @@ does not replace browser, database or installer testing. See
 
 ## Enterprise edition
 
-| Capability | Deployment notes |
-|---|---|
-| Middleware | Persistent connections, pools, telegram templates and per-channel abbreviations. |
-| High availability | A witness arbitrates automatic failover. Without one, use manual takeover. Keep one database writer in either application mode. |
-| Client routing | Use one virtual address with an external load balancer, or configure both front-end addresses in a failover-aware client. Protect non-idempotent requests against duplicate processing. |
-| Database protection | Verify the actual key exchange on the replication channel. The additional hybrid TLS layer does not change database-at-rest encryption. |
-| Backup and recovery | Test application exports separately from database backups. Verify restoration before changing roles. |
+Enterprise Full adds persistent MCI messaging with connection pools and templates, remote support, column encryption, application backup and restore, and high availability. Test database backups separately from exported application files.
 
-Full administrators can find the first-login, MFA, licensing and replication procedures in `docs/FIRST-LOGIN-KO.md`, `docs/ADMIN-PASSKEY-20261218.md`, `docs/LICENSE-MLDSA-20261218.md` and `docs/MARIADB-PQC-20261218.md`. The integrated Korean workbook covers initial sign-in on pages 41–42 and two-PC exercises on pages 439–452.
+### Enterprise high availability
+
+A two-node site runs an application and a MariaDB instance on **each** computer. A witness coordinates automatic takeover and prevents conflicting ownership. Use a manual takeover procedure when there is no witness. Keep backups independent from both nodes.
+
+| Application mode | Which application accepts new work? | Which database accepts writes? |
+|---|---|---|
+| `active-standby` (default) | One ready application. The second waits to take over. | One writer. The second database follows its changes. |
+| `active-active` | Both ready applications can serve requests. One leader handles singleton work such as queue consumption. | Both applications use the same writer. Replication continues to the other database. |
+
+**Choose a client connection path**
+
+```mermaid
+flowchart LR
+    C[Client] -->|With L4| L[Shared service address]
+    C -->|Without L4| F1[Front end on A]
+    C -->|Without L4| F2[Front end on B]
+    L --> A[App A]
+    L --> B[App B]
+    F1 --> A
+    F1 --> B
+    F2 --> A
+    F2 --> B
+    A --> W[(Current writer)]
+    B --> W
+    W -->|Replication| R[(Read-only replica)]
+```
+
+The arrows show possible paths. Readiness and the selected application mode determine which paths accept new connections.
+
+- **With L4**, clients keep a single service address. Send new connections only to applications that return HTTP 200 from `GET /health/ready`. An open TCP port alone cannot confirm the active role.
+- **Without L4**, run one front-end process per computer. Each front end checks both apps. Configure a failover-aware client with both front-end addresses and a shared TLS service name. Bound the connection attempts and the total wait. If the first entry point fails, open a new connection to the other. The Full workbook includes a Node.js client and a browser example with a local bridge.
+- **During a switch**, existing TCP or WebSocket sessions must reconnect. If a write times out, look up its business identifier before retrying. Blindly repeating a POST can create duplicates.
+
+**Example: A fails, B accepts changes, then A returns**
+
+An application failure alone can leave the current database writer in place. If the writer also fails, confirm exclusive ownership before promoting B. Bring A's database back read-only. In a managed return mode, A follows B and replays the transactions it missed using MariaDB transaction IDs (GTIDs). An operator normally does not have to copy individual rows.
+
+| `returnMode` | When does A resume the writer role? |
+|---|---|
+| `manual` (default) | An operator verifies replication, sets the direction and approves the planned switch. |
+| `automatic` | After A is ready and caught up, B stops accepting writes. A applies the last transactions, becomes the writer and B follows A. |
+| `on-stop` | B stays active while A catches up. Once readiness and replication are confirmed, gracefully stop the B application. Keep its database monitor running to coordinate the final handoff. |
+
+If both nodes have independent writes, the last GTIDs conflict or a replication thread has stopped, pause and investigate. Do not force a writable role or discard one side's changes. Recovery depends on available replication logs and a consistent history. A successful health check alone cannot guarantee zero data loss.
+
+The optional hybrid TLS link protects a separate replication transport. Verify its negotiated key exchange in each direction before relying on it. Ordinary database TLS and the web console's HTTPS settings do not establish that the replication link uses a hybrid group.
+
+**Full documentation** · Open `docs/실습-2PC-20261218/README.md` for the two-node lab, `ha-return-guide.md` in the same directory for return checks, and `docs/ADMIN-PASSKEY-20261218.md` for MFA. The integrated Korean workbook covers first login on pages 41–42 and the two-PC lab on pages 439–452.
 
 **Contact** · mike.jung.global@gmail.com
 
