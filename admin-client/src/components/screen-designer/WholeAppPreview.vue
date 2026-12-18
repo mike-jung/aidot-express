@@ -15,6 +15,7 @@ import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import { useI18n } from '../../composables/useI18n';
 
 import { useAuthStore } from '../../stores/auth';
+import { hasFileTransfer } from '../../generator/widget-templates/fileTransfer';
 import { buildWholeAppPreviewDoc } from '../../generator/screens/wholeAppPreviewBuilder';
 
 const { t } = useI18n();
@@ -97,7 +98,7 @@ const screenCount = computed(() => (props.project?.screens || []).filter((s) => 
       <iframe class="preview-iframe"
               :style="{ width: VIEWPORT_WIDTHS[viewport] }"
               :srcdoc="srcdoc"
-              sandbox="allow-scripts allow-same-origin"
+              :sandbox="hasFileTransfer(debouncedProject) ? 'allow-scripts allow-same-origin allow-downloads' : 'allow-scripts allow-same-origin'"
               referrerpolicy="no-referrer"></iframe>
     </div>
   </div>

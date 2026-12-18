@@ -3,6 +3,8 @@ import config, { activeTransport } from './config/index.js';
 import transport from './core/transport.cjs';
 import { configureHttpServer } from './core/httpLimits.js';
 import { SOCKET_PATH } from './core/socketConfig.mjs';
+import { enterpriseEnabled } from './core/license/license.js';
+import { setEnterpriseListeners } from './core/featureSwitches.mjs';
 import logger from './util/logger.js';
 import db from './database/db.js';
 import { versionLine } from './util/version.js';
@@ -34,7 +36,7 @@ const __filename = fileURLToPath(import.meta.url);
 const projectRoot = path.resolve(path.dirname(__filename), '..');
 
 async function main() {
-  const socketOptions = config.server.socket;
+  const socketOptions = enterpriseEnabled() && config.server.socket;
   // 레거시 `.xxx.meta.json` → `meta/xxx.meta.json` 자동 이동
   try {
     const r = migrateLegacyMetaFiles([
@@ -51,7 +53,7 @@ async function main() {
     logger.warn(`[meta] migration failed (ignored): ${e.message}`);
   }
 
-  if (config.edition === 'full' && activeTransport.enabled && process.env.AIDOT_BOARD_ADDON_DIR) {
+  if (enterpriseEnabled() && activeTransport.enabled && process.env.AIDOT_BOARD_ADDON_DIR) {
     const { prepareBoard } = await import('../lib/admin/board/prepare.mjs');
     const prepared = prepareBoard(process.env.AIDOT_DATA_DIR || process.env.ELECTRON_USER_DATA,
       { ...process.env, HOST: config.server.host, PORT: config.server.port }, logger);
@@ -61,15 +63,32 @@ async function main() {
   const port = config.server.port;
 
   const server = transport.createListener(app, activeTransport);
-  const socketTransport = socketOptions
+  const socketTransport = socketOptions && enterpriseEnabled()
     ? await (await import('./core/socketTransport.mjs')).attachSocketTransport(server, app, socketOptions)
     : null;
-  const desktop = config.edition !== 'public' && activeTransport.enabled && process.env.AIDOT_BOARD_ADDON_DIR
+  if (socketTransport) app.enable('bxpListening');
+  const desktop = enterpriseEnabled() && activeTransport.enabled && process.env.AIDOT_BOARD_ADDON_DIR
     ? (await import('../lib/admin/service/remoteDesktopGateway.mjs')).attachDesktopGateway(server,{
       otherSocket:!!socketTransport,
       audit:(event,userId)=>logger.info('[remote-desktop] '+event+' admin='+Number(userId)),
     }) : null;
   if (desktop) app.set('aidotDesktopGateway',desktop);
+  // The development-only loopback addon has an HTTP status API and no desktop
+  // WebSocket listener. The config loader already rejects it on other hosts.
+  const localAddon=config.env==='development' && !activeTransport.enabled && process.env.AIDOT_BOARD_ADDON_DIR;
+  setEnterpriseListeners({remoteSupport:desktop || localAddon, bxp:socketTransport});
+  let stopWatching;
+  if (desktop || socketTransport) {
+    const {watchEnterprise} = await import('./core/license/editionGuard.js');
+    stopWatching = watchEnterprise(() => {
+      app.disable('bxpListening');
+      desktop?.close();
+      void socketTransport?.close();
+      app.set('aidotDesktopGateway', null);
+      setEnterpriseListeners({remoteSupport:false, bxp:false});
+      logger.info('[edition] Enterprise listeners stopped. Restart after reactivation.');
+    });
+  }
   server.listen(port, config.server.host, () => {
     logger.info(`server started ${transport.urlFor(activeTransport.protocol, activeTransport.hostname, port)}  ${versionLine()}  (env=${config.env}, db=${db.currentAdapter()})`);
     if (socketTransport) logger.info(`[socket] binary REST transport enabled at ${SOCKET_PATH}`);
@@ -99,6 +118,7 @@ async function main() {
        새 요청을 보냈고 그 요청들이 종료 도중에 잘렸다. /health/ready 가 503 을 돌려주면
        앞단이 이 인스턴스를 뺀다. */
     readiness.markDraining();
+    stopWatching?.();
     desktop?.close();
     void socketTransport?.close();
 

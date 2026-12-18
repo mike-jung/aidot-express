@@ -18,36 +18,17 @@ import ConfirmDialog from '../components/ConfirmDialog.vue';
 import CommandPalette from '../components/CommandPalette.vue';
 import { PREF_KEYS, readPref, writePref } from '../utils/prefs';
 
-// 사이드바 브랜드 로고 — 로그인 화면과 동일한 파란색 로고 (파란 라운드 배경 + 흰 3단 바 + 노란 번개)
-const logoSvg = `<svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="sb-lg-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2563EB"/><stop offset="1" stop-color="#1D4ED8"/>
-    </linearGradient>
-    <linearGradient id="sb-lg-bolt" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFE066"/><stop offset="1" stop-color="#F5A623"/>
-    </linearGradient>
-  </defs>
-  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#sb-lg-bg)"/>
-  <g>
-    <rect x="13" y="15" width="38" height="7.5" rx="3.75" fill="#fff" opacity="0.95"/>
-    <rect x="13" y="28.25" width="38" height="7.5" rx="3.75" fill="#fff" opacity="0.72"/>
-    <rect x="13" y="41.5" width="38" height="7.5" rx="3.75" fill="#fff" opacity="0.5"/>
-  </g>
-  <path d="M38 9 L24 34 H33 L26 55 L46 27 H36 Z" fill="url(#sb-lg-bolt)" stroke="#1D4ED8" stroke-width="1.4" stroke-linejoin="round"/>
-</svg>`;
-
 // v1.7.5: [설정 → 화면] 에서 '사이드바 접힘 상태 기억' 을 켜면 새로고침해도 유지된다.
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const tr = (ko,en)=>locale.value === 'ko' ? ko : en;
 
 const fmt = useFormat();
 const rememberSidebar = ref(readPref(PREF_KEYS.rememberSidebar, false));
 const collapsed = ref(rememberSidebar.value ? readPref(PREF_KEYS.sidebarCollapsed, false) : false);
 watch(collapsed, (v) => { if (rememberSidebar.value) writePref(PREF_KEYS.sidebarCollapsed, v); });
 const auth = useAuthStore();
-const licenseOpen=ref(false);
-const enterpriseEdition=typeof __AIDOT_EDITION__!=='undefined' && __AIDOT_EDITION__==='full';
-const ProductLicense=defineAsyncComponent(()=>import('../views/ProductLicense.vue'));
+const enterpriseEdition=computed(()=>uiFlags.enterpriseActive);
+const editionLabel=computed(()=>enterpriseEdition.value?'Enterprise':'Public');
 const pwBannerDismissed = ref(false);   // 세션 내에서만 닫힘 (새로고침하면 다시 표시)
 
 /* 서버 버전 — /health 는 인증이 필요 없고 build-info.json 의 값을 그대로 준다 */
@@ -59,7 +40,7 @@ const versionTitle = computed(() => {
      받아 쓰는 사람이 "이 소프트웨어를 어떤 조건으로 쓸 수 있는지" 를
      설치본 안에서 바로 확인할 수 있어야 한다. */
   return `aidot-express v${v.version} (${v.channel || 'dev'})\n빌드: ${when}`
-    + `\n라이선스: Apache-2.0`;
+    + '\n' + editionLabel.value;
 });
 onMounted(async () => {
   try {
@@ -71,7 +52,25 @@ const { user } = storeToRefs(auth);
 const uiFlags = useUiFlagsStore();
 const AiSetup = defineAsyncComponent(() => import('../views/MciAiSetup.vue'));
 const setupRef = ref(null);
-const canSetupAi = computed(() => uiFlags.aiSetupAvailable && ['127.0.0.1','localhost','[::1]'].includes(location.hostname));
+let expiryCheck, periodicCheck;
+const refreshEdition=()=>{ if (!document.hidden && auth.isLoggedIn) uiFlags.load(); };
+watch(()=>uiFlags.flags?.licenseExpiresAt,(end)=>{
+  clearTimeout(expiryCheck);
+  const delay=Date.parse(end)-Date.now();
+  if(delay>0 && delay<2147400000)expiryCheck=setTimeout(refreshEdition,delay+300);
+},{immediate:true});
+onMounted(()=>{
+  document.addEventListener('visibilitychange',refreshEdition);
+  periodicCheck=setInterval(refreshEdition,60000);
+});
+onBeforeUnmount(()=>{
+  document.removeEventListener('visibilitychange',refreshEdition);
+  clearTimeout(expiryCheck);clearInterval(periodicCheck);
+});
+watch(enterpriseEdition,full=>{
+  if(!full && (/^mci-/.test(String(route.name))||['integration-assistant','ha','backup','secure-columns','remote-support','security-review'].includes(route.name))) router.replace({name:'home'});
+});
+const canSetupAi = computed(() => enterpriseEdition.value && uiFlags.aiSetupAvailable);
 
 /* ★ v1.39.0 — 실행 방식 배지 */
 const runMode = computed(() => uiFlags.flags?.runMode || null);
@@ -125,12 +124,13 @@ const menuGroups = computed(() => ([
     { name: 'monitoring', path: '/monitoring', label: t('menu.monitoring'), icon: 'bi-activity' },
   ]},
   { group: 'Channel', items: [
-    { name: 'integration-assistant', path: '/controllers/integration-assistant', label: t('menu.integrationAssistant'), icon: 'bi-bezier2', requiresFlag: 'mciLabEnabled' },
+    { name: 'ai-studio', path: '/ai-studio', label: tr('AI 작업실','AI Studio'), icon:'bi-stars', requiresFlag:'aiAssistantEnabled' },
     { name: 'controllers', path: '/controllers', label: t('menu.controller'), icon: 'bi-diagram-3' },
     { name: 'services',    path: '/services',    label: t('menu.service'),   icon: 'bi-gear' },
     { name: 'sqls',        path: '/sqls',        label: t('menu.sql'),     icon: 'bi-database' },
   ]},
   { group: 'MCI Channel', items: [
+    { name:'integration-assistant', path:'/controllers/integration-assistant', label:tr('MCI 실습 도구','MCI lab'), icon:'bi-bezier2', requiresFlag:'mciLabEnabled', requiresRole:'admin' },
     { name: 'mci-controller-new', path: '/controllers/mci/new', label: t('menu.mciController'), icon: 'bi-plug-fill',
       requiresFlag: 'mciGeneratorEnabled' },
     { name: 'mci-templates', path: '/controllers/mci/templates', label: t('menu.mciTemplate'), icon: 'bi-file-earmark-code',
@@ -146,17 +146,23 @@ const menuGroups = computed(() => ([
     { name: 'scenarios',  path: '/scenarios',  label: t('menu.scenarioTest'), icon: 'bi-collection-play' },
   ]},
   { group: 'Management', items: [
-    ...(enterpriseEdition ? [{
+    {
+      name:'product-license', path:'#license', label:t('productPermit.title'), icon:'bi-key', requiresRole:'admin', modal:true,
+    },
+    ...(enterpriseEdition.value ? [{
+      name: 'security-review', path: '/security-review', label: t('menu.securityReview'),
+      icon: 'bi-clipboard-check', requiresRole: 'admin',
+    }, {
       name: 'remote-support', path: '/remote-support', label: t('menu.remoteSupport'),
       icon: 'bi-display', requiresFlag: 'remoteSupportEnabled', requiresRole: 'admin',
     }] : []),
     { name: 'access-stats', path: '/access-stats', label: t('menu.accessStats'),   icon: 'bi-graph-up-arrow' },
     { name: 'logFiles',     path: '/log-files',    label: t('menu.logFiles'),        icon: 'bi-journal-text' },
-        { name: 'logs',         path: '/logs',         label: t('menu.logs'),   icon: 'bi-journal-text', requiresRole: 'admin' },
-{ name: 'trace',        path: '/trace',        label: t('menu.trace'),   icon: 'bi-crosshair', requiresRole: 'admin' },
+    { name: 'logs',         path: '/logs',         label: t('menu.logs'),   icon: 'bi-journal-text', requiresRole: 'admin' },
+    { name: 'trace',        path: '/trace',        label: t('menu.trace'),   icon: 'bi-crosshair', requiresRole: 'admin' },
     { name: 'openapi',      path: '/openapi',      label: t('menu.openapi'), icon: 'bi-file-code' },
     { name: 'backup',       path: '/backup',       label: t('menu.backup'),    icon: 'bi-archive',
-      requiresFlag: 'backupEnabled' },
+      requiresFlag: 'backupEnabled', requiresRole: 'admin' },
     { name: 'secure-columns', path: '/secure-columns', label: t('menu.secureColumns'), icon: 'bi-shield-lock',
       requiresFlag: 'secureColumnsEnabled' },
     { name: 'ha',           path: '/ha',           label: t('menu.ha'),      icon: 'bi-diagram-2',
@@ -171,7 +177,10 @@ const menuGroups = computed(() => ([
 
 /** flag 또는 role 기준으로 item 가시 여부 */
 function itemVisible(item) {
-  if (item.requiresFlag && !uiFlags[item.requiresFlag]) return false;
+  if (item.requiresFlag) {
+    if (item.name !== 'ai-studio' && !enterpriseEdition.value) return false;
+    if (requiresSetup(item) && auth.user?.role !== 'admin') return false;
+  }
   if (item.requiresRole) {
     const userRole = auth.user?.role;
     if (userRole !== item.requiresRole) return false;
@@ -190,7 +199,16 @@ const visibleMenuGroups = computed(() =>
 const allItems = computed(() => menuGroups.value.flatMap(g => g.items));
 
 // v1.7.8: 커맨드 팔레트에 넘길 목록 — 권한/플래그로 걸러진 것만 (숨긴 메뉴로 점프하면 안 된다)
-const allVisibleItems = computed(() => visibleMenuGroups.value.flatMap((g) => g.items));
+const allVisibleItems = computed(() => visibleMenuGroups.value.flatMap((g) => g.items).filter(m => !m.modal && !requiresSetup(m)));
+const featureKey = { aiAssistantEnabled:'aiAssistantEnabled', mciLabEnabled:'mciSandbox', mciGeneratorEnabled:'mciGenerator', remoteSupportEnabled:'remoteSupport', haEnabled:'ha', backupEnabled:'backup', secureColumnsEnabled:'secureColumns' };
+function requiresSetup(item) { return !!item.requiresFlag && !uiFlags[item.requiresFlag]; }
+function openModule(item) {
+  drawerOpen.value = false;
+  if (item.modal) openFeatures('license');
+  else if(item.name==='integration-assistant' && canSetupAi.value) setupRef.value?.open();
+  else if(item.name==='integration-assistant')openFeatures('aiAssistantEnabled');
+  else openFeatures(featureKey[item.requiresFlag]);
+}
 
 /**
  * 자식 라우트 → 부모 메뉴 이름 매핑.
@@ -282,11 +300,25 @@ applyDensity(readPref(PREF_KEYS.density, 'comfortable'));
 /* v1.7.5: 우측 상단 사용자 메뉴 (아이콘 클릭 → 설정 / 로그아웃) */
 const userMenuOpen = ref(false);
 const showSettings = ref(false);
+const settingsFocus = ref('');
+function openFeatures(focus='aiAssistantEnabled') {
+  if(auth.user?.role!=='admin')return;
+  closeUserMenu();settingsFocus.value=focus;showSettings.value=true;
+}
+async function openAiTools(){
+  showSettings.value=false;
+  await nextTick();
+  setupRef.value?.open();
+}
+watch(() => uiFlags.aiAssistantEnabled, (active) => {
+  if (!active && ['ai-studio','integration-assistant'].includes(route.name)) router.replace({name:'home'});
+});
 
 function toggleUserMenu() { userMenuOpen.value = !userMenuOpen.value; }
 function closeUserMenu() { userMenuOpen.value = false; }
 
 function openSettings() {
+  settingsFocus.value = "";
   closeUserMenu();
   showSettings.value = true;
 }
@@ -342,7 +374,7 @@ onMounted(() => {
 
     <aside class="sidebar pinned" :class="{ collapsed: collapsed && !isNarrow, 'drawer-open': drawerOpen }" :inert="isNarrow && !drawerOpen" @keydown.esc="drawerOpen = false">
       <div class="brand">
-        <div class="brand-logo" v-html="logoSvg"></div>
+        <img class="brand-logo" src="../assets/aidot-express.png" width="32" height="32" alt="" />
         <span>Aidot Express</span>
         <!-- ★ v1.15.4 — 접기 단추는 **접히는 쪽(사이드바)** 안에 둔다.
              본문 쪽에 있으면 "무엇을 접는 단추인지" 가 헷갈린다. -->
@@ -367,28 +399,29 @@ onMounted(() => {
           <!-- 그룹 헤더 (이름 있을 때만) -->
           <div v-if="g.group" class="menu-group-header">{{ g.group }}</div>
           <!-- 그룹 아이템 -->
-          <RouterLink
-            v-for="m in g.items"
-            :key="m.name"
-            :to="m.path"
-            class="menu-item"
-            :class="{ active: route.name === m.name }"
-            :aria-label="m.label" :title="collapsed && !isNarrow ? m.label : undefined"
-            @click="drawerOpen = false"
-          >
-            <ConsoleGlyph :name="m.name" />
-            <span>{{ m.label }}</span>
-          </RouterLink>
+          <template v-for="m in g.items" :key="m.name">
+            <button v-if="m.modal || requiresSetup(m)" class="menu-item module-link" type="button"
+                    :data-menu="m.name" :aria-label="m.label" :title="m.modal ? m.label : m.label+' · '+tr('설정 열기','Open settings')"
+                    @click="openModule(m)">
+              <ConsoleGlyph :name="m.name" /><span>{{ m.label }}</span>
+              <small v-if="!m.modal && (!collapsed || isNarrow)" class="menu-config">{{ tr('설정','Set up') }}</small>
+            </button>
+            <RouterLink v-else :to="m.path" class="menu-item" :data-menu="m.name"
+                        :class="{active:route.name===m.name}" :aria-label="m.label" :title="collapsed && !isNarrow ? m.label : undefined"
+                        @click="drawerOpen = false">
+              <ConsoleGlyph :name="m.name"/><span>{{ m.label }}</span>
+            </RouterLink>
+          </template>
         </template>
       </nav>
 
       <!-- 버전 표시 — 지금 돌고 있는 서버가 어떤 빌드인지 항상 보이게 -->
-      <div class="sidebar-version" :title="versionTitle">
-        <i class="bi bi-box-seam me-1"></i>
-        <span v-if="!collapsed">v{{ serverVersion.version }}</span>
-        <span v-else>{{ serverVersion.version }}</span>
-        <span v-if="!collapsed && serverVersion.channel && serverVersion.channel !== 'release'"
-              class="badge bg-secondary ms-1">{{ serverVersion.channel }}</span>
+      <div class="sidebar-version" :title="versionTitle" :aria-label="editionLabel+' '+serverVersion.version">
+        <strong class="edition-mark" :class="{enterprise:enterpriseEdition}" :title="editionLabel">
+          <i class="bi" :class="enterpriseEdition ? 'bi-buildings' : 'bi-box'" aria-hidden="true"></i>
+          {{ collapsed && !isNarrow ? (enterpriseEdition?'ENT':'PUB') : editionLabel }}
+        </strong>
+        <span v-if="!collapsed || isNarrow">v{{ serverVersion.version }}</span>
       </div>
     </aside>
 
@@ -435,9 +468,9 @@ onMounted(() => {
                     class="badge bg-warning text-dark ms-auto">{{ t('mainLayout.k2') }}</span>
             </button>
             <button v-if="canSetupAi" class="user-menu-item" role="menuitem" @click="closeUserMenu(); setupRef?.open()">
-              <i class="bi bi-cpu me-2"></i>{{ t('integrationAssistant.setup.aiSettings') }}
+              <i class="bi bi-cpu me-2"></i>{{ tr('MCI 모델 설정','MCI model settings') }}
             </button>
-            <button v-if="enterpriseEdition && auth.user?.role === 'admin'" class="user-menu-item" role="menuitem" @click="closeUserMenu();licenseOpen=true"><i class="bi bi-key me-2"></i>{{t('productPermit.title')}}</button>
+            <button v-if="auth.user?.role === 'admin'" class="user-menu-item" role="menuitem" @click="openFeatures('license')" ><i class="bi bi-key me-2"></i>{{t('productPermit.title')}}</button>
             <div class="user-menu-sep"></div>
             <button class="user-menu-item text-danger" role="menuitem" @click="onLogout">
               <i class="bi bi-box-arrow-right me-2"></i>{{ t('mainLayout.k3') }}
@@ -460,13 +493,16 @@ onMounted(() => {
           <button type="button" class="btn-close ms-2" :aria-label="t('mainLayout.k10')" @click="pwBannerDismissed = true"></button>
         </div>
         <AiSetup v-if="canSetupAi" ref="setupRef" />
-        <RouterView />
+        <RouterView v-slot="{ Component }">
+          <component :is="Component" v-if="route.name === 'ai-studio'" @settings="openFeatures()" />
+          <component :is="Component" v-else />
+        </RouterView>
       </div>
     </div>
 
     <!-- v1.7.5: 설정 대화상자 -->
-    <SettingsDialog :open="showSettings" @close="showSettings = false" @prefs-changed="onPrefsChanged" />
-    <ProductLicense v-if="licenseOpen" @close="licenseOpen=false" />
+    <SettingsDialog :open="showSettings" :feature-focus="settingsFocus" @ai-tools="openAiTools" @close="showSettings = false" @prefs-changed="onPrefsChanged" />
+
 
     <!-- v1.7.8: 빠른 이동 팔레트 -->
     <CommandPalette :open="paletteOpen" :menu="allVisibleItems" @close="paletteOpen = false" />
@@ -593,21 +629,26 @@ onMounted(() => {
   background: rgba(0, 0, 0, 0.45);
   z-index: 1060;
 }
-/* 사이드바 브랜드 로고 (SVG) — 기존 아이콘 자리 대체 */
 .brand-logo {
-  width: 28px; height: 28px; flex-shrink: 0; margin-right: 12px;
-  display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 7px; overflow: hidden;
-  box-shadow: 0 2px 6px rgba(29,78,216,0.35);
+  display: block;
+  flex-shrink: 0;
+  margin-right: 10px;
 }
-.brand-logo :deep(svg) { display: block; width: 100%; height: 100%; }
-.sidebar-version {
-  margin-top: auto;
-  padding: 8px 12px;
-  font-size: 11px;
-  color: #8892a6;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  white-space: nowrap;
-  overflow: hidden;
-}
+.sidebar .menu {min-height:0}
+.sidebar .module-link {background:transparent;border:0;width:100%;text-align:left;font-family:inherit;line-height:inherit;}
+.sidebar .module-link:hover {background:var(--ax-sidebar-hover)}
+.menu-item span {overflow:hidden;text-overflow:ellipsis;min-width:0}
+.menu-config {margin-left:auto;font-size:10.5px;line-height:1.45;border-radius:5px;padding:2px 5px;color:#35558c;background:#eaf1ff;font-weight:600}
+.sidebar .sidebar-version {margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:4px;flex-shrink:0;
+  padding:13px 16px;color:#516482;font-size:12px;font-weight:550;border-top:1px solid var(--bs-border-color);font-variant-numeric:tabular-nums;}
+.edition-mark {display:inline-flex;align-items:center;gap:6px;letter-spacing:.02em;color:#164fa2;background:#eaf3ff;
+  padding:5px 10px;border-radius:8px;font-size:12px;border:1px solid #72b7ff42;line-height:1.3}
+.edition-mark.enterprise {color:#864508;background:#fff3d7;border-color:#f6d798}
+:is(html[data-bs-theme="dark"]) .sidebar-version {color:#b8c8e1}
+:is(html[data-bs-theme="dark"]) .menu-config {color:#d2e4ff;background:#324568}
+:is(html[data-bs-theme="dark"]) .edition-mark {color:#c5e4ff;background:#223f63}
+:is(html[data-bs-theme="dark"]) .edition-mark.enterprise {color:#ffe3a3;background:#514025;border-color:#856633}
+.sidebar.collapsed .sidebar-version {justify-content:center;padding:12px 0}
+.sidebar.collapsed .edition-mark {font-size:10px;padding:5px 6px}
+.sidebar.collapsed .edition-mark i {display:none}
 </style>

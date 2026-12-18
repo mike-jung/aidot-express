@@ -4,6 +4,27 @@ HTTPS is available in both Public and Full editions, including Electron installa
 The main application and Control server use the same TLS settings on their configured ports.
 TLS 1.2 is the minimum. Authentication cookies are automatically marked Secure when direct HTTPS is enabled.
 
+## Key exchange and migration
+
+Set `HTTPS_KEY_EXCHANGE=auto` (default) to use the groups offered by the TLS library.
+TLS 1.2 requires ECDHE with AES-GCM or ChaCha20-Poly1305. TLS 1.3 peers can
+negotiate the [X25519MLKEM768 hybrid group](https://datatracker.ietf.org/doc/html/rfc10024).
+The actual group depends on both endpoints. The server handshake timeout is 10 seconds.
+
+For a controlled deployment, test `HTTPS_KEY_EXCHANGE=hybrid-required` with
+`HTTPS_ENABLED=true` in the active service configuration. Restart the whole
+service. The main and Control listeners will accept only TLS 1.3 with that group.
+Unsupported providers fail during configuration. Non-loopback witnesses require
+HTTPS and read their own key exchange setting. Validate the browser, Node clients,
+health checks, peer controls and each TLS terminator before rolling this out.
+Keep management access available. To restore compatibility set the mode to
+`auto` and restart with HTTPS still enabled. Never turn off CA or hostname checks.
+
+This changes key agreement only. Certificates and release signatures have their
+own migration lifecycle. Database sessions, replication, KMS and connections
+terminated by a proxy must be tested separately. See
+[OpenSSL group configuration](https://docs.openssl.org/3.5/man3/SSL_CTX_set1_curves/).
+
 ## Quick start
 
 ### 서버에서 접속 주소와 인증서 자동 설정

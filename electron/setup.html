@@ -2,72 +2,114 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>Aidot Express — 처음 설정</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Aidot Express — 데이터베이스 설정</title>
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--line:#dfe3ea;--text:#1a1f2b;--dim:#6b7280;--accent:#185FA5;--bad:#c0392b;--ok:#1e8e5a}
-@media (prefers-color-scheme: dark){
-  :root{--bg:#0f1420;--card:#161c2a;--line:#262e40;--text:#e6e9f0;--dim:#9aa1b2}
+@font-face{font-family:SUIT;src:url('../admin-client/src/assets/SUIT-Variable.woff2') format('woff2');font-weight:100 900;font-display:swap}
+:root{--bg:#f4f7fc;--card:#fff;--line:#d4deed;--text:#203556;--heading:#102D59;--dim:#526685;--accent:#184B98;--primary:#184B98;--bad:#a92032;--ok:#116c60;--wash:#eaf2ff}
+@media (prefers-color-scheme:dark){
+ :root{color-scheme:dark;--bg:#101d32;--card:#17273f;--line:#405574;--text:#e7efff;--heading:#eef4ff;--dim:#b3c3de;--accent:#abceff;--primary:#245fb9;--bad:#ffb0ae;--ok:#95e6d7;--wash:#203757}
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);
-  font:14px/1.55 -apple-system,"Segoe UI",Roboto,"Malgun Gothic",sans-serif;padding:22px 24px}
-h1{font-size:19px;margin:0 0 4px}
-.sub{color:var(--dim);font-size:12.5px;margin-bottom:18px}
-.row{display:grid;grid-template-columns:120px 1fr;gap:10px;align-items:center;margin-bottom:9px}
-label{color:var(--dim);font-size:12.5px}
-input,select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;
-  background:var(--card);color:var(--text);font-size:13.5px;font-family:inherit}
-input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
-.hint{grid-column:2;color:var(--dim);font-size:11.5px;margin:-4px 0 6px}
-.actions{display:flex;gap:8px;margin-top:18px;align-items:center}
-button{padding:9px 16px;border-radius:8px;border:1px solid var(--line);
-  background:var(--card);color:var(--text);font-size:13.5px;cursor:pointer;font-family:inherit}
-button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
-button:disabled{opacity:.55;cursor:default}
-#msg{margin-top:12px;font-size:12.5px;min-height:34px;white-space:pre-wrap}
-#msg.bad{color:var(--bad)} #msg.ok{color:var(--ok)}
-fieldset{border:1px solid var(--line);border-radius:10px;padding:14px 16px 8px;margin:0 0 14px}
-legend{font-size:12px;color:var(--dim);padding:0 6px}
-.spacer{flex:1}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 SUIT,'Malgun Gothic',sans-serif;letter-spacing:-.012em;word-break:keep-all}
+header,footer,.actions,.consent,.rowline{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:19px 27px 16px;background:var(--card);border-bottom:1px solid var(--line);justify-content:space-between}
+h1{margin:0;font-size:23px;color:var(--heading);line-height:1.3;letter-spacing:-.04em;font-weight:800}
+#subtitle{margin-left:auto;color:var(--accent);font-size:13px;font-weight:730}
+main{max-width:795px;margin:auto;padding:15px 26px 0}
+section{background:var(--card);border-radius:15px;padding:15px 19px;border:1px solid var(--line);margin-bottom:14px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(112px,30%);gap:12px 15px;margin-top:11px}
+.pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+label,.label{display:block;color:var(--text);font-weight:700;font-size:13px}
+input,select,button{font:inherit}
+input:not([type=checkbox]),select{display:block;width:100%;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);padding:8px 10px;margin-top:5px;min-height:39px;font-size:14px;font-weight:500}
+input::placeholder{color:var(--dim)}
+select{font-weight:730;color:var(--heading);cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hint{color:var(--dim);font-size:13px;margin:7px 0 0}
+#dockerInfo{padding:13px 15px;border-radius:10px;background:var(--wash);margin-top:11px}
+#dockerInfo strong{color:var(--heading);font-size:15px}
+.group{margin-top:10px}
+.consent{gap:9px;flex-wrap:nowrap;margin-top:11px;cursor:pointer;color:var(--heading)}
+input[type=checkbox]{accent-color:var(--primary);width:18px;height:18px;flex-shrink:0;margin:0}
+#server-settings{justify-content:space-between;gap:8px 18px;padding-block:10px}
+#server-settings label{display:flex;align-items:center;gap:14px}
+#server-settings input{width:95px;margin:0}
+#server-settings .hint{margin:0}
+footer{min-height:70px;color:var(--dim);margin:0 auto;max-width:795px;padding:0 26px 10px}
+.actions{width:100%;gap:9px}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--heading);font-weight:700;border-radius:9px;min-height:42px;padding:8px 16px;transition:background .15s}
+button:hover:not(:disabled){background:var(--wash)}
+button.primary{background:var(--primary);color:white;border-color:var(--primary)}
+button.primary:hover:not(:disabled){background:#103d83}
+button:disabled{opacity:.52;cursor:default}
+#msg{font-size:13px;min-height:19px;overflow-wrap:anywhere;width:100%}
+#msg.bad{color:var(--bad)}#msg.ok{color:var(--ok)}
+#later{margin-left:auto}
+@media(max-width:555px){header{padding:16px}main{padding:14px 14px 0}section{padding:14px}footer{padding:0 14px 15px}h1{font-size:20px}button{padding:8px 12px}.actions{gap:6px}}
 </style>
 </head>
 <body>
-<h1 id="heading">처음 설정</h1>
-<div class="sub" id="subtitle">데이터베이스 연결 정보를 입력하세요. 나중에 설정 화면에서 바꿀 수 있습니다.</div>
-
-<fieldset>
-  <legend>데이터베이스</legend>
-  <div class="row"><label for="type">종류</label>
-    <select id="type">
-      <option value="mariadb">MariaDB</option>
-      <option value="mysql">MySQL</option>
-      <option value="oracle">Oracle</option>
-      <option value="sqlite">SQLite (파일 하나 · 시험용)</option>
-    </select></div>
-  <div class="row db"><label for="host">주소</label><input id="host" value="127.0.0.1"></div>
-  <div class="row db"><label for="port">포트</label><input id="port" value="3306"></div>
-  <div class="row db"><label for="user">사용자</label><input id="user" value="root"></div>
-  <div class="row db"><label for="password">비밀번호</label><input id="password" type="password"></div>
-  <div class="row oracle" style="display:none"><label for="service">서비스 이름</label><input id="service"></div>
-  <div class="row"><label for="database">스키마</label><input id="database" value="aidot_express"></div>
-  <div class="hint db">없으면 기동할 때 만들어 봅니다. 계정에 CREATE 권한이 없으면 미리 만들어 두세요.</div>
-  <div class="row sqlite" style="display:none"><label for="dbfile">파일</label><input id="dbfile" value="data/app.db"></div>
-</fieldset>
-
-<fieldset id="server-settings">
-  <legend>서버</legend>
-  <div class="row"><label for="srvport">포트</label><input id="srvport" value="7901"></div>
-  <div class="hint">콘솔 주소가 됩니다 — http://localhost:<span id="portEcho">7901</span></div>
-</fieldset>
-
-<div class="actions">
-  <button id="test">연결 시험</button>
-  <div class="spacer"></div>
-  <button id="later">나중에</button>
-  <button id="save" class="primary">저장하고 시작</button>
-</div>
-<div id="msg"></div>
-
+<header><h1 id="heading">데이터베이스 설정</h1><div id="subtitle">Aidot Express · 처음 시작</div></header>
+<main>
+<section aria-label="접속 정보">
+  <label for="type">사용 방식</label>
+  <select id="type">
+    <option value="docker">Docker로 새 MariaDB 설치</option>
+    <option value="mariadb">기존 MariaDB 연결</option>
+    <option value="mysql">기존 MySQL 연결</option>
+    <option value="oracle">기존 Oracle 연결</option>
+    <option value="sqlite">SQLite로 로컬 시험</option>
+  </select>
+  <div id="dockerFields" hidden>
+    <div id="dockerInfo">
+      <strong>MariaDB 11.8.10</strong>
+      <p class="hint">이 PC의 Docker에 DB 전용 컨테이너와 데이터 볼륨을 만듭니다. 접속 계정과 비밀번호는 자동으로 설정합니다.</p>
+    </div>
+    <div class="grid">
+      <label>이미지 파일 경로 <input id="imageFile" placeholder="이미 등록한 이미지나 기본 설치 파일 사용" spellcheck="false"></label>
+      <label>로컬 DB 포트<input id="dockerPort" value="13306" inputmode="numeric"></label>
+    </div>
+    <p class="hint">Windows는 BIOS 가상화와 Linux 컨테이너 모드가 필요합니다. 가상화가 꺼져 있으면 기존 DB 연결을 선택하세요.</p>
+    <label class="consent"><input id="confirmDocker" type="checkbox"><span id="dockerConsent">전용 DB를 만들고 필요한 앱 테이블을 설치합니다.</span></label>
+  </div>
+  <div id="remoteFields" hidden>
+    <div class="grid">
+      <label>DB 주소<input id="host" autocomplete="off" spellcheck="false"></label>
+      <label>포트<input id="port" inputmode="numeric"></label>
+    </div>
+    <div class="grid pair">
+      <label>사용자<input id="user" autocomplete="off" spellcheck="false"></label>
+      <label>비밀번호<input id="password" type="password" autocomplete="off"></label>
+    </div>
+    <div id="oracleFields" class="group" hidden><label>서비스 이름<input id="service" spellcheck="false"></label></div>
+    <div class="group"><label><span id="databaseLabel">전용 데이터베이스 이름</span><input id="database" spellcheck="false"></label></div>
+    <div id="tlsFields" hidden>
+      <div class="group">
+        <label>CA 인증서 경로 <input id="caFile" placeholder="비워 두면 기본 인증서 저장소 사용" spellcheck="false"></label>
+        <p class="hint" id="tlsHint">원격 DB는 서버 인증서를 검증하는 TLS로 연결합니다.</p>
+        <label class="consent" id="tlsOption" hidden><input id="ssl" type="checkbox"><span id="tlsLabel">로컬 DB도 TLS로 연결</span></label>
+      </div>
+      <label class="consent" id="migrationOption"><input id="allowMigration" type="checkbox">시스템 DB와 aidot-app 생성 및 테이블 변경에 동의합니다.</label>
+    </div>
+  </div>
+  <div id="sqliteFields" hidden class="group"><label>DB 파일 경로<input id="dbfile" spellcheck="false"></label></div>
+</section>
+<section id="server-settings" class="rowline">
+  <label>콘솔 포트<input id="srvport" value="7901" inputmode="numeric"></label>
+  <p class="hint">관리자 콘솔 · 127.0.0.1:<span id="portEcho">7901</span></p>
+</section>
+</main>
+<footer>
+  <div class="actions">
+    <button id="test">연결 시험</button>
+    <button id="later">취소</button>
+    <button id="save" class="primary">저장하고 시작</button>
+  </div>
+  <div id="msg" role="status" aria-live="polite"></div>
+</footer>
 <script src="setup-renderer.js"></script>
 </body>
 </html>

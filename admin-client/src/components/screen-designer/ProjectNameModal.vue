@@ -19,6 +19,7 @@ import { confirmDialog } from '../../composables/useConfirm';
 import { ref, watch, nextTick, onMounted, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useScreenProjectsStore } from '../../stores/screenProjects';
+import ClientOptions from './ClientOptions.vue';
 import { useI18n } from '../../composables/useI18n';
 
 /* ★ v1.20.0 — t() 를 쓰면 선언도 있어야 한다. 없으면 화면을 여는 순간 죽는다. */
@@ -37,6 +38,7 @@ const store = useScreenProjectsStore();
 const name = ref(props.initial.name || '');
 const description = ref(props.initial.description || '');
 // Phase 9: CSS 프레임워크 선택 (create 모드에서만 노출)
+const client=ref({clientFramework:'vue',apiTransport:'http'});
 const cssFramework = ref(props.initial.cssFramework || 'bootstrap');  // 'bootstrap' | 'metronic'
 // Phase 27 (patch-06): 레이아웃 프리셋 미리 선택. 기본 'sidebar-left'.
 //  이렇게 해두면 생성 직후 편집 화면에서 곧장 세부 편집을 시작할 수 있어
@@ -113,6 +115,7 @@ async function onSubmit() {
         // Phase 9: 사용자가 선택한 CSS 프레임워크를 프로젝트 config 에 저장
         config: {
           cssFramework: cssFramework.value,
+          ...client.value,
         },
         // Phase 27 (patch-06): 선택한 레이아웃 프리셋을 즉시 반영.
         //  서버는 defaults.layout 와 merge 하므로 kind 만 보내도 됨.
@@ -150,13 +153,10 @@ async function onSubmit() {
   }
 }
 
-function onKeydown(e) {
-  if (e.key === 'Escape') emit('close');
-}
 </script>
 
 <template>
-  <div class="modal-backdrop-custom" @click.self="emit('close')" @keydown="onKeydown" tabindex="-1">
+  <div class="modal-backdrop-custom" @mousedown.self.prevent tabindex="-1">
     <div class="modal-dialog modal-dialog-centered" style="max-width: 600px;">
       <div class="modal-content">
         <div class="modal-header">
@@ -206,6 +206,7 @@ function onKeydown(e) {
             </div>
           </div>
 
+          <ClientOptions v-if="mode==='create'" class="mb-3" :options="client" @change="client=$event" />
           <!-- Phase 9: CSS 프레임워크 선택 (생성 모드에서만) -->
           <div v-if="mode === 'create'" class="mb-3">
             <label class="form-label">{{ t('projectName.k6') }}</label>

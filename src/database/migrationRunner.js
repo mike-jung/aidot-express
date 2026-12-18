@@ -27,6 +27,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import db from './db.js';
+import businessDb from './appDb.js';
 import logger from '../util/logger.js';
 import config from '../config/index.js';
 import { renderSampleTokens, samplePrefix, SAMPLE_TABLES, looksLikeOurSampleTable } from './tablePrefix.js';
@@ -78,11 +79,19 @@ export async function runMigrations(opts) {
   let skipCount = 0;
   const failed = [];
 
+  const custom = config.paths?.migrationsDir && path.resolve(projectRoot, config.paths.migrationsDir);
+  const builtins = ['src/database/migrations','lib/admin/database/migrations'].map(dir=>path.resolve(projectRoot,dir));
   for (const { absPath, fileName, relPath } of files) {
+    // Only the configured user directory uses the business database. Never
+    // change the framework migration ledger, even for user-created tables.
+    const owner = path.dirname(absPath);
+    const userFile = custom && !builtins.includes(custom) &&
+      (owner===custom || owner===path.join(custom,adapter));
+    const target = userFile ? businessDb : db;
     if (applied.has(fileName)) {
       /* ★ v1.10.40 — 기록이 있어도 **테이블이 실제로 있는지** 본다.
          없으면 다시 적용한다 (CREATE TABLE IF NOT EXISTS 라 안전). */
-      const missing = await missingTablesOf(absPath, adapter);
+      const missing = await missingTablesOf(absPath, adapter, target);
       if (!missing.length) { skipCount++; continue; }
       logger.warn(`[migration] ${missing.join(', ')} not found `
         + `— 적용 기록은 있지만 ${relPath} 를 다시 적용합니다.`);
@@ -90,7 +99,7 @@ export async function runMigrations(opts) {
     logger.info(`[migration] applying: ${relPath}`);
     const startedAt = Date.now();
     try {
-      await executeSqlFile(absPath, adapter);
+      await executeSqlFile(absPath, adapter, target);
       const elapsed = Date.now() - startedAt;
       await recordApplied(fileName, relPath, elapsed);
       logger.info(`[migration] applied: ${relPath} (${elapsed}ms)`);
@@ -142,7 +151,7 @@ export async function runMigrations(opts) {
  *  ⚠ 마이그레이션은 모두 `CREATE TABLE IF NOT EXISTS` 이므로
  *    **다시 적용해도 안전하다.** 있는 것은 그대로 두고 없는 것만 만든다.
  */
-async function missingTablesOf(absPath, adapter) {
+async function missingTablesOf(absPath, adapter, target) {
   let sql;
   try { sql = fs.readFileSync(absPath, 'utf8'); } catch { return []; }
   // CREATE TABLE 대상 이름을 뽑는다 ({{sample}} 토큰은 실제 접두사로 바꾼다)
@@ -159,7 +168,7 @@ async function missingTablesOf(absPath, adapter) {
         ? `SELECT name AS t FROM sqlite_master WHERE type='table' AND name = :n`
         : `SELECT TABLE_NAME AS t FROM information_schema.TABLES
              WHERE TABLE_SCHEMA = ${schema ? ':s' : 'DATABASE()'} AND TABLE_NAME = :n`;
-      const r = await db.execute(q, schema ? { s: schema, n: name } : { n: name });
+      const r = await target.execute(q, schema ? { s: schema, n: name } : { n: name });
       if (!(r.rows || []).length) missing.push(full);
     } catch { /* 확인 실패는 건너뛴다 — 마이그레이션을 막으면 안 된다 */ }
   }
@@ -395,7 +404,7 @@ function collectSqlFilesAbs(absDirs, projectRoot) {
 /** 한 파일을 실행.
  *  - MariaDB: 세미콜론 split 후 문장별 실행 (기존)
  *  - SQLite : 파일 전체를 db.exec 에 넘겨 한 번에 실행 (TRIGGER BEGIN...END 안의 세미콜론 문제 회피) */
-async function executeSqlFile(absPath, adapter) {
+async function executeSqlFile(absPath, adapter, target) {
   // {{sample}} → 샘플 테이블 접두사 (v1.7.3). 원본 .sql 파일은 토큰 그대로 보관한다.
   const raw = renderSampleTokens(fs.readFileSync(absPath, 'utf8'));
   // Reviewed development-console migrations carry a dialect and before/after schema.
@@ -403,7 +412,7 @@ async function executeSqlFile(absPath, adapter) {
   if (raw.startsWith('-- aidot-schema-plan-v1 ')) {
     if (config.edition === 'public') throw new Error('Full edition is required for a reviewed schema plan');
     const {applySchemaFile} = await import('../core/mci/labMigration.js');
-    return applySchemaFile(db,raw.replace(/\r\n/g,'\n'),adapter);
+    return applySchemaFile(target,raw.replace(/\r\n/g,'\n'),adapter);
   }
 
   if (adapter === 'sqlite') {
@@ -431,7 +440,7 @@ async function executeSqlFile(absPath, adapter) {
     if (!trimmed) continue;
 
     try {
-      await db.execute(trimmed, {});
+      await target.execute(trimmed, {});
     } catch (e) {
       if (ignoreAlreadyApplied && isAlreadyAppliedError(e)) {
         logger.info(`[migration] already-applied (ignored): ${previewSql(trimmed)} — ${e.message}`);

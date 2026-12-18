@@ -10,6 +10,14 @@ defineProps({ name: { type: String, required: true } });
       <path class="wash" d="m4.4 10.3 7.6-6.2 7.6 6.2v8.8H4.4z"/>
       <path d="m2.8 10.8 8-6.6a1.9 1.9 0 0 1 2.4 0l8 6.6M5.1 10.8v7.6a1.7 1.7 0 0 0 1.7 1.7h10.4a1.7 1.7 0 0 0 1.7-1.7v-7.6M10 20.1v-5.8h4v5.8"/>
     </g>
+    <g v-else-if="name === 'ai-studio'">
+      <path class="wash" d="m10 4 2.45 6.6L19 13l-6.55 2.4L10 22l-2.45-6.6L1 13l6.55-2.4z"/>
+      <path d="m10 4 2.45 6.6L19 13l-6.55 2.4L10 22l-2.45-6.6L1 13l6.55-2.4zM19 1.7v6.6M15.7 5h6.6M20 17.8v3.5m-1.75-1.75h3.5"/>
+    </g>
+    <g v-else-if="name === 'product-license'">
+      <path d="M10 17H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v7M6 7h10M6 11h3"/>
+      <circle class="wash" cx="16" cy="14" r="4"/><path d="m13 17-1 5 4-2 4 2-1-5"/>
+    </g>
     <g v-else-if="name === 'remote-support'">
       <rect class="wash" x="2.9" y="4.3" width="18.2" height="12.7" rx="2.3"/>
       <rect x="2.9" y="4.3" width="18.2" height="12.7" rx="2.3"/>
@@ -94,6 +102,11 @@ defineProps({ name: { type: String, required: true } });
       <path class="wash" d="M4.3 9.3h15.4v9.8H4.3z"/>
       <rect x="3.1" y="4.4" width="17.8" height="4.6" rx="1.2"/>
       <path d="M4.6 9v8.7a1.7 1.7 0 0 0 1.7 1.7h11.4a1.7 1.7 0 0 0 1.7-1.7V9m-10 3.9 2.6 2.5 2.6-2.5m-2.6.8V10"/>
+    </g>
+    <g v-else-if="name === 'security-review'">
+      <path class="wash" d="M5 3.5h9l4 4v5H5Z"/>
+      <path d="M9 21H5a1.4 1.4 0 0 1-1.4-1.4V4.4A1.4 1.4 0 0 1 5 3h9l4.2 4.2V10M14 3v4.5h4.2M7 8.5h3M7 12h4M7 15.5h1.5"/>
+      <path d="m16.5 11 5 1.7v3.1c0 3.1-2.1 5.1-5 6.1-2.9-1-5-3-5-6.1v-3.1ZM14.3 16.2l1.6 1.6 2.9-3.2"/>
     </g>
     <g v-else-if="name === 'secure-columns'">
       <path class="wash" d="M12 2.8c2.1 1.7 4.6 2.8 7.5 3.2v4.7c0 5.1-3 8.6-7.5 10.5-4.5-1.9-7.5-5.4-7.5-10.5V6c2.9-.4 5.4-1.5 7.5-3.2Z"/>

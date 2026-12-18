@@ -13,6 +13,7 @@ import { useI18n } from '../composables/useI18n';
 import { useRoute, useRouter } from 'vue-router';
 import http from '../api/http';
 import CodeEditor from '../components/CodeEditor.vue';
+import ScenarioClientButton from '../components/ScenarioClientButton.vue';
 import { getScenario, saveScenario } from '../utils/scenarioStore';
 
 /* ★ v1.20.0 — import 뒤에 선언한다.
@@ -35,6 +36,13 @@ const scenario = reactive({
 
 const inputVarsList = ref([]);   // [{ key, value }] — UI 편집용
 const defaultHeadersList = ref([]); // 동일
+
+// Use current values, including edits not yet saved to the server.
+const clientScenario = computed(() => ({
+  ...scenario,
+  inputVars: Object.fromEntries(inputVarsList.value.filter(p=>p.key).map(p=>[p.key,p.value])),
+  defaultHeaders: Object.fromEntries(defaultHeadersList.value.filter(p=>p.key).map(p=>[p.key,p.value])),
+}));
 
 const allRoutes = ref([]);  // 라우트 카탈로그 (셀렉트박스용)
 const loading = ref(false);
@@ -185,12 +193,13 @@ onMounted(async () => {
 
 <template>
   <div class="card">
-    <div class="card-header d-flex justify-content-between align-items-center">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
       <span>
         <i class="bi bi-collection-play me-2"></i>
         {{ t('designer.scn_title') }} — {{ isNew ? t('scenarioEditor.k4') : t('scenarioEditor.k5') }}
       </span>
-      <div class="d-flex gap-2">
+      <div class="d-flex gap-2 flex-wrap">
+        <ScenarioClientButton :scenario="clientScenario" :catalog="allRoutes" :disabled="loading || !scenario.steps.length" />
         <button class="btn btn-sm btn-outline-secondary" @click="router.push({ name: 'scenarios' })">{{ t('scen.list') }}</button>
         <button class="btn btn-sm btn-primary" @click="onSave" :disabled="saving">
           <i class="bi bi-save me-1"></i>{{ t('scen.saveAndRun') }}

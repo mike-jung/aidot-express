@@ -3,12 +3,14 @@ import { confirmDialog } from '../composables/useConfirm';
 /**
  * ApiTesterPage — 좌측 메뉴 "API 테스터".
  *
- *  좌측 탭: 라우트 / 히스토리 / 즐겨찾기
- *  우측: 선택된 라우트(또는 히스토리 항목)의 호출 폼
+ *  좌측 탭: 라우트 / 히스토리 / 즐겨찾기 / 컬렉션
+ *  우측: 선택한 요청별 독립 편집 탭
  */
 import { ref, computed, onMounted, watch } from 'vue';
 import http from '../api/http';
-import ApiCallForm from '../components/ApiCallForm.vue';
+import ApiWorkspace from '../components/ApiWorkspace.vue';
+import {entrySummary} from '../utils/collectionPlan.js';
+import {useApiWorkspace,tr} from '../composables/useApiWorkspace';
 import Pagination from '../components/Pagination.vue';
 import {
   listHistory, getHistoryItem, saveHistoryItem,
@@ -38,8 +40,21 @@ const HISTORY_PER_PAGE = 15;     // 히스토리 항목 15개씩
 // (watch 는 computed 선언 이후로 이동 — 아래 참조)
 
 // 우측에 띄울 라우트 + (선택적) prefill
-const selectedRoute = ref(null);
-const prefill = ref(null);
+const lab = useApiWorkspace(controllers,onApiCalled,async params=>{
+  const {data}=await http.get('/api/admin/routes/parameters',{params,timeout:6000});
+  return data?.data?.parameters;
+});
+const matches=(g,r)=>(g.name+' '+r.name+' '+r.method+' '+r.fullPath).toLowerCase().includes(search.value.trim().toLowerCase());
+const visibleGroups=computed(()=>lab.groups.filter(g=>g.requests.some(r=>matches(g,r))));
+const collapsed=ref(new Set());
+function fold(name){
+  if(collapsed.value.has(name))collapsed.value.delete(name);
+  else collapsed.value.add(name);
+}
+watch(()=>lab.groups,groups=>{
+  for(const name of collapsed.value)if(!groups.some(g=>g.name===name))collapsed.value.delete(name);
+});
+const selectedRoute = computed(()=>lab.active?.route);
 
 const history = ref([]);
 
@@ -112,27 +127,12 @@ const pagedHistory = computed(() => {
 watch([search, showAdmin, showUser], () => { routePage.value = 1; });
 watch([search, tab], () => { historyPage.value = 1; favoritePage.value = 1; });
 
-function pickRoute(route, controllerName) {
-  selectedRoute.value = { ...route, controllerName };
-  prefill.value = null;
-}
-
-/** 히스토리 항목 클릭 → 우측 폼에 그대로 채움 */
-function pickHistoryItem(metaItem) {
-  const detail = getHistoryItem(metaItem.id);
+function pickHistoryItem(item) {
+  const detail=getHistoryItem(item.id);
   if (!detail) return;
-  selectedRoute.value = {
-    method: detail.method,
-    fullPath: detail.fullPath,
-    handler: '(history)',
-    controllerName: 'history',
-  };
-  prefill.value = {
-    pathParams: detail.pathParams || {},
-    queryParams: detail.queryParams || [],
-    headers: detail.headers || [],
-    body: detail.body || '',
-  };
+  const {method,fullPath,pathParams,queryParams,headers,body}=detail;
+  lab.open({method,fullPath,handler:item.label||fullPath,controllerName:tr('기록','History')},
+    {pathParams,queryParams,headers,body,useAdminToken:false},{key:'history:'+item.id});
 }
 
 /** ApiCallForm 이 호출 끝낼 때마다 자동 저장 */
@@ -205,9 +205,10 @@ onMounted(load);
         <i class="bi bi-send me-2"></i>{{ t('apiTester.k1') }}
         <small v-if="tab === 'routes'" class="text-secondary ms-2">{{ t('designer.api_routesOf').replace('{n}', totalRoutes).replace('{total}', controllers.reduce((s,c) => s + c.routes.length, 0)) }}</small>
         <small v-else-if="tab === 'history'" class="text-secondary ms-2">{{ t('designer.api_calls').replace('{n}', history.length) }}</small>
+        <small v-else-if="tab==='collections'" class="text-secondary ms-2">{{lab.groups.length}} {{tr('개 컬렉션','collections')}}</small>
         <small v-else class="text-secondary ms-2">{{ t('designer.api_favorites').replace('{n}', history.filter(h => h.isFavorite).length) }}</small>
       </span>
-      <button class="btn btn-sm btn-outline-secondary" @click="load" :disabled="loading">
+      <button class="btn btn-sm btn-outline-secondary" @click="load" :disabled="loading" :aria-label="tr('새로고침','Refresh')">
         <i class="bi bi-arrow-clockwise"></i>
       </button>
     </div>
@@ -228,11 +229,14 @@ onMounted(load);
             <li class="nav-item"><button class="nav-link py-1" :class="{ active: tab === 'favorites' }" @click="tab = 'favorites'">
               <i class="bi bi-star me-1"></i>{{ t('apiTester.k4') }}
             </button></li>
+            <li class="nav-item"><button class="nav-link py-1" :class="{ active: tab === 'collections' }" @click="tab = 'collections';search=''">
+              <i class="bi bi-collection me-1"></i>{{tr('컬렉션','Collections')}}
+            </button></li>
           </ul>
 
           <!-- 검색 -->
-          <input v-model="search" type="text" class="form-control form-control-sm mb-2"
-                 :placeholder="t('apiTester.k12')" />
+          <input v-model="search" type="search" class="form-control form-control-sm mb-2"
+                 :placeholder="tab==='collections'?tr('컬렉션 또는 요청 검색','Find a collection or request'):t('apiTester.k12')" />
 
           <!-- 라우트 탭의 추가 필터 -->
           <div v-if="tab === 'routes'" class="mb-2 d-flex gap-3 small">
@@ -269,7 +273,7 @@ onMounted(load);
                         class="route-item w-100 text-start border-0 px-2 py-1 d-flex align-items-center"
                         :class="{ active: selectedRoute && selectedRoute.controllerName === c.controllerName
                                  && selectedRoute.method === r.method && selectedRoute.fullPath === r.fullPath }"
-                        @click="pickRoute(r, c.controllerName)">
+                        @click="lab.openRoute(r, c.controllerName)">
                   <span class="badge me-2" :class="methodBadgeClass(r.method)" style="width:54px">{{ r.method }}</span>
                   <code class="small flex-grow-1" style="color:#2b2f3a">{{ r.fullPath }}</code>
                   <small class="text-secondary ms-2">{{ r.handler }}</small>
@@ -285,6 +289,48 @@ onMounted(load);
               {{ t('designer.api_ctrlRange').replace('{from}', filteredControllers.length ? ((routePage - 1) * ROUTES_PER_PAGE) + 1 : 0).replace('{to}', Math.min(routePage * ROUTES_PER_PAGE, filteredControllers.length)).replace('{total}', filteredControllers.length) }}
             </div>
           </div>
+
+          <section v-else-if="tab==='collections'" class="small">
+            <div class="d-flex align-items-center gap-1 flex-wrap mb-2">
+              <button class="btn btn-primary btn-sm" :disabled="lab.busy" @click="search='';lab.showBuilder()"><i class="bi bi-plus-lg me-1"></i>{{tr('새 컬렉션','New collection')}}</button>
+              <button class="btn btn-outline-secondary btn-sm" :disabled="lab.busy" @click="$refs.file.click()"><i class="bi bi-upload me-1"></i>{{tr('JSON 가져오기','Import JSON')}}</button>
+              <input hidden type="file" ref="file" accept=".json,application/json" @change="lab.loadFile">
+            </div>
+            <details v-if="lab.isSnack" class="mb-2 text-secondary">
+              <summary>{{tr('실습 예제','Tutorials')}}</summary>
+              <button class="btn btn-link btn-sm" :disabled="lab.busy" @click="search='';lab.example()"><i class="bi bi-plus-lg"></i> {{tr('간식 API 예제','Snack example')}}</button>
+            </details>
+            <p v-if="!lab.groups.length" class="text-secondary py-3">{{tr('새 컬렉션에서 컨트롤러나 API를 선택하세요. 열린 요청은 저장 버튼으로 추가할 수 있습니다.','Choose controllers or APIs in New collection. Use Save for an open request.')}}</p>
+            <p v-else-if="!visibleGroups.length" class="text-secondary">{{tr('검색 결과가 없습니다.','No matches.')}}</p>
+            <div class="mb-3" v-for="g in visibleGroups" :key="g.name">
+              <div class="collection-title d-flex align-items-center gap-1 px-2 py-1 flex-wrap">
+                <button class="group-name text-truncate me-auto" :title="g.name" :aria-expanded="!!search||!collapsed.has(g.name)" :disabled="!!search" @click="fold(g.name)">
+                  <i class="bi me-1" :class="!search&&collapsed.has(g.name)?'bi-chevron-right':'bi-chevron-down'"></i>{{g.name}}
+                </button>
+                <span class="text-secondary">{{g.requests.length}}</span>
+                <button class="btn btn-sm" :disabled="lab.busy" @click="search='';lab.manage(g)" :title="tr('컬렉션 관리','Manage collection')" :aria-label="tr('컬렉션 관리','Manage collection')"><i class="bi bi-gear"></i></button>
+                <button class="btn btn-sm" @click="lab.download(g)" :title="tr('JSON 내보내기','Export JSON')" :aria-label="tr('JSON 내보내기','Export JSON')"><i class="bi bi-download"></i></button>
+                <div class="d-flex gap-1 align-items-center w-100 flex-wrap">
+                  <button class="btn btn-sm btn-outline-primary" :disabled="lab.busy || g.requests.length>=50" @click="search='';collapsed.delete(g.name);lab.showBuilder(g.name)"><i class="bi bi-plus-lg"></i> {{tr('API 추가','Add APIs')}}</button>
+                  <button class="btn btn-sm btn-link" :disabled="lab.busy" @click="lab.inspect(g)">{{tr('실행 전 확인','Review')}}</button>
+                  <button class="btn btn-sm btn-primary ms-auto" :disabled="lab.busy" @click="lab.execute(g)"><i class="bi bi-play-fill"></i>{{tr('순차 실행','Run')}}</button>
+                </div>
+                <small v-if="search && g.requests.some(r=>!matches(g,r))">{{tr('실행 시 숨겨진 요청도 포함됩니다.','Run includes filtered requests.')}}</small>
+              </div>
+              <template v-for="(r,i) in g.requests" :key="i">
+                <div v-if="(search||!collapsed.has(g.name))&&matches(g,r)" class="collection-row d-flex gap-1 align-items-center py-1 px-1">
+                  <button class="text-start open-request" @click="lab.editStep(g,r)" :title="r.fullPath">
+                    {{i+1}}. <span class="badge me-1" :class="methodBadgeClass(r.method)">{{r.method}}</span> {{r.name}}
+                    <code class="d-block text-truncate text-secondary">{{r.fullPath}}</code>
+                    <small v-if="entrySummary(r)" class="d-block text-truncate">{{entrySummary(r)}}</small>
+                  </button>
+                  <button :disabled="lab.busy||!!search||i===0" @click="lab.move(g,i,-1)" :aria-label="tr('위로','Move up')"><i class="bi bi-chevron-up"></i></button>
+                  <button :disabled="lab.busy||!!search||i===g.requests.length-1" @click="lab.move(g,i,1)" :aria-label="tr('아래로','Move down')"><i class="bi bi-chevron-down"></i></button>
+                  <button :disabled="lab.busy" @click="lab.remove(g,i)" :aria-label="tr('요청 삭제','Remove request')"><i class="bi bi-trash"></i></button>
+                </div>
+              </template>
+            </div>
+          </section>
 
           <!-- 히스토리/즐겨찾기 -->
           <div v-else style="max-height:600px; overflow-y:auto">
@@ -319,7 +365,7 @@ onMounted(load);
           </div>
 
           <!-- 히스토리/즐겨찾기 페이지네이션 -->
-          <div v-if="tab !== 'routes'" class="mt-2">
+          <div v-if="tab === 'history' || tab === 'favorites'" class="mt-2">
             <Pagination v-model:page="currentHistoryPage" :total-pages="historyTotalPages" :window-size="10" />
             <div class="text-center small text-secondary mt-1">
               {{ ((currentHistoryPage - 1) * HISTORY_PER_PAGE) + 1 }}-{{ Math.min(currentHistoryPage * HISTORY_PER_PAGE, filteredHistory.length) }} / {{ filteredHistory.length }}
@@ -329,19 +375,7 @@ onMounted(load);
 
         <!-- 우측 패널 — 호출 폼 -->
         <div class="col-lg-7">
-          <div v-if="!selectedRoute" class="text-center text-secondary py-5 border rounded">
-            <i class="bi bi-arrow-left fs-3 d-block mb-2"></i>
-            {{ t('apiTester.k11') }}
-          </div>
-          <div v-else>
-            <div class="mb-2 small text-secondary">
-              <strong>{{ selectedRoute.controllerName }}</strong> · {{ selectedRoute.handler }}
-            </div>
-            <ApiCallForm :route="selectedRoute"
-                         :prefill="prefill"
-                         :key="`${selectedRoute.method}::${selectedRoute.fullPath}::${prefill ? Date.now() : ''}`"
-                         @called="onApiCalled" />
-          </div>
+          <ApiWorkspace :lab="lab" />
         </div>
       </div>
     </div>
@@ -349,6 +383,23 @@ onMounted(load);
 </template>
 
 <style scoped>
+.collection-title{background:var(--bs-tertiary-bg);border-radius:7px}
+.group-name{background:none;border:none;font-weight:650;color:var(--bs-emphasis-color);max-width:calc(100% - 115px);text-align:left;padding:.25rem 0}
+.group-name:not(:disabled):hover{color:var(--bs-link-color)}
+.collection-row{border-bottom:1px solid var(--bs-border-color)}
+.collection-row:hover{background:rgba(37,99,235,.05)}
+.collection-row button{border:none;background:transparent;color:var(--bs-secondary-color);padding:.35rem}
+.collection-row button:hover{color:var(--bs-link-color)}
+.collection-row button:disabled{opacity:.24}
+.collection-row .open-request{flex:1;min-width:0;color:inherit;overflow-wrap:anywhere}
+.nav-pills .nav-link{white-space:nowrap;padding-inline:6px}
+@media(min-width:1200px){
+ .card-body>.row>.col-lg-5{width:35%;min-width:345px}
+ .card-body>.row>.col-lg-7{flex:1;min-width:0}
+}
+.route-item code{overflow-wrap:anywhere}
+.route-item small{max-width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
 .route-item {
   background: transparent;
   cursor: pointer;

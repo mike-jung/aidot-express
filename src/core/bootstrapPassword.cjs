@@ -24,7 +24,10 @@ function initialPassword({ env = process.env, production = false, secured = fals
   const desktop = env.IS_ELECTRON === '1' && !!env.ELECTRON_USER_DATA;
   const lab = env.AIDOT_MCI_LAB_ENABLED === 'true' || (env.AIDOT_ENV_EXCLUSIVE === 'true' && !!env.AIDOT_MCI_LAB_DIR);
   if (env.ADMIN_INITIAL_PASSWORD) return { password: env.ADMIN_INITIAL_PASSWORD, source: 'ADMIN_INITIAL_PASSWORD', disclose: desktop || lab, generated: false };
-  if (secured || env.ADMIN_GENERATE_INITIAL_PASSWORD === 'true') return { password: randomPassword(minLength, env.ADMIN_INITIAL_USERNAME || 'admin'), source: 'one-time random', disclose: true, generated: true };
+  // Old service configurations wrote "false" even when an operator made no choice.
+  // Never reuse a shared password on a fresh production server database.
+  const server = production && !lab && (!desktop || env.AIDOT_SERVICE_MODE === '1');
+  if (server || secured || env.ADMIN_GENERATE_INITIAL_PASSWORD === 'true') return { password: randomPassword(minLength, env.ADMIN_INITIAL_USERNAME || 'admin'), source: 'one-time random', disclose: true, generated: true };
   return { password: DEFAULT_ADMIN_PASSWORD, source: '로컬 초기 비밀번호', disclose: desktop || production || lab, generated: false };
 }
 

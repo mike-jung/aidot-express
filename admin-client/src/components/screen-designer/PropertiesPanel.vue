@@ -1,5 +1,9 @@
 <script setup>
 import http from '../../api/http';
+import { nextTick, onBeforeUnmount } from 'vue';
+import FormFields from './FormFields.vue';
+import { canEditFields, addSuggestedFields } from '../../generator/screens/formFields';
+import { locale } from '../../composables/useI18n';
 /**
  * PropertiesPanel — 우측 속성 편집 패널.
  *
@@ -31,6 +35,9 @@ import http from '../../api/http';
  */
 import { computed, ref, watch } from 'vue';
 // ★ v1.10.8 — 다국어
+import WidgetOptions from './WidgetOptions.vue';
+const device=defineModel('device',{default:'desktop'});
+import RowSizing from './RowSizing.vue';
 import { useI18n } from '../../composables/useI18n';
 
 import {
@@ -169,9 +176,9 @@ const targetParams = computed(() => {
   return t ? effectiveParams(t) : [];   // ★ v1.11.7 경로의 :id 도 파라미터
 });
 
-/** 바인딩에 고를 수 있는 행 필드 */
+/** 버튼은 현재 화면 파라미터에서, 목록은 행 필드에서 고른다. */
 const fieldOptions = computed(() =>
-  selectedWidget.value ? rowFieldCandidates(selectedWidget.value) : ['id']);
+  selectedWidget.value ? rowFieldCandidates(selectedWidget.value, props.spec) : []);
 
 /** 이 설정의 문제점 — 저장 전에 화면에서 알려 준다 */
 const rowClickIssues = computed(() => {
@@ -217,49 +224,66 @@ function bindingField(name) {
   return m ? m[1] : '';
 }
 
-/**
- * ★ v1.22.4 — 입력 필드를 자동으로 채워도 되는 상태인가?
- *
- *  예전 조건은 "필드가 하나도 없을 때" 였다. 그런데 수정·삭제 템플릿은
- *  처음부터 `id` 하나를 넣어 둔다. 그래서 **조건이 영영 참이 되지 않아**
- *  데이터 소스를 붙여도 입력란이 `id` 하나로 남았다.
- *  ("수정 화면인데 입력란이 없다" 는 말이 여기서 나왔다)
- *
- *  → `id` 처럼 **틀에서 넣어 준 것만** 있으면 아직 비어 있는 것으로 본다.
- *    사람이 직접 넣은 필드가 하나라도 있으면 건드리지 않는다.
- */
-const sourceNote = ref('');            // ★ v1.23.0 — 입력란이 안 채워진 까닭
-const SCAFFOLD_FIELDS = new Set(['id']);
-function hasUserFields(cfg) {
-  const f = Array.isArray(cfg?.fields) ? cfg.fields : [];
-  return f.some((x) => x?.name && !SCAFFOLD_FIELDS.has(x.name));
+const sourceNote = ref('');
+const loadingFields = ref(false);
+let pendingFields;
+function cancelHints(){
+  pendingFields?.abort();
+  sourceNote.value = '';
+  loadingFields.value = false;
 }
-
-async function onSourceApply(newSource) {
-  if (!selectedRow.value || !selectedWidget.value) return;
-  props.actions.applySource(selectedRow.value.id, selectedWidget.value.id, newSource);
-  editingSource.value = false;
-  /* ★ v1.11.7 — 폼 위젯(Form Dialog · Query Form)에 POST/PUT 소스를 붙였는데 입력 필드가 비어 있으면
-     컨트롤러의 파라미터 분석(/api/admin/screen-wizard/analyze)으로 필드를 채운다.
-     예전에는 :fields='[]' 로 나가 "새 책 등록" 폼에 입력칸이 하나도 없었다. */
-  const w = selectedWidget.value;
-  const kind = w.kind;
-  const cfg = w.config || {};
-  if (newSource?.type === 'endpoint' && newSource.controllerId && newSource.handlerName
-      && ['formDialog', 'form', 'queryForm'].includes(kind) && !hasUserFields(cfg)) {
+watch(() => [selectedRow.value?.id, selectedWidget.value?.id, selectedWidget.value?.kind,
+  JSON.stringify(selectedWidget.value?.source)].join('|'), cancelHints, {flush:'sync'});
+onBeforeUnmount(cancelHints);
+function updateFields(fields) {
+  const widget=selectedWidget.value;
+  if (!canEditFields(widget)) return;
+  props.actions.updateWidgetConfig(selectedRow.value.id, widget.id, {...widget.config,fields});
+}
+async function fillFields(){
+  const source=selectedWidget.value?.source;
+  if (!canEditFields(selectedWidget.value) || source?.type!=='endpoint') return;
+  cancelHints();
+  const task = pendingFields = new AbortController();
+  loadingFields.value = true;
+  const get = async (url,params) => {
     try {
-      const r = await http.get('/api/admin/screen-wizard/analyze', { params: { controllerId: newSource.controllerId, handler: newSource.handlerName } });
-      const inputs = (r.data?.data?.inputs || []).filter((i) => i.name && !['requestCode', 'id'].includes(i.name) || (i.name === 'id' && kind === 'queryForm'));
-      if (inputs.length) {
-        const fields = inputs.map((i) => ({ name: i.name, label: i.name, type: i.type === 'number' || i.type === 'integer' ? 'number' : 'text', required: !!i.required, default: i.default ?? '' }));
-        props.actions.updateWidgetConfig?.(selectedRow.value.id, w.id, { ...cfg, fields });
-        sourceNote.value = '';
-      } else {
-        /* ★ v1.23.0 — 입력이 하나도 없으면 **왜 그런지** 서버가 준 까닭을 보여 준다.
-           예전에는 조용히 비어 있어서, 사람이 무엇을 잘못했는지 알 수 없었다. */
-        sourceNote.value = r.data?.data?.inputsNote || '';
-      }
-    } catch (e) { sourceNote.value = String(e?.message || e); }
+      const response=await http.get('/api/admin/'+url,{params,signal:task.signal,timeout:6000});
+      return response.data?.data;
+    } catch(e) {
+      if(task.signal.aborted || [401,403].includes(e.response?.status)) throw e;
+      return null;
+    }
+  };
+  try {
+    const method=(source.method||'GET').toUpperCase();
+    const route=source.path && await get('routes/parameters',{fullPath:source.path,method});
+    const hints=(route?.parameters||[]).filter(p=>p.in===('GET'===method?'query':'body'));
+    const info=!task.signal.aborted && source.controllerId && source.handlerName &&
+      await get('screen-wizard/analyze',{controllerId:source.controllerId,handler:source.handlerName});
+    if(task.signal.aborted) return;
+    const current=selectedWidget.value.config?.fields || [];
+    const fields=addSuggestedFields(current,[...(info?.inputs||[]),...hints],source.path);
+    const n=fields.length-current.length;
+    if(n) updateFields(fields);
+    sourceNote.value=locale.value==='ko' ?
+      (n?n+'개 입력란을 추가했습니다.':info?.inputsNote||'추가할 항목이 없습니다. 직접 입력할 수 있습니다.') :
+      (n?n+' fields added.':'No new fields. Add fields manually.');
+  } catch(e) {
+    if(!task.signal.aborted) sourceNote.value=e.message;
+  } finally {
+    if(!task.signal.aborted) loadingFields.value=false;
+  }
+}
+async function onSourceApply(newSource) {
+  const w = selectedWidget.value;
+  if (!selectedRow.value || !w) return;
+  props.actions.applySource(selectedRow.value.id, w.id, newSource);
+  editingSource.value = false;
+  await nextTick();
+  if(w.id===selectedWidget.value?.id && canEditFields(w) && newSource?.type==='endpoint'){
+    activeTab.value='props';
+    if (!w.config?.fields?.some(f=>f.name!=='id')) await fillFields();
   }
 }
 
@@ -351,17 +375,18 @@ const widgetHeightValue = computed({
         <select class="form-select form-select-sm"
                 :value="widthLabel(selectedRow.widths)"
                 @change="onWidthsChange">
-          <option v-for="p in ROW_PRESETS" :key="p.label" :value="widthLabel(p.widths)">
-            {{ p.label }} {{ widthLabel(p.widths) }}
+          <option v-for="p in ROW_PRESETS" :key="p.labelKey || p.label" :value="widthLabel(p.widths)">
+            {{ p.labelKey ? t('designer.' + p.labelKey) : p.label }} {{ widthLabel(p.widths) }}
           </option>
           <option v-if="!ROW_PRESETS.find(p => widthLabel(p.widths) === widthLabel(selectedRow.widths))"
                   :value="widthLabel(selectedRow.widths)" disabled>
             {{ t('designer.customWidth') }} {{ widthLabel(selectedRow.widths) }}
           </option>
         </select>
-        <div class="form-text">{{ t('props.splitHint') }}</div>
+        <div class="form-text">칸을 줄이면 남는 위젯은 다음 행으로 이동합니다.</div>
       </div>
 
+      <RowSizing v-model:device="device" :key="selectedRow.id" :row="selectedRow" :actions="actions" />
       <!-- 순서 / 삭제 -->
       <div class="field">
         <label class="form-label">{{ t('props.orderDelete') }}</label>
@@ -389,11 +414,11 @@ const widgetHeightValue = computed({
       <div class="field">
         <label class="form-label">Widget</label>
         <button class="btn btn-sm btn-outline-primary w-100"
-                :disabled="selectedRow.widgets.length >= 6"
+                :disabled="selectedRow.widgets.length >= 12"
                 @click="actions.addWidgetToRow(selectedRow.id)">
           <i class="bi bi-plus-lg me-1"></i>
           {{ t('props.addWidgetHere') }}
-          <span class="text-secondary small">({{ selectedRow.widgets.length }} / 6)</span>
+          <span class="text-secondary small">({{ selectedRow.widgets.length }} / 12)</span>
         </button>
       </div>
 
@@ -449,7 +474,7 @@ const widgetHeightValue = computed({
             <i class="bi bi-sliders me-1"></i>Properties
           </button>
         </li>
-        <li class="nav-item">
+        <li v-if="selectedWidget.kind!=='fileTransfer'" class="nav-item">
           <button class="nav-link" :class="{ active: activeTab === 'source' }"
                   @click="activeTab = 'source'">
             <i class="bi bi-database me-1"></i>Data Source
@@ -483,6 +508,12 @@ const widgetHeightValue = computed({
                @change="onWidgetTitleChange($event.target.value)"
                :placeholder="t('propertiesPanel.k16')" />
       </div>
+
+      <WidgetOptions :widget="selectedWidget" :key="'opts-'+selectedWidget.id"
+                     @update="actions.updateWidgetConfig(selectedRow.id,selectedWidget.id,$event)"/>
+      <FormFields v-if="canEditFields(selectedWidget)" :key="selectedWidget.id"
+                  :fields="selectedWidget.config?.fields || []" :connected="selectedWidget.source?.type==='endpoint'"
+                  :busy="loadingFields" :note="sourceNote" @suggest="fillFields" @update="updateFields" />
 
       <!-- 순서 / 삭제 -->
       <div class="field">

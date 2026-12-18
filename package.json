@@ -1,11 +1,11 @@
 {
   "name": "aidot-express",
   "productName": "Aidot Express",
-  "version": "1.48.0",
+  "version": "1.50.0",
   "description": "A Spring Boot style Node.js and Express web server framework",
   "type": "module",
   "engines": {
-    "node": "^22.24.0 || ^24.24.0 || ^26.15.0"
+    "node": "^22.24.0 || ^24.24.0 || ^26.15.1"
   },
   "main": "electron/main.cjs",
   "scripts": {
@@ -52,6 +52,7 @@
   "dependencies": {
     "@babel/parser": "8.0.5",
     "@peculiar/x509": "2.1.0",
+    "@simplewebauthn/server": "14.2.1",
     "adm-zip": "^0.6.0",
     "argon2": "^0.45.1",
     "axios": "^1.19.0",
@@ -65,7 +66,7 @@
     "express-rate-limit": "^8.6.2",
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
-    "mariadb": "^3.5.3",
+    "mariadb": "3.5.5",
     "morgan": "^1.11.0",
     "reflect-metadata": "0.2.2",
     "winston": "^3.19.0",
@@ -73,6 +74,15 @@
     "ws": "8.23.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.4.3"
+  },
+  "overrides": {
+    "@electron/asar@3": "4.3.4",
+    "minimatch@>=7 <11": "11.0.18",
+    "semver@7.7.4": "7.8.6",
+    "tar@7": "8.1.9",
+    "rimraf@2": {
+      "glob": "14.0.9"
+    }
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",
@@ -103,6 +113,7 @@
       "!**/*.{ts,tsx,map}",
       "!src/**/meta/**",
       "!admin-client/src/**",
+      "admin-client/src/assets/SUIT-Variable.woff2",
       "!admin-client/node_modules/**",
       "!tests/**",
       "!**/.env*",
@@ -110,6 +121,9 @@
       "!**/*.test.{js,mjs}",
       "!**/README.md",
       "!scripts/**",
+      "scripts/server/db-choice.mjs",
+      "scripts/server/db-docker.mjs",
+      "scripts/server/enterprise-launch.mjs",
       "!tests/**",
       "!.tmp/**",
       "!data/**",

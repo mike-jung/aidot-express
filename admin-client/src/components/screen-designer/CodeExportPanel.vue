@@ -1,20 +1,11 @@
 <script setup>
 import { confirmDialog } from '../../composables/useConfirm';
-/**
- * CodeExportPanel (Phase 7-c) — 코드 Export 의 완성판.
- *
- *  Phase 7-b 대비 추가된 것:
- *    1) 편집 모드 : 선택 파일을 textarea 에서 수정 → fileEdits 스토어에 저장
- *       - "편집 중" 뱃지, "저장" / "원본으로" 버튼
- *       - 편집된 파일은 트리에서 ● 마크로 구분
- *    2) zip 다운로드 : JSZip 으로 전체 파일을 zip 으로 묶어 브라우저에 다운로드
- *       - 편집본이 있으면 그 내용이 zip 에 들어감 (generator 원본 아님)
- *       - 파일명: <project-name>-<YYYYMMDD-HHmmss>.zip
- *    3) 편집 리셋  : "모든 편집 초기화" — 이 프로젝트의 모든 편집 폐기
- *
- *  JSZip 은 CDN 에서 dynamic import — 번들 크기 영향 최소화.
- *  (사용자가 Export 탭에 실제 들어와서 다운로드를 누를 때만 로드)
- */
+import http from '../../api/http';
+import ClientOptions from './ClientOptions.vue';
+import { useUiFlagsStore } from '../../stores/uiFlags';
+import { useScreenProjectsStore } from '../../stores/screenProjects';
+import { needsBxpSdk } from '../../generator/screens/commonGen';
+import { onBeforeUnmount } from 'vue';
 import { ref, computed, watch, defineComponent, h } from 'vue';
 import { generateProject } from '../../generator/screens/generateProject';
 import { useFileEditsStore } from '../../stores/fileEdits';
@@ -34,28 +25,78 @@ const fileEdits = useFileEditsStore();
 const rawFiles = ref([]);      // generator 의 순수 출력
 const genError = ref(null);
 
-function regenerate() {
-  genError.value = null;
-  try {
-    rawFiles.value = generateProject(props.project, locale.value);
-  } catch (e) {
-    genError.value = String(e.message || e);
-    rawFiles.value = [];
-  }
+const store=useScreenProjectsStore();
+const flags=useUiFlagsStore();
+const tr=(ko,en)=>locale.value==='ko'?ko:en;
+const saved=computed(()=>({
+  clientFramework:props.project.config?.clientFramework==='react'?'react':'vue',
+  apiTransport:flags.enterpriseActive && props.project.config?.apiTransport==='bxp'?'bxp':'http',
+}));
+const override=ref(null);
+const target=computed(()=>override.value || saved.value);
+const different=computed(()=>JSON.stringify(saved.value)!==JSON.stringify(target.value));
+const generating=ref(false);
+const notice=ref('');
+const query=ref('');
+const id=computed(()=>props.project.id);
+const editKey=computed(()=> {
+  const {clientFramework,apiTransport}=target.value;
+  // Preserve previous Vue/HTTP edits but never share edited code across targets.
+  return clientFramework==='vue' && apiTransport==='http' ? id.value : [id.value,clientFramework,apiTransport].join(':');
+});
+const sdkPath=path=>path.startsWith('src/api/bxp/');
+let revision=0;
+let pending;
+function choose(next){
+  if(editingPath.value || downloading.value) return;
+  override.value=next;
+  notice.value='';
 }
-watch(() => props.project, regenerate, { deep: true, immediate: true });
+async function remember(){
+  try{
+    await store.savePatch(id.value,{config:{...props.project.config,...target.value}});
+    override.value=null;
+    notice.value=tr('프로젝트 기본값을 저장했습니다.','Project defaults saved.');
+  }catch(e){notice.value=e.message;}
+}
+async function regenerate() {
+  const version=++revision;
+  pending?.abort();
+  pending=new AbortController();
+  const spec={...props.project,config:{...props.project.config,...target.value}};
+  genError.value=null;
+  generating.value=true;
+  rawFiles.value=[];
+  try {
+    if(needsBxpSdk(spec)){
+      if(!flags.enterpriseActive)throw Error('Enterprise required');
+      const res=await http.get('/api/admin/screen-wizard/bxp-sdk',{signal:pending.signal});
+      if(version!==revision || !flags.enterpriseActive)return;
+      spec.bxpSdk=res.data.data;
+    }
+    const result=generateProject(spec,locale.value);
+    if(version!==revision)return;
+    rawFiles.value=result;
+    if(!result.some(f=>f.path===selected.value)) {
+      selected.value=result.find(f=>f.path.startsWith('src/views/') && !f.path.includes('Welcome'))?.path || result.find(f=>f.path==='README.md')?.path;
+    }
+  }catch(e){
+    if(version===revision)genError.value=e.response?.data?.message || String(e.message||e);
+  }finally{if(version===revision)generating.value=false}
+}
+onBeforeUnmount(()=>{revision++;pending?.abort()});
 
 // 편집본이 덮인 최종 파일 리스트
-const files = computed(() => fileEdits.applyTo(props.project?.id, rawFiles.value));
+const files = computed(() => fileEdits.applyTo(editKey.value, rawFiles.value));
 
 // 편집된 경로 Set (뱃지 용)
-const editedPaths = computed(() => fileEdits.listEditedPaths(props.project?.id));
+const editedPaths = computed(() => fileEdits.listEditedPaths(editKey.value));
 const orphanedPaths = computed(() => {
   const generated = new Set(rawFiles.value.map(file => file.path));
   return [...editedPaths.value].filter(path => !generated.has(path));
 });
 function downloadEditBackup() {
-  const data = { projectId: props.project?.id, edits: fileEdits.forProject(props.project?.id) };
+  const data = { projectId: editKey.value, edits: fileEdits.forProject(editKey.value) };
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
@@ -65,7 +106,7 @@ function downloadEditBackup() {
 }
 
 /* ─── 파일 트리 ─── */
-const tree = computed(() => buildTree(files.value));
+const tree = computed(() => buildTree(files.value.filter(f=>f.path.toLowerCase().includes(query.value.trim().toLowerCase()))));
 
 function buildTree(flat) {
   const root = { type: 'dir', name: '', children: [] };
@@ -109,12 +150,12 @@ function toggleDir(path) {
   else expanded.value.add(path);
   expanded.value = new Set(expanded.value);
 }
-function isExpanded(path) { return expanded.value.has(path); }
+function isExpanded(path) { return !!query.value || expanded.value.has(path); }
 function isEdited(path) { return editedPaths.value.has(path); }
 
 async function selectFile(path) {
   // 편집 중이던 파일이 있으면 저장 여부 확인 (draft 가 dirty 한 경우)
-  if (editingPath.value && editDraft.value !== getOriginalContent(editingPath.value) && editDraft.value !== fileEdits.get(props.project?.id, editingPath.value)) {
+  if (editingPath.value && editDraft.value !== getOriginalContent(editingPath.value) && editDraft.value !== fileEdits.get(editKey.value, editingPath.value)) {
     if (!await confirmDialog({ title: t('designer.unsavedEdits'), message: '편집 중인 변경사항이 있습니다.\n저장 없이 이동할까요?', detail: `편집 중: ${editingPath.value}`, confirmText: '이동', cancelText: '계속 편집', variant: 'danger' })) return;
   }
   selected.value = path;
@@ -130,6 +171,7 @@ const selectedFile = computed(() => files.value.find((f) => f.path === selected.
 function detectLanguage(path) {
   if (!path) return 'javascript';
   const p = path.toLowerCase();
+  if (p.endsWith('.jsx')) return 'jsx';
   if (p.endsWith('.sql')) return 'sql';
   // .vue/.js/.jsx/.ts/.tsx/.json/.html/.css 등은 javascript 로 (JS 하이라이터가 가장 일반적)
   return 'javascript';
@@ -153,7 +195,7 @@ function startEdit() {
 
 function saveEdit() {
   if (!editingPath.value) return;
-  fileEdits.set(props.project?.id, editingPath.value, editDraft.value);
+  fileEdits.set(editKey.value, editingPath.value, editDraft.value);
   editingPath.value = null;
   editDraft.value = '';
 }
@@ -166,13 +208,13 @@ function cancelEdit() {
 async function revertFile() {
   if (!selectedFile.value) return;
   if (!await confirmDialog({ title: t('codeExportPanel.k15'), message: t('codeExportPanel.k16'), detail: selectedFile.value.path, confirmText: t('codeExportPanel.k17'), variant: 'danger' })) return;
-  fileEdits.clear(props.project?.id, selectedFile.value.path);
+  fileEdits.clear(editKey.value, selectedFile.value.path);
 }
 
 async function clearAllEdits() {
   if (!editedPaths.value.size) return;
   if (!await confirmDialog({ title: t('designer.resetEdits'), message: `이 프로젝트의 편집 ${editedPaths.value.size}개를 모두 초기화할까요?`, detail: '되돌릴 수 없습니다.', confirmText: '초기화', variant: 'danger' })) return;
-  fileEdits.clearAll(props.project?.id);
+  fileEdits.clearAll(editKey.value);
   editingPath.value = null;
   editDraft.value = '';
 }
@@ -182,21 +224,24 @@ const downloading = ref(false);
 const downloadError = ref(null);
 
 async function downloadZip() {
-  if (downloading.value) return;
+  if (downloading.value || editingPath.value || generating.value) return;
   downloading.value = true;
   downloadError.value = null;
   try {
-    // JSZip 동적 import (CDN). 오프라인이면 실패할 수 있음.
+    if (target.value.apiTransport==='bxp') await regenerate();
+    if (!files.value.length || genError.value) return;
+    const version=revision;
     const JSZip = await loadJSZip();
     const zip = new JSZip();
     for (const f of files.value) {
       zip.file(f.path, f.content);
     }
     const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+    if(version!==revision || (target.value.apiTransport==='bxp' && !flags.enterpriseActive))return;
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = makeZipFilename(props.project?.name);
+    a.download = makeZipFilename([props.project?.name,target.value.clientFramework,target.value.apiTransport].join('-'));
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -231,13 +276,30 @@ function makeZipFilename(name) {
 }
 
 /* ─── 통계 ─── */
+watch([id,()=>flags.enterpriseActive],()=>{
+  override.value=null;
+  editingPath.value=null;
+  editDraft.value='';
+  notice.value='';
+  query.value='';
+}, {flush:'sync'});
+watch([()=>props.project,target,locale,()=>flags.enterpriseActive],regenerate,{deep:true,immediate:true});
 const totalBytes = computed(() =>
-  files.value.reduce((n, f) => n + (f.content?.length || 0), 0)
+  files.value.reduce((n, f) => n + (new Blob([f.content || '']).size), 0)
 );
 </script>
 
 <template>
   <div class="code-export-panel">
+    <section class="export-options">
+      <ClientOptions :options="target" :disabled="!!editingPath || downloading || store.saving" @change="choose" />
+      <button v-if="different" type="button" class="btn btn-sm btn-outline-primary" :disabled="generating || !!editingPath || !!genError || store.saving" @click="remember">
+        {{ tr('프로젝트 기본값으로 저장','Save as default') }}
+      </button>
+      <span role="status" class="small text-secondary" v-if="notice || generating || editingPath">
+        {{ generating ? tr('소스 준비 중…','Preparing files…') : editingPath ? tr('편집을 마치면 출력 설정을 바꿀 수 있습니다.','Finish editing to change the export.') : notice }}
+      </span>
+    </section>
 
     <div v-if="orphanedPaths.length" class="alert alert-warning small">
       {{ locale.startsWith('en') ? 'Some edited file paths changed. Back up your edits and move them to the new files.' : '구조 변경으로 경로가 달라진 편집 파일이 있습니다. 편집본을 백업한 뒤 새 파일에 옮겨 주세요.' }}
@@ -266,12 +328,12 @@ const totalBytes = computed(() =>
                 :title="t('codeExportPanel.k12')">
           <i class="bi bi-arrow-counterclockwise"></i> {{ t('codeExportPanel.k3') }}
         </button>
-        <button class="btn btn-sm btn-outline-secondary" @click="regenerate" :title="t('codeExportPanel.k13')">
+        <button class="btn btn-sm btn-outline-secondary" @click="regenerate" :disabled="generating || !!editingPath || downloading" :title="t('codeExportPanel.k13')">
           <i class="bi bi-arrow-clockwise"></i> {{ t('codeExportPanel.k4') }}
         </button>
         <button class="btn btn-sm btn-primary"
                 @click="downloadZip"
-                :disabled="downloading || files.length === 0">
+                :disabled="!!editingPath || generating || downloading || files.length === 0">
           <span v-if="downloading" class="spinner-border spinner-border-sm me-1"></span>
           <i v-else class="bi bi-file-earmark-zip me-1"></i>
           {{ t('codeExportPanel.k5') }}
@@ -295,6 +357,7 @@ const totalBytes = computed(() =>
 
       <!-- 파일 트리 -->
       <div class="file-tree">
+        <input v-model="query" type="search" class="form-control form-control-sm mb-2" :placeholder="tr('파일 찾기','Find file')" :aria-label="tr('파일 찾기','Find file')">
         <div class="tree-title d-flex justify-content-between">
           <span>{{ t('designer.files') }} ({{ files.length }})</span>
         </div>
@@ -329,7 +392,7 @@ const totalBytes = computed(() =>
             <!-- 편집 모드 아닐 때 -->
             <template v-if="!editingPath">
               <button class="btn btn-sm btn-outline-primary ms-2"
-                      @click="startEdit">
+                      v-if="!sdkPath(selectedFile.path)" @click="startEdit">
                 <i class="bi bi-pencil"></i> {{ t('codeExportPanel.k9') }}
               </button>
               <button v-if="isEdited(selectedFile.path)"
@@ -435,6 +498,9 @@ export const TreeNode = defineComponent({
 </script>
 
 <style scoped>
+.export-options{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;padding:16px;border:1px solid var(--bs-border-color);border-radius:14px;background:var(--bs-tertiary-bg);margin-bottom:16px}
+.export-header{flex-wrap:wrap;gap:10px}
+.export-header>div{flex-wrap:wrap}
 .code-export-panel { display: flex; flex-direction: column; }
 
 .export-split {

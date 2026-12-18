@@ -87,7 +87,7 @@ function onSubmit() {
 
 <template>
   <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.4);"
-       @keydown.esc="emit('close')">
+       @mousedown.self.prevent>
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header">

@@ -1,9 +1,13 @@
-/** 공통 HTTP 클라이언트와 인증 Store. WT-frontend의 기존 파일 경로를 유지한다. */
-export function genApiClient() {
+import { transportClient } from './transportGen.js';
+export { genTransportFiles, needsBxpSdk } from './transportGen.js';
+
+/** 공통 Axios 클라이언트와 인증 Store. WT-frontend의 기존 파일 경로를 유지한다. */
+export function genApiClient(project) {
+  const transport = transportClient(project);
   return {
     path: 'src/api/axios.js',
     source: 'common',
-    content: String.raw`import axios from 'axios';
+    content: String.raw`import axios from 'axios';${transport.imports}
 
 // Store와 View에서 같은 인스턴스를 가져와 api.get()/api.post()로 요청한다.
 // 서버 주소와 제한 시간은 .env에서 설정한다. 응답은 Axios의 response.data를 유지한다.
@@ -16,7 +20,7 @@ const config = {
 };
 
 const api = axios.create(config);
-
+${transport.setup}
 // 토큰 갱신에는 재시도 인터셉터가 없는 인스턴스를 사용해 무한 반복을 막는다.
 const authApi = axios.create(config);
 let accessToken = null;
@@ -44,7 +48,7 @@ api.interceptors.response.use(
   response => response,
   async error => {
     const original = error.config;
-    const isAuthRequest = /(?:^|\/)auth(?:\/|$)/.test(original?.url || '');
+${transport.preventReplay}    const isAuthRequest = /(?:^|\/)auth(?:\/|$)/.test(original?.url || '');
 
     if (!original || error.response?.status !== 401 || isAuthRequest
         || original._retried || original.signal?.aborted) {

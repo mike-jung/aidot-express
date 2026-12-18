@@ -12,7 +12,24 @@
  *  fetch 는 same-origin cookie 로 인증 (admin-client 와 동일 세션).
  */
 
+import { visualPreview } from './visualWidgets.js';
+
 export const WIDGET_PREVIEW_CODE = `
+const screenSearch = ref('');
+async function runButton(endpoint) {
+  if (String(endpoint.method).toUpperCase() === 'DELETE' && !window.confirm('삭제할까요?')) return;
+  try {
+    await fetchEndpoint(endpoint, {});
+    __previewToast('처리했습니다.');
+  } catch (error) {
+    __previewToast(error.message);
+  }
+}
+function previewRows(rows) {
+  const term = screenSearch.value.trim().toLocaleLowerCase();
+  if (!Array.isArray(rows)) return [];
+  return term ? rows.filter(row => JSON.stringify(row)?.toLocaleLowerCase().includes(term)) : rows;
+}
 // ============================ 공용 유틸 ============================
 
 // envelope 벗김: { code, message, data } → data
@@ -24,8 +41,9 @@ function unwrapEnvelope(body) {
 // resultKey 적용 — 우선순위: 명시된 resultKey > rows > data > items > 배열 자체
 function resolveRows(data, resultKey) {
   if (data == null) return { rows: [], total: 0, page: 1, perPage: 20, totalPages: 1 };
-  if (resultKey && typeof data === 'object' && Array.isArray(data[resultKey])) {
-    return pack(data, data[resultKey]);
+  if (resultKey && typeof data === 'object') {
+    const selected = resultKey.split('.').reduce((obj, key) => obj?.[key], data);
+    if (Array.isArray(selected)) return pack(data, selected);
   }
   if (Array.isArray(data)) return pack(null, data);
   if (Array.isArray(data.rows)) return pack(data, data.rows);
@@ -71,10 +89,10 @@ const INPUT_PENDING = Symbol('awaiting-input');
 const __previewNav = reactive({ params: {}, version: 0 });
 window.__previewNav = __previewNav;
 function resolveParam(name, rowContext, queryParams) {
-  const fromRow = rowContext && rowContext.params ? rowContext.params[name] : null;
-  if (fromRow != null && fromRow !== '') return fromRow;
   const fromNav = __previewNav.params ? __previewNav.params[name] : null;
   if (fromNav != null && fromNav !== '') return fromNav;
+  const fromRow = rowContext && rowContext.params ? rowContext.params[name] : null;
+  if (fromRow != null && fromRow !== '') return fromRow;
   const fromQuery = queryParams ? queryParams[name] : null;
   if (fromQuery != null && fromQuery !== '') return fromQuery;
   return null;
@@ -82,6 +100,9 @@ function resolveParam(name, rowContext, queryParams) {
 async function fetchEndpoint(endpoint, queryParams, rowContext) {
   const method = (endpoint.method || 'GET').toUpperCase();
   let url = endpoint.path;
+  if (!url?.startsWith('/') || url.includes('//') || url.includes('\\\\') || /[\\s#]/.test(url)) {
+    throw new Error('API 경로를 확인하세요.');
+  }
   const init = {
     method,
     credentials: 'same-origin',
@@ -89,7 +110,7 @@ async function fetchEndpoint(endpoint, queryParams, rowContext) {
   };
   // 토큰이 있으면 붙인다 — 인증이 걸린 API 도 미리보기에서 열리게 (부모가 넣어 준다)
   if (window.__previewToken) init.headers['Authorization'] = 'Bearer ' + window.__previewToken;
-  // {paramName} · :paramName — 행 컨텍스트 → 화면 이동 파라미터 → 입력값 순으로 채운다
+  // {paramName} · :paramName — 화면에서 선택한 레코드의 경로 값을 우선한다.
   let missing = false;
   url = url.replace(/\\{([a-zA-Z_][a-zA-Z0-9_]*)\\}/g, (_, name) => {
     const v = resolveParam(name, rowContext, queryParams);
@@ -118,9 +139,11 @@ async function fetchEndpoint(endpoint, queryParams, rowContext) {
     if (qs) url += (url.includes('?') ? '&' : '?') + qs;
   } else if (queryParams) {
     init.headers['Content-Type'] = 'application/json';
-    init.body = JSON.stringify(queryParams);
+    const payload = Object.fromEntries(Object.entries(queryParams).filter(([key]) =>
+      !endpoint.path.split('/').some(part => part === ':' + key || part === '{' + key + '}')));
+    init.body = JSON.stringify(payload);
   }
-  const res = await fetch(url, init);
+  const res = await fetch(url, { ...init, mode: 'same-origin', redirect: 'error' });
   const text = await res.text();
   let body;
   try { body = text ? JSON.parse(text) : null; }
@@ -138,7 +161,13 @@ const ROW_CONTEXT_KEY = Symbol('rowContext');
 function createRowContext() {
   const params = reactive({});
   const refreshTokens = reactive({});
+  const details = reactive(new Map());
+  watch(() => __previewNav.version, () => {
+    details.clear();
+    for (const key of Object.keys(params)) delete params[key];
+  }, { flush: 'sync' });
   return {
+    details,
     params,
     setParams(obj) {
       Object.assign(params, obj || {});
@@ -291,8 +320,8 @@ const ListWidget = {
     });
 
     const displayRows = computed(() => {
-      if (props.paginated) return rowsRef.value;
-      return rowsRef.value.slice(0, Number(props.maxRows) || 20);
+      const rows = previewRows(rowsRef.value);
+      return props.paginated ? rows : rows.slice(0, Number(props.maxRows) || 20);
     });
 
     const hasPrev = computed(() => page.value > 1);
@@ -378,13 +407,18 @@ const DetailWidget = {
       error.value = '';
       awaitingInput.value = false;
       try {
+        const version = __previewNav.version;
         const data = await fetchEndpoint(props.endpoint, {}, rowCtx);
+        if (version !== __previewNav.version) return;
         let r = data;
         if (props.resultKey && data && typeof data === 'object') {
           r = data[props.resultKey];
         }
         if (Array.isArray(r)) r = r[0];
         record.value = r;
+        if (rowCtx && String(props.endpoint.method || 'GET').toUpperCase() === 'GET') {
+          rowCtx.details.set(props.endpoint.path, r);
+        }
       } catch (e) {
         if (e.code === INPUT_PENDING) {
           awaitingInput.value = true;
@@ -491,8 +525,10 @@ const MarkdownWidget = {
 // ============================ ListPagedWidget ============================
 // Phase 9: full pagination 형태 (맨앞 / 이전 / 1~10 / 다음 / 맨뒤)
 const ListPagedWidget = {
-  props: ['title', 'endpoint', 'resultKey', 'perPage', 'columns'],
+  props: ['title', 'endpoint', 'resultKey', 'perPage', 'columns', 'rowClickable', 'widgetId'],
+  emits: ['row-click'],
   setup(props) {
+    const context = useRowContext();
     const rows = ref([]);
     const total = ref(0);
     const page = ref(1);
@@ -510,7 +546,7 @@ const ListPagedWidget = {
           page: p || page.value,
           perPage: effectivePerPage.value,
         };
-        const data = await fetchEndpoint(props.endpoint, qp);
+        const data = await fetchEndpoint(props.endpoint, qp, context);
         const packed = resolveRows(data, props.resultKey);
         rows.value = packed.rows;
         total.value = packed.total;
@@ -552,10 +588,14 @@ const ListPagedWidget = {
     const hasNext = computed(() => page.value < totalPages.value);
 
     onMounted(() => load(1));
-    watch(() => __previewNav.version, () => load(1));   // ★ v1.11.7
+    watch(() => __previewNav.version, () => load(1));
+    if (context) {
+      watch(() => JSON.stringify(context.params), () => load(1));
+      watch(() => context.refreshTokens[props.widgetId], v => { if (v) load(page.value); });
+    }
 
     return {
-      rows, total, page, effectivePerPage, totalPages, loading, error,
+      rows: computed(() => previewRows(rows.value)), total, page, effectivePerPage, totalPages, loading, error,
       effectiveColumns, hasPrev, hasNext, pageWindow,
       formatCell,
       reload: () => load(page.value),
@@ -594,7 +634,11 @@ const ListPagedWidget = {
             <tr v-else-if="!rows.length">
               <td :colspan="effectiveColumns.length || 1" class="text-center text-muted py-4">표시할 항목이 없습니다.</td>
             </tr>
-            <tr v-else v-for="(row, i) in rows" :key="row.id != null ? row.id : i">
+            <tr v-else v-for="(row, i) in rows" :key="row.id != null ? row.id : i"
+                :class="{ 'rt-clickable': rowClickable }" :tabindex="rowClickable ? 0 : undefined"
+                :role="rowClickable ? 'button' : undefined"
+                @click="rowClickable && $emit('row-click', row)"
+                @keyup.enter="rowClickable && $emit('row-click', row)">
               <td v-for="c in effectiveColumns" :key="c.name">{{ formatCell(row[c.name]) }}</td>
             </tr>
           </tbody>
@@ -735,7 +779,7 @@ const QueryFormWidget = {
 const FormDialogWidget = {
   props: [
     'title', 'endpoint', 'buttonLabel', 'buttonVariant',
-    'dialogTitle', 'fields', 'confirmBeforeSubmit', 'refreshTargetWidgetId',
+    'dialogTitle', 'fields', 'confirmBeforeSubmit', 'refreshTargetWidgetId', 'inline',
   ],
   setup(props) {
     const rowCtx = useRowContext();
@@ -745,23 +789,41 @@ const FormDialogWidget = {
     const error = ref('');
     const success = ref('');
 
+    const initial = computed(() => /^(PUT|PATCH)$/i.test(props.endpoint?.method)
+      ? rowCtx?.details.get(props.endpoint.path) : null);
     function reset() {
       for (const f of (props.fields || [])) {
-        values[f.name] = f.default != null ? f.default : '';
+        values[f.name] = (f.default === '' ? null : f.default) ?? initial.value?.[f.name] ?? '';
       }
       error.value = '';
       success.value = '';
     }
 
+    if (props.inline) reset();
+    watch(initial, (record, previous) => {
+      if (!record || (!props.inline && !open.value)) return;
+      for (const field of props.fields || []) {
+        const key = field.name;
+        if ((field.default == null || field.default === '') && values[key] === (previous?.[key] ?? '')) {
+          values[key] = record[key] ?? '';
+        }
+      }
+    });
+    // A delayed close from the previous save must never dismiss a newly opened form.
+    let closeTimer;
     function openDialog() {
+      clearTimeout(closeTimer);
       reset();
       open.value = true;
     }
     function closeDialog() {
+      if (submitting.value) return;
+      clearTimeout(closeTimer);
       open.value = false;
     }
 
     async function submit() {
+      if (submitting.value || success.value) return;
       error.value = '';
       for (const f of (props.fields || [])) {
         if (f.required && (values[f.name] == null || values[f.name] === '')) {
@@ -789,7 +851,7 @@ const FormDialogWidget = {
         // 성공 후 target widget refresh (보통 목록)
         if (rowCtx) rowCtx.bumpRefresh(props.refreshTargetWidgetId || null);
         // 짧은 딜레이 후 닫기
-        setTimeout(() => { open.value = false; }, 600);
+        closeTimer = setTimeout(() => { if (props.inline) reset(); else open.value = false; }, 600);
       } catch (e) {
         error.value = e.message || String(e);
       } finally {
@@ -800,14 +862,14 @@ const FormDialogWidget = {
     return { open, values, submitting, error, success, openDialog, closeDialog, submit };
   },
   template: \`<div class="form-dialog-widget">
-    <button :class="['btn', 'btn-' + (buttonVariant || 'primary')]" @click="openDialog">
+    <button v-if="!inline" :class="['btn', 'btn-' + (buttonVariant || 'primary')]" @click="openDialog">
       {{ buttonLabel || '실행' }}
     </button>
-    <div v-if="open" class="fd-backdrop" @click.self="closeDialog">
-      <div class="fd-modal">
+    <div v-if="inline || open" class="fd-backdrop" :class="{ 'fd-inline': inline }" @mousedown.self.prevent>
+      <div :class="inline ? 'card-body' : 'fd-modal'">
         <div class="fd-header">
           <h5 class="mb-0">{{ dialogTitle || buttonLabel || '' }}</h5>
-          <button class="fd-close" @click="closeDialog">&times;</button>
+          <button v-if="!inline" class="fd-close" @click="closeDialog" :disabled="submitting">&times;</button>
         </div>
         <div class="fd-body">
           <div v-for="f in (fields || [])" :key="f.name" class="fd-field">
@@ -829,9 +891,9 @@ const FormDialogWidget = {
           <div v-if="success" class="alert alert-success py-1 px-2 mt-2 mb-0" style="font-size:12px">{{ success }}</div>
         </div>
         <div class="fd-footer">
-          <button class="btn btn-sm btn-outline-secondary" @click="closeDialog" :disabled="submitting">취소</button>
+          <button v-if="!inline" class="btn btn-sm btn-outline-secondary" @click="closeDialog" :disabled="submitting">취소</button>
           <button :class="['btn', 'btn-sm', 'btn-' + (buttonVariant || 'primary')]"
-                  @click="submit" :disabled="submitting">
+                  @click="submit" :disabled="submitting || !!success">
             <span v-if="submitting">…</span>
             <span v-else>{{ buttonLabel || '실행' }}</span>
           </button>
@@ -842,7 +904,8 @@ const FormDialogWidget = {
 };
 
 // ============================ WIDGETS ============================
-const WIDGETS = { StatWidget, ListWidget, ListPagedWidget, DetailWidget, TextWidget, MarkdownWidget, QueryFormWidget, FormDialogWidget, RowContext };
+${visualPreview}
+const WIDGETS = { StatWidget, ListWidget, ListPagedWidget, DetailWidget, TextWidget, MarkdownWidget, QueryFormWidget, FormDialogWidget, RowContext, VisualWidget };
 `;
 
 export const WIDGET_PREVIEW_CSS = `
@@ -1100,6 +1163,7 @@ export const WIDGET_PREVIEW_CSS = `
   justify-content: center;
   padding: 1rem;
 }
+.fd-backdrop.fd-inline { position:static; display:block; width:auto; height:auto; padding:0; background:transparent; z-index:auto; }
 .fd-modal {
   background: #fff;
   border-radius: 8px;

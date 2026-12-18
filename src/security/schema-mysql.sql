@@ -39,3 +39,18 @@ CREATE TABLE IF NOT EXISTS aidot_sec_action_events (
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS aidot_sec_console_keys(key_id VARCHAR(64) PRIMARY KEY,ciphertext MEDIUMTEXT NOT NULL,ready TINYINT NOT NULL DEFAULT 0) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS aidot_sec_passkeys (
+  credential_hash CHAR(64) PRIMARY KEY, credential_id VARCHAR(1364) NOT NULL,
+  account_id VARCHAR(128) NOT NULL, user_handle CHAR(43) NOT NULL, rp_id VARCHAR(253) NOT NULL,
+  factor_id CHAR(36) NOT NULL, public_key VARCHAR(4096) NOT NULL, sign_count BIGINT UNSIGNED NOT NULL,
+  device_type VARCHAR(32) NOT NULL, backed_up TINYINT NOT NULL,
+  created_ms BIGINT NOT NULL, last_used_ms BIGINT NULL,
+  INDEX passkey_account (account_id, rp_id)
+) ENGINE=InnoDB DEFAULT CHARSET=ascii COLLATE=ascii_bin;
+CREATE TABLE IF NOT EXISTS aidot_sec_passkey_challenges (
+  token_hash CHAR(64) PRIMARY KEY, purpose VARCHAR(16) NOT NULL, challenge CHAR(43) NOT NULL,
+  origin VARCHAR(300) NOT NULL, expires_ms BIGINT NOT NULL, account_id VARCHAR(128),
+  session_id CHAR(36), session_version BIGINT, factor_id CHAR(36), user_handle CHAR(43),
+  INDEX passkey_expiry (expires_ms)
+) ENGINE=InnoDB DEFAULT CHARSET=ascii COLLATE=ascii_bin;

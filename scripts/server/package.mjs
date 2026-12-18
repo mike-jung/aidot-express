@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { licenseTrust } from '../../src/core/license/license.js';
 import { assertSecureNode } from '../../src/core/nodeSecurity.cjs';
 import path from 'node:path';
 import os from 'node:os';
@@ -14,9 +15,14 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const hash = b => crypto.createHash('sha256').update(b).digest('hex');
 const runtime = name => ['package.json', 'package-lock.json', 'LICENSE', 'NOTICE', '.env.example'].includes(name)
   || /^(src|lib|public|mci-server)\//.test(name)
-  || ['client/socket-rest.mjs', 'scripts/bxp-adapter.mjs', 'scripts/bxp-inspect.mjs', 'scripts/https-cert.mjs'].includes(name)
+  || ['client/socket-rest.mjs', 'client/bxp/axios-adapter.mjs', 'client/bxp/scope.mjs', 'scripts/bxp-adapter.mjs', 'scripts/bxp-inspect.mjs', 'scripts/https-cert.mjs'].includes(name)
   || name === 'scripts/startup-dependencies.mjs'
-  || /^scripts\/server\/(?:config|run|health)\.mjs$/.test(name);
+  || /^scripts\/server\/(?:config|run|health|db-choice|db-docker|enterprise-launch)\.mjs$/.test(name);
+// Full-only database setup and replication checks. The local MariaDB
+// verification fixture is Windows-specific and is never run on startup.
+const fullServerTool = (name, platform) => name === 'scripts/security-schema.mjs'
+  || name === 'scripts/server/ha-replication-tls.mjs'
+  || (platform === 'win32' && name === 'scripts/verify-replication-pqc.mjs');
 function isServerAsset(name,platform) {
   if (!name.startsWith("lib/admin/board/")) return true;
   const rel=name.slice("lib/admin/board/".length);
@@ -31,7 +37,7 @@ export function selectFiles(sourceRoot, edition, platform=process.platform) {
     const assets = verifyPublicAssets(sourceRoot, pkg.version, pkg.aidotEdition === 'public' && !fs.existsSync(path.join(sourceRoot, 'admin-client/dist-public')) ? 'dist' : 'dist-public'); scanEntries(sourceRoot, assets);
     files = [...all.filter(e => runtime(e.destination)), ...assets];
   } else {
-    files = walkFiles(sourceRoot).filter(n => runtime(n) && !forbiddenFullPath(n) && isServerAsset(n, platform)
+    files = walkFiles(sourceRoot).filter(n => (runtime(n) || fullServerTool(n, platform)) && !forbiddenFullPath(n) && isServerAsset(n, platform)
       && !/^mci-server\/samples\//.test(n) && !/\.(?:ts|tsx|map)$/.test(n)).map(n => ({ source:n, destination:n }));
     const assets = path.join(sourceRoot, 'admin-client/dist');
     const marker = JSON.parse(fs.readFileSync(path.join(assets, 'aidot-edition.json'), 'utf8'));
@@ -82,8 +88,19 @@ function manifest(directory) {
   }
   visit(directory); return result.sort((a,b)=>a.path.localeCompare(b.path));
 }
+// Shared by the standalone and both offline server builders.
+export function buildLicenseTrust(keyPath, policy) {
+  if (keyPath === undefined) {
+    if (policy !== undefined) throw Error('--license-policy requires --license-public-key');
+    return null;
+  }
+  const st=fs.lstatSync(keyPath);
+  if (!st.isFile() || st.size>4096) throw Error('Expected a regular ML-DSA-65 SPKI file');
+  return licenseTrust(fs.readFileSync(keyPath,'utf8'),policy);
+}
 export async function main(args=process.argv.slice(2)) {
   const { values } = parseArgs({args,options:{
+    'license-public-key':{type:'string'}, 'license-policy':{type:'string'},
     full:{type:'boolean'},platform:{type:'string',default:process.platform},plan:{type:'boolean'},
     'skip-console-build':{type:'boolean'},'winsw-file':{type:'string'},installer:{type:'boolean'},'output':{type:'string'},
     dependencies:{type:'string',default:'offline'}
@@ -94,7 +111,8 @@ export async function main(args=process.argv.slice(2)) {
   if (process.arch !== 'x64' && !values.plan) throw new Error('This release supports x64 builders only');
   const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));
   if (values.full && pkg.aidotEdition === 'public') throw new Error('Full sources are not present');
-  if (values.plan) { console.log(JSON.stringify({edition,platform,version:pkg.version,dependenciesMode,bundledNode:true,bundledNpm:true,files:selectFiles(root,edition,platform).map(e=>e.destination),electron:false},null,2)); return; }
+  const trust=buildLicenseTrust(values['license-public-key'],values['license-policy']);
+  if (values.plan) { console.log(JSON.stringify({edition,platform,licensePolicy:trust?.policy??'compatible',licenseKeyId:trust?.keyId,version:pkg.version,dependenciesMode,bundledNode:true,bundledNpm:true,files:selectFiles(root,edition,platform).map(e=>e.destination),electron:false},null,2)); return; }
   assertSecureNode();
   if (platform !== process.platform) throw new Error('Build on the target OS so native modules match Node.js; use Windows for win32 and Linux/WSL for linux');
   if (values.installer && platform !== 'win32') throw new Error('--installer requires a Windows builder with standalone NSIS installed');
@@ -117,6 +135,7 @@ export async function main(args=process.argv.slice(2)) {
     const runtimePkg=structuredClone(pkg);
     delete runtimePkg.main; delete runtimePkg.build; delete runtimePkg.devDependencies;
     runtimePkg.aidotEdition=edition;
+    if(trust) runtimePkg.aidotLicense=trust;
     runtimePkg.scripts={ start:'node scripts/server/run.mjs', 'server:configure':'node scripts/server/config.mjs', 'server:health':'node scripts/server/health.mjs' };
     fs.writeFileSync(path.join(app,'package.json'),JSON.stringify(runtimePkg,null,2)+'\n');
     const lock=JSON.parse(fs.readFileSync(path.join(app,'package-lock.json'),'utf8')); delete lock.packages[''].devDependencies;
@@ -143,7 +162,7 @@ export async function main(args=process.argv.slice(2)) {
     for(const n of platform==='win32'?['install.ps1','uninstall.ps1','common.ps1']:['install.sh','uninstall.sh','verify.py']) fs.copyFileSync(path.join(root,'scripts/server',n),path.join(deploy,n));
     const launcher=platform==='win32'?'start.ps1':'start.sh';
     fs.copyFileSync(path.join(root,'scripts/server',launcher),path.join(bundle,launcher));
-    if (platform==='win32') fs.copyFileSync(path.join(root,'scripts/server/start.cmd'),path.join(bundle,'start.cmd'));
+    if (platform==='win32') for(const launcher of ['start.cmd','setup-db.ps1','start-db-setup.cmd']) fs.copyFileSync(path.join(root,'scripts/server',launcher),path.join(bundle,launcher));
     if (platform==='linux') fs.chmodSync(path.join(bundle,launcher),0o755);
     if(platform==='win32') {
       const locked=JSON.parse(fs.readFileSync(path.join(root,'scripts/server/assets-lock.json'),'utf8')).winsw;

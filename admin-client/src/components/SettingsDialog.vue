@@ -18,12 +18,22 @@ import { useI18n } from '../composables/useI18n';
 import { useFormat } from '../composables/useFormat';
 import http from '../api/http';
 import HttpsSettings from './HttpsSettings.vue';
+import {useRouter} from 'vue-router';
+const reviewRouter=useRouter();
+import ProductLicense from '../views/ProductLicense.vue';
+import {useUiFlagsStore} from '../stores/uiFlags';
+const flags=useUiFlagsStore();
+const fullEdition=computed(()=>flags.enterpriseActive);
+function openReviewProtection(){
+  close();
+  reviewRouter.push({name:'security-review',query:{settings:'encryption'}});
+}
 import { useAuthStore } from '../stores/auth';
-import { useUiFlagsStore } from '../stores/uiFlags';   // ★ v1.14.6 — 빠져 있던 import (EAI 스위치가 쓰는 스토어)
+import FeatureSettings from './FeatureSettings.vue';   // ★ v1.14.6 — 빠져 있던 import (EAI 스위치가 쓰는 스토어)
 import { PREF_KEYS, readPref, writePref } from '../utils/prefs';
 
-const props = defineProps({ open: { type: Boolean, default: false } });
-const emit = defineEmits(['close', 'prefs-changed']);
+const props = defineProps({ featureFocus:String, open: { type: Boolean, default: false } });
+const emit = defineEmits(['close', 'prefs-changed', 'ai-tools']);
 
 const auth = useAuthStore();
 const { t, locale, locales, setLocale, resetLocale } = useI18n();
@@ -36,12 +46,14 @@ const tab = ref('account');
      · 검색 한 칸으로 설정 찾기 (설정이 늘수록 탭보다 검색이 빠르다)
      · 스위치·세그먼트 행: 제목 + 한 줄 설명 + 오른쪽 컨트롤 (한 행에 하나의 결정)
      · 바꾸면 바로 저장하고 "저장됨" 을 잠깐 보여 준다 (확인 버튼 없음)
-     · 접근성: role=dialog · aria-modal · aria-labelledby · 포커스 가두기 · Esc 닫기 · 닫으면 원래 자리로
+     · 접근성: role=dialog · aria-modal · aria-labelledby · 포커스 가두기 · 닫으면 원래 자리로
      · 배경은 옅은 유리(블ur) — 뒤 화면이 사라지지 않아 "잠깐 떠 있는 층" 으로 읽힌다
      · prefers-reduced-motion 을 존중해 애니메이션을 끈다 */
 const SECTIONS = [
   { key: 'account',   icon: 'bi-person-circle',    titleKey: 'set2.myAccount',   words: '계정 내 정보 비밀번호 password account 이메일 역할' },
   { key: 'display',   icon: 'bi-palette',          titleKey: 'set2.appearance',  words: '화면 테마 다크 라이트 밀도 언어 사이드바 theme dark density language' },
+  { key:'features',icon:'bi-toggles', titleKey:'set2.features',words:'AI 작업실 기능 관리 Ollama Gemma 연동 EAI MCI 백업 암호화 이중화 BXP 원격 로그 modules AI Studio',admin:true },
+  { key:'license',icon:'bi-key',titleKey:'productPermit.title',words:'제품 라이선스 갱신 등록 키 만료 전환 공개판 public enterprise license renewal',admin:true },
   { key: 'workspace', icon: 'bi-folder2-open',     titleKey: 'set2.workspace',   words: '작업 폴더 저장 위치 컨트롤러 서비스 SQL 시나리오 workspace folder 스키마 테이블 DB schema table' },
   { key: 'https', icon: 'bi-shield-lock', titleKey: 'httpsSettings.title', words: 'HTTPS TLS SSL certificate security', admin: true },
   { key: 'server',    icon: 'bi-hdd-network',      titleKey: 'set2.serverInfo',  words: '서버 버전 빌드 정보 version build' },
@@ -64,16 +76,9 @@ function flashSaved() {
   savedTimer = setTimeout(() => { savedAt.value = 0; }, 1600);
 }
 
-/* 포커스 가두기 + Esc — W3C Dialog 패턴 */
+/* 편집 중인 설정은 명시적으로 닫을 때까지 유지한다. */
 const dialogEl = ref(null);
 let lastFocused = null;
-/* Esc 는 창 전체에서 받는다 — 대화상자 안에 포커스가 없을 때도 닫히도록 (W3C Dialog 패턴) */
-function onWindowKey(e) { if (e.key === 'Escape' && props.open) { e.stopPropagation(); close(); } }
-watch(() => props.open, (v) => {
-  if (v) { window.addEventListener('keydown', onWindowKey, true); loadFeatures(); }
-  else window.removeEventListener('keydown', onWindowKey, true);
-});
-
 function trapTab(e) {
   if (e.key !== 'Tab' || !dialogEl.value) return;
   const items = [...dialogEl.value.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])')]
@@ -162,7 +167,7 @@ const builtAtText = computed(() => (server.value.builtAt
   : '개발 중 실행'));
 
 /* ---------------- 작업 폴더 (★ v1.12.0) ---------------- */
-const uiFlags = useUiFlagsStore();
+
 const ws = reactive({ loading: false, data: null, loadError: null, error: null, editing: false, dir: '', create: true, saving: false, savedNote: null });
 const isAdmin = computed(() => (auth.user?.role || '') === 'admin');
 async function loadWorkspace() {
@@ -207,56 +212,6 @@ async function saveSchema() {
   } catch (e) { sc.error = e?.response?.data?.message || e.message; }
   finally { sc.saving = false; }
 }
-/* ★ v1.13.3 — EAI(전문 연동) 메뉴 표시.
-     처음 쓰는 사람에게 "MCI 컨트롤러 생성" 은 무엇인지 알 수 없는 메뉴였다. 기본은 꺼 두고 여기서 켠다. */
-const eai = reactive({ loading: false, enabled: false, saving: false, note: '', savedNote: null, error: null });
-
-/* ★ v1.26.0 — 엔터프라이즈 기능 켜기/끄기 */
-const features = reactive({ data: { backup: false, secureColumns: false, ha: false }, saving: false, savedNote: '', error: '' });
-const featureItems = computed(() => ([
-  { key: 'backup',        label: t('menu.backup'),        note: t('set3.entBackup') },
-  { key: 'secureColumns', label: t('menu.secureColumns'), note: t('set3.entSecure') },
-  { key: 'ha',            label: t('menu.ha'),            note: t('set3.entHa') },
-]));
-
-async function loadFeatures() {
-  try { features.data = (await http.get('/api/admin/system/features')).data?.data || features.data; }
-  catch { /* 관리자가 아니면 못 읽는다 — 조용히 둔다 */ }
-}
-
-async function toggleFeature(key, on) {
-  features.saving = true; features.error = ''; features.savedNote = '';
-  try {
-    const r = await http.put('/api/admin/system/features', { [key]: on });
-    const d = r.data?.data || {};
-    features.data = { backup: !!d.backup, secureColumns: !!d.secureColumns, ha: !!d.ha };
-    /* .env 에 쓰므로 지금 화면에는 바로 반영되지 않는다 — 그 사실을 그대로 말해 준다 */
-    features.savedNote = t('set3.entSaved');
-  } catch (e) {
-    features.error = e?.response?.data?.message || String(e.message || e);
-  } finally { features.saving = false; }
-}
-
-async function loadEai() {
-  eai.loading = true;
-  try {
-    const d = (await http.get('/api/admin/config/eai')).data?.data || {};
-    eai.enabled = !!d.enabled; eai.note = d.noteKey ? t('designer.' + d.noteKey) : d.note || '';
-  } catch (e) { eai.error = e?.response?.data?.message || e.message; }
-  finally { eai.loading = false; }
-}
-async function toggleEai(next) {
-  eai.saving = true; eai.error = null; eai.savedNote = null;
-  try {
-    const d = (await http.put('/api/admin/config/eai', { enabled: next })).data?.data || {};
-    eai.enabled = !!d.enabled;
-    eai.savedNote = t('set2.eaiSaved');
-    await uiFlags.load();
-    flashSaved();
-  } catch (e) { eai.error = e?.response?.data?.message || e.message; eai.enabled = !next; }
-  finally { eai.saving = false; }
-}
-
 const scWarnSample = computed(() => !!sc.name.trim() && sc.name.trim() === (sc.data?.sampleSchema || ''));
 
 const wsTotal = computed(() => (ws.data?.folders || []).reduce((n, f) => n + (f.count || 0), 0));
@@ -272,11 +227,11 @@ function wsKindLabel(kind) {
 /* 열릴 때마다 초기 상태로 */
 watch(() => props.open, async (v) => {
   if (v) {
-    tab.value = 'account'; query.value = ''; resetPwd();
+    query.value = ''; tab.value = props.featureFocus && isAdmin.value ? (props.featureFocus==='license'?'license':'features') : 'account'; resetPwd();
     lastFocused = document.activeElement;
     await loadWorkspace();
     await loadSchema();
-    await loadEai();
+
     await nextTick();
     dialogEl.value?.querySelector('input, button')?.focus();
   } else if (lastFocused?.focus) {
@@ -287,10 +242,10 @@ watch(() => props.open, async (v) => {
 function close() { emit('close'); }
 </script>
 <template>
-  <!-- ★ v1.12.0 — 설정: 왼쪽 섹션 목록 + 검색 + 즉시 저장. 유리 배경 · 포커스 가두기 · Esc 로 닫기 -->
+  <!-- ★ v1.12.0 — 설정: 왼쪽 섹션 목록 + 검색 + 즉시 저장. 유리 배경 · 포커스 가두기 -->
   <Teleport to="body">
     <div v-if="open" class="settings-layer" @keydown="trapTab">
-      <div class="settings-scrim" @mousedown="close"></div>
+      <div class="settings-scrim" @mousedown.prevent aria-hidden="true"></div>
 
       <div ref="dialogEl" class="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
         <!-- 헤더: 제목 + 검색 + 닫기 -->
@@ -479,48 +434,10 @@ function close() { emit('close'); }
                 </label>
               </div>
 
-              <!-- ★ v1.13.3 — EAI(전문 연동) 메뉴 표시. 처음 쓰는 사람에게는 무엇인지 알 수 없는 메뉴라 기본은 꺼짐 -->
-              <hr class="my-3" />
-              <div class="d-flex align-items-start gap-2">
-                <div class="form-check form-switch mb-0">
-                  <input id="eaiMenu" class="form-check-input" type="checkbox"
-                         :checked="eai.enabled" :disabled="!isAdmin || eai.saving"
-                         @change="toggleEai($event.target.checked)" />
-                </div>
-                <div class="flex-grow-1">
-                  <label class="form-label mb-0 fw-semibold" for="eaiMenu">{{ t('set2.eaiTitle') }}</label>
-                  <p class="small text-secondary mb-1">{{ eai.note || t('set2.eaiNote') }}</p>
-                  <p v-if="!isAdmin" class="small text-secondary mb-0">{{ t('set2.wsAdminOnly') }}</p>
-                  <p v-if="eai.savedNote" class="small text-success mb-0"><i class="bi bi-check2-circle me-1"></i>{{ eai.savedNote }}</p>
-                  <p v-if="eai.error" class="small text-danger mb-0">{{ eai.error }}</p>
-                </div>
-              </div>
-
-              <!-- ★ v1.26.0 — 엔터프라이즈 메뉴 (백업/복원 · DB 컬럼 암호화 · 이중화).
-                   모든 설치에 필요한 것이 아니라 기본은 감춤이다. 여기서 켜면 메뉴에 나타난다.
-                   EAI 와 같은 방식으로 .env 에 쓰므로 **서버를 다시 켜야** 적용된다. -->
-              <hr class="my-3" />
-              <div class="mb-2">
-                <label class="form-label mb-0 fw-semibold">{{ t('set3.entTitle') }}</label>
-                <p class="small text-secondary mb-2">{{ t('set3.entNote') }}</p>
-              </div>
-              <div v-for="f in featureItems" :key="f.key" class="d-flex align-items-start gap-2 mb-2">
-                <div class="form-check form-switch mb-0">
-                  <input :id="'feat-' + f.key" class="form-check-input" type="checkbox"
-                         :checked="features.data[f.key]" :disabled="!isAdmin || features.saving"
-                         @change="toggleFeature(f.key, $event.target.checked)" />
-                </div>
-                <div class="flex-grow-1">
-                  <label class="form-label mb-0" :for="'feat-' + f.key">{{ f.label }}</label>
-                  <p class="small text-secondary mb-0">{{ f.note }}</p>
-                </div>
-              </div>
-              <p v-if="!isAdmin" class="small text-secondary mb-0">{{ t('set2.wsAdminOnly') }}</p>
-              <p v-if="features.savedNote" class="small text-success mb-0">
-                <i class="bi bi-check2-circle me-1"></i>{{ features.savedNote }}
-              </p>
-              <p v-if="features.error" class="small text-danger mb-0">{{ features.error }}</p>
             </div>
+            <ProductLicense v-else-if="tab === 'license' && isAdmin" embedded @saved="flashSaved" />
+            <FeatureSettings v-else-if="tab === 'features' && isAdmin" :focus-key="featureFocus"
+                    @saved="flashSaved" @ai-tools="emit('ai-tools')" />
 
             <!-- ── 작업 폴더 (★ v1.12.0) ── -->
             <div v-else-if="tab === 'workspace'">
@@ -659,7 +576,12 @@ function close() { emit('close'); }
               </template>
             </div>
 
-            <HttpsSettings v-else-if="tab === 'https' && isAdmin" />
+            <template v-else-if="tab === 'https' && isAdmin">
+              <button v-if="fullEdition" class="btn btn-outline-primary mb-3" type="button" @click="openReviewProtection">
+                <i class="bi bi-shield-lock me-1"></i>{{ t('menu.securityReview') }} · {{ t('menu.secureColumns') }}
+              </button>
+              <HttpsSettings />
+            </template>
 
             <!-- ── 서버 정보 ── -->
             <div v-else>
@@ -667,7 +589,7 @@ function close() { emit('close'); }
               <dl class="row mb-0 small">
                 <dt class="col-4 col-sm-3 text-secondary fw-normal">{{ t('account.version') }}</dt>
                 <dd class="col-8 col-sm-9 fw-semibold">
-                  v{{ server.version }}
+                  {{ fullEdition ? 'Enterprise' : 'Public' }} · v{{ server.version }}
                   <span v-if="server.channel && server.channel !== 'release'"
                         class="badge bg-secondary ms-1">{{ server.channel }}</span>
                 </dd>
@@ -683,7 +605,8 @@ function close() { emit('close'); }
 
         <footer class="s-foot">
           <span v-if="tab === 'https'" class="small text-secondary"><i class="bi bi-shield-lock me-1"></i>{{ t('httpsSettings.save') }} · {{ t('httpsSettings.restartApp') }}</span>
-          <span v-else class="small text-secondary"><i class="bi bi-lightning-charge me-1"></i>{{ t('set2.instantSave') }}</span>
+          <span v-else-if="tab==='license'" class="small text-secondary">{{locale==='ko'?'서버 관리자 전용':'Server administrators only'}}</span>
+            <span v-else class="small text-secondary"><i class="bi bi-lightning-charge me-1"></i>{{ t('set2.instantSave') }}</span>
           <button class="btn btn-sm btn-secondary" @click="close">{{ t('common.close') }}</button>
         </footer>
       </div>

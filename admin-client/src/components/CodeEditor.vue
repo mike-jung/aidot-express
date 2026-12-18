@@ -1,7 +1,7 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue';
 import { EditorState } from '@codemirror/state';
-import { EditorView, keymap, lineNumbers, highlightActiveLine } from '@codemirror/view';
+import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { javascript } from '@codemirror/lang-javascript';
 import { sql } from '@codemirror/lang-sql';
@@ -20,7 +20,7 @@ let view = null;
 let internalChange = false;
 
 function langExt(lang) {
-  return lang === 'sql' ? sql() : javascript();
+  return lang === 'sql' ? sql() : javascript({jsx:lang==='jsx'});
 }
 
 function makeState(doc) {
@@ -28,6 +28,7 @@ function makeState(doc) {
     doc,
     extensions: [
       lineNumbers(),
+      ...(props.readonly ? [drawSelection()] : []),
       history(),
       highlightActiveLine(),
       syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
@@ -68,6 +69,12 @@ onBeforeUnmount(() => {
   view?.destroy();
   view = null;
 });
+
+function selectRange(from, to) {
+  if (!view || from < 0 || to > view.state.doc.length) return;
+  view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
+}
+defineExpose({ selectRange });
 </script>
 
 <template>

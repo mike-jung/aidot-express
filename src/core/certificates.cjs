@@ -24,7 +24,8 @@ function ipHosts(value) {
   return normalizeHosts([...ips, 'localhost', '127.0.0.1', '::1']);
 }
 /** Sign independent server keys with a single ephemeral site CA. Only public CA bytes leave this function. */
-async function issueCertificates(hostGroups, days, commonNames = [], replicationIpAliases = [], authority) {
+async function issueCertificates(hostGroups, days, commonNames = [], replicationIpAliases = [], authority, purposes = []) {
+  if (!Array.isArray(purposes) || purposes.some(p => !['server','client'].includes(p))) throw new Error('Unexpected certificate purpose');
   hostGroups = hostGroups.map(normalizeHosts);
   days = Number(days);
   if (!Number.isInteger(days) || days < 1 || days > 365) throw new Error('Certificate lifetime must be an integer between 1 and 365 days');
@@ -66,7 +67,7 @@ async function issueCertificates(hostGroups, days, commonNames = [], replication
       publicKey: serverKeys.publicKey, signingKey: caKeys.privateKey, signingAlgorithm: algorithm, notBefore, notAfter,
       extensions: [new x509.BasicConstraintsExtension(false, undefined, true),
         new x509.KeyUsagesExtension(x509.KeyUsageFlags.digitalSignature | x509.KeyUsageFlags.keyEncipherment, true),
-        new x509.ExtendedKeyUsageExtension(['1.3.6.1.5.5.7.3.1']),
+        new x509.ExtendedKeyUsageExtension([purposes[index] === 'client' ? '1.3.6.1.5.5.7.3.2' : '1.3.6.1.5.5.7.3.1']),
         new x509.SubjectAlternativeNameExtension(names),
         await x509.SubjectKeyIdentifierExtension.create(serverKeys.publicKey, false, webcrypto),
         await x509.AuthorityKeyIdentifierExtension.create(caKeys.publicKey, false, webcrypto)],

@@ -35,8 +35,21 @@
  */
 import transport from './core/transport.cjs';
 import fs from 'node:fs';
+import { isIP } from 'node:net';
+import { networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { dumpHungProcess } from './hangDump.js';
+
+// Probe the app's own listener, never a DNS target or a remote HA peer.
+export function localProbeHost(bind) {
+  const family = isIP(bind);
+  if (!family || bind === '0.0.0.0') return '127.0.0.1';
+  if (bind === '::') return '::1';
+  if (bind === '::1' || (family === 4 && bind.startsWith('127.'))) return bind;
+  const local = Object.values(networkInterfaces()).some(list =>
+    list?.some(({ address }) => address === bind));
+  return local ? bind : '127.0.0.1';
+}
 
 export const WATCHDOG_DEFAULTS = Object.freeze({
   enabled: true,
@@ -250,7 +263,7 @@ export class Watchdog {
   _probe() {
     return new Promise((resolve) => {
       const req = transport.localRequest(this.sup.transport, {
-        host: '127.0.0.1', port: this.sup.mainPort, path: '/health/live', method: 'GET',
+        host: this.sup.probeHost ?? '127.0.0.1', port: this.sup.mainPort, path: '/health/live', method: 'GET',
         timeout: this.cfg.timeoutMs, agent: false,
       }, (res) => {
         res.resume();

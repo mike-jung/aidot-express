@@ -1,6 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import tls from 'node:tls';
+// MariaDB exposes read_only as either a boolean integer or an enum.
+// An unknown result proves neither a writable primary nor a fenced replica.
+export function databaseReadOnly(value) {
+  switch (value) {
+    case 0: case '0': case 'OFF': return false;
+    case 1: case '1': case 'ON': case 'NO_LOCK': case 'NO_LOCK_NO_ADMIN': return true;
+    default: throw new Error('Database read-only state is unknown');
+  }
+}
 export function databaseTls(caFile){
   if(!path.isAbsolute(caFile)||!fs.statSync(caFile).isFile()||fs.statSync(caFile).size>1048576)throw Error('DB_TLS_CA_FILE must be an absolute CA file');
   // Configuration normalization traverses objects. Keep PEM as text so a
@@ -13,6 +22,10 @@ export function verifiedDatabaseTls(config){
     checkServerIdentity:(_host,cert)=>tls.checkServerIdentity(config.db.host,cert)};
 }
 export function validateSecurityProfile(config){
+  if(config.identity?.explicitOperations && !config.identity.enabled)throw Error('OPERATIONS_ADMIN_MFA_REQUIRED');
+  if(config.identity?.passkeyOrigin && (!config.identity.enabled || !config.identity.required))
+    throw Error('PASSKEY_REQUIRES_MANDATORY_IDENTITY');
+  if(config.env==='production' && process.env.NODE_TLS_REJECT_UNAUTHORIZED==='0')throw Error('PRODUCTION_TLS_VERIFICATION_REQUIRED');
   if(config.identity?.required&&!config.identity.enabled)throw Error('REQUIRED_IDENTITY_SECURITY_DISABLED');
   if(config.identity?.enabled){
     if(!['mariadb','mysql'].includes(config.db.type)||config.db.fallbackToSqlite!==false)throw Error('IDENTITY_REQUIRES_SQL_WITHOUT_FALLBACK');

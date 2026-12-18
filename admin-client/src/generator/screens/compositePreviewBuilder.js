@@ -1,3 +1,5 @@
+import { previewSource, previewClick, previewVisual } from '../widget-templates/visualWidgets.js';
+import { columnClasses, gridGap } from './responsiveLayout.js';
 /**
  * compositePreviewBuilder — Composite 화면을 iframe srcdoc 으로 빌드.
  *
@@ -18,6 +20,7 @@
  *   - 템플릿이 row/widget 그리드 렌더
  */
 import { WIDGET_PREVIEW_CODE, WIDGET_PREVIEW_CSS } from '../widget-templates/previewRuntimes.js';
+import { fileTransferMarkup, hasFileTransfer, transferPreview } from '../widget-templates/fileTransfer.js';
 import { fakeRowsFor, extractResourceName } from './previewMocks.js';
 
 /* ★ v1.11.7 — Vue 를 CDN 이 아니라 이 서버(public/vendor)에서 가져온다. 인터넷이 없는 병원망에서 미리보기가
@@ -25,7 +28,7 @@ import { fakeRowsFor, extractResourceName } from './previewMocks.js';
 const VUE_CDN = '/public/vendor/vue.esm-browser.prod.js';
 
 export function buildCompositePreviewDoc({ spec, skinCss = '', title = 'Preview', authToken = '' } = {}) {
-  const tokenScript = authToken ? `<script>window.__previewToken=${JSON.stringify(String(authToken))};</script>` : '';   // ★ v1.11.7
+  const tokenScript = authToken ? `<script>window.__previewToken=${JSON.stringify(String(authToken)).replaceAll('<', '\\u003c')};</script>` : '';   // ★ v1.11.7
   // Phase 32 (patch-11): spec 이 null/undefined 거나 rows 가 없으면 친절한 placeholder.
   //  이전에는 `spec.rows.length` 가 null-deref 으로 "Cannot read properties of null (reading 'rows')" 에러.
   if (!spec || typeof spec !== 'object') {
@@ -65,6 +68,7 @@ import { createApp, ref, computed, reactive, inject, provide, watch, onMounted, 
 
 // ---- Widget components (inlined) ----
 ${WIDGET_PREVIEW_CODE}
+${hasFileTransfer({screens:[spec]}) ? transferPreview+'\nWIDGETS.FileTransferWidget=FileTransferWidget;' : ''}
 
 // ---- Mock data ----
 ${mockSetup || '// (no mock refs needed)'}
@@ -86,7 +90,7 @@ const App = {
     //  queryForm 과 결과 widget 이 다른 row 에 있어도 params 가 공유됨.
     provide(ROW_CONTEXT_KEY, createRowContext());
     return {
-      __previewNavigate,
+      __previewNavigate, screenSearch, runButton,
       ${ctx.exposedBindings.join(',\n      ') || '_noop: true'}
     }
   },
@@ -110,7 +114,7 @@ function __previewNavigate(target, params, row) {
          그 과정에서 백슬래시가 먹혀 매칭이 어긋난다(실제로 값이 안 풀리고
          'row.id' 문자열이 그대로 넘어갔다). 문자열 조작이면 그 문제가 없다. */
     const sv = String(v);
-    resolved[k] = sv.indexOf('row.') === 0 ? row?.[sv.slice(4)] : v;
+    resolved[k] = sv.indexOf('row.') === 0 ? (row ?? __previewNav.params)?.[sv.slice(4)] : v;
   }
   // 전체 앱 미리보기(iframe 부모)가 듣고 있으면 그쪽이 실제로 화면을 바꾼다
   try {
@@ -186,12 +190,12 @@ function buildPreviewContext(spec) {
    *  exposeBindings 로 setup() 에서 return → template 에서 widget 의 :endpoint="w_xxx" 로 참조.
    */
   function declareEndpoint(widget) {
-    const s = widget.source;
+    const s = previewSource(widget, [spec]);
     if (!s || s.type !== 'endpoint' || !s.path) return null;
     const name = 'ep_' + String(widget.id).replace(/[^a-zA-Z0-9_]/g, '_');
     const ep = { method: s.method || 'GET', path: s.path };
     if (s.resultKey) ep.resultKey = s.resultKey;
-    mockDeclarations.push(`const ${name} = ${JSON.stringify(ep)}`);
+    mockDeclarations.push(`const ${name} = ${JSON.stringify(ep).replaceAll('<', '\\u003c')}`);
     exposedBindings.add(name);
     widgetEndpoints.set(widget.id, name);
     return name;
@@ -368,19 +372,18 @@ function buildTemplate(spec, ctx) {
     const rStyle = row.style || {};
     // Phase 31 (patch-10): rowContext 는 App.setup() 에서 composite-level 로 provide.
     //  따라서 row 는 단순 <div> — queryForm 과 결과 widget 이 다른 row 에 있어도 params 공유.
-    const rowStyleStr = `gap:${rStyle.gap ?? 16}px; padding:${rStyle.padding ?? 0}px; background-color:${rStyle.bgColor || 'transparent'}`;
+    const rowStyleStr = `${gridGap(rStyle.gap)}; padding:${rStyle.padding ?? 0}px; background-color:${rStyle.bgColor || 'transparent'}`;
     lines.push(`  <div class="row" style="${rowStyleStr}">`);
     // Phase 32 (patch-11): row.widgets 와 row.widths 도 방어적 guard.
     const widgets = Array.isArray(row.widgets) ? row.widgets : [];
-    const widths = Array.isArray(row.widths) ? row.widths : [];
     for (let i = 0; i < widgets.length; i++) {
       const widget = widgets[i];
-      const width = widths[i] || 12;
+      const column = columnClasses(row, i);
       const binding = ctx.widgetBindings.get(widget.id)
         || { primary: 'null', rowsExpr: '[]', loading: 'false', error: "''" };
       const endpointVar = ctx.widgetEndpoints?.get(widget.id) || null;
       const widgetStyle = widgetStyleAttr(widget);
-      lines.push(`    <div class="col-md-${width}" ${widgetStyle}>`);
+      lines.push(`    <div class="${column}" ${widgetStyle}>`);
       lines.push(`      ${widgetMarkup(widget, binding, endpointVar)}`);
       lines.push('    </div>');
     }
@@ -413,19 +416,10 @@ function widgetStyleAttr(widget) {
  *  한 화면 미리보기에는 갈 곳이 없다. 조용히 아무 일도 안 일어나면
  *  사용자는 설정이 틀렸다고 오해하므로 **무슨 일이 일어날지 말해 준다.**
  */
-function previewRowClickAttrs(widget) {
-  const rc = widget?.onRowClick;
-  if (!rc || rc.action !== 'navigate' || !rc.target) return '';
-  // 템플릿 속성 안에 들어가므로 큰따옴표를 쓸 수 없다 — 작은따옴표 JSON 으로 만든다
-  const pairs = Object.entries(rc.params || {})
-    .filter(([, v]) => v)
-    .map(([k, v]) => `${k}: '${String(v).replace(/'/g, "")}'`)
-    .join(', ');
-  const target = String(rc.target).replace(/'/g, '');
-  return ` :row-clickable="true" @row-click="(row) => __previewNavigate('${target}', { ${pairs} }, row)"`;
-}
-
 function widgetMarkup(widget, binding, endpointVar) {
+  if(widget.kind==='fileTransfer')return fileTransferMarkup(widget);
+  const visual = previewVisual(widget, endpointVar, binding);
+  if (visual) return visual;
   const title = widget.title || '';
   const cfg = widget.config || {};
   const s = widget.source;
@@ -451,9 +445,9 @@ function widgetMarkup(widget, binding, endpointVar) {
     case 'list':
       if (hasEndpoint) {
         const maxRows = Number(cfg.maxRows) || 20;
-        return `<ListWidget title=${attr(title)} :endpoint="${endpointVar}" ${resultKeyAttr} ${paginatedAttr} :max-rows="${maxRows}" ${widgetIdAttr}${previewRowClickAttrs(widget)} />`;
+        return `<ListWidget title=${attr(title)} :endpoint="${endpointVar}" ${resultKeyAttr} ${paginatedAttr} :max-rows="${maxRows}" ${widgetIdAttr}${previewClick(widget)} />`;
       }
-      return `<ListWidget title=${attr(title)} :rows="${binding.rowsExpr}" :loading="${binding.loading}" :error="${binding.error}" :max-rows="${Number(cfg.maxRows) || 5}"${previewRowClickAttrs(widget)} />`;
+      return `<ListWidget title=${attr(title)} :rows="${binding.rowsExpr}" :loading="${binding.loading}" :error="${binding.error}" :max-rows="${Number(cfg.maxRows) || 5}"${previewClick(widget)} />`;
 
     case 'listPaged':
       if (hasEndpoint) {
@@ -461,7 +455,7 @@ function widgetMarkup(widget, binding, endpointVar) {
         const columnsAttr = (Array.isArray(cfg.columns) && cfg.columns.length)
           ? `:columns='${JSON.stringify(cfg.columns).replace(/'/g, "\\'")}'`
           : '';
-        return `<ListPagedWidget title=${attr(title)} :endpoint="${endpointVar}" ${resultKeyAttr} :per-page="${perPage}" ${columnsAttr} ${widgetIdAttr} />`;
+        return `<ListPagedWidget title=${attr(title)} :endpoint="${endpointVar}" ${resultKeyAttr} :per-page="${perPage}" ${columnsAttr} ${widgetIdAttr}${previewClick(widget)} />`;
       }
       return `<ListPagedWidget title=${attr(title)} :endpoint="null" :per-page="${Number(cfg.perPage) || 10}" />`;
 
@@ -477,15 +471,9 @@ function widgetMarkup(widget, binding, endpointVar) {
       }
       return `<TextWidget label=${attr(title)} :value="${binding.primary}" format=${attr(cfg.format || 'auto')} />`;
 
-    case 'markdown': {
-      const body = String(cfg.body || '');
-      if (!body) return '<MarkdownWidget body="" />';
-      return `<MarkdownWidget :body='${JSON.stringify(body).replace(/'/g, "\\'")}' />`;
-    }
-
     // Phase 31 (patch-10): 새 widget kinds
     case 'queryForm': {
-      const fieldsJson = JSON.stringify(cfg.fields || []).replace(/'/g, "\\'");
+      const fieldsJson = JSON.stringify(cfg.fields || []).replace(/&/g,'&amp;').replace(/'/g,'&#39;').replace(/</g,'&lt;');
       const submitLabel = cfg.submitLabel || '조회';
       const targetId = cfg.targetWidgetId || '';
       // Phase 32 (patch-11): endpointHint 가 있으면 "METHOD /path" 힌트 카드 헤더에 표시.
@@ -493,15 +481,16 @@ function widgetMarkup(widget, binding, endpointVar) {
       return `<QueryFormWidget title=${attr(title)} :fields='${fieldsJson}' submit-label=${attr(submitLabel)} target-widget-id=${attr(targetId)} ${hintAttr} />`;
     }
 
+    case 'form':
     case 'formDialog': {
-      const fieldsJson = JSON.stringify(cfg.fields || []).replace(/'/g, "\\'");
+      const fieldsJson = JSON.stringify(cfg.fields || []).replace(/&/g,'&amp;').replace(/'/g,'&#39;').replace(/</g,'&lt;');
       const btnLabel = cfg.buttonLabel || '실행';
       const btnVariant = cfg.buttonVariant || 'primary';
       const dlgTitle = cfg.dialogTitle || title || btnLabel;
       const confirm = !!cfg.confirmBeforeSubmit;
       const refreshId = cfg.refreshTargetWidgetId || '';
       const endpointAttr = hasEndpoint ? `:endpoint="${endpointVar}"` : '';
-      return `<FormDialogWidget title=${attr(title)} ${endpointAttr} button-label=${attr(btnLabel)} button-variant=${attr(btnVariant)} dialog-title=${attr(dlgTitle)} :fields='${fieldsJson}' :confirm-before-submit="${confirm}" refresh-target-widget-id=${attr(refreshId)} />`;
+      return `<FormDialogWidget :inline="${widget.kind==='form'}" title=${attr(title)} ${endpointAttr} button-label=${attr(btnLabel)} button-variant=${attr(btnVariant)} dialog-title=${attr(dlgTitle)} :fields='${fieldsJson}' :confirm-before-submit="${confirm}" refresh-target-widget-id=${attr(refreshId)} />`;
     }
 
     default:
@@ -521,7 +510,7 @@ function varDecl(v) {
 }
 
 function escapeBackticks(s) {
-  return String(s).replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
+  return String(s).replaceAll('\\', '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
 }
 
 function escapeHtml(s) {
@@ -579,14 +568,14 @@ html, body {
 }
 
 /* Widget 공통 style 변수로부터 카드 스타일 적용 */
-.composite-view [class^="col-md-"] > * {
+.composite-view [class*="col-md-"] > * {
   box-shadow: var(--w-shadow, 0 1px 3px rgba(0,0,0,0.04));
   background: var(--w-bg, #fff);
   border: 1px solid var(--w-border, #e4e6ef);
   border-radius: 8px;
   overflow: hidden;
 }
-.composite-view [class^="col-md-"] .card-body {
+.composite-view [class*="col-md-"] .card-body {
   padding: var(--w-padding, 14px) 16px;
 }
 `;

@@ -50,12 +50,12 @@ export function baseServiceEnv({ dataDir, normalizedHosts, port, controlPort, bi
     AUTH_ACCESS_SECRET: randomBytes(48).toString('hex'), AUTH_COOKIE_SECURE: 'true', AUTH_COOKIE_SAMESITE: 'lax',
     AUTH_SIGNUP_OPEN: 'false', ADMIN_SIGNUP_OPEN: 'false',
     ADMIN_INITIAL_USERNAME: process.env.ADMIN_INITIAL_USERNAME || 'admin', ADMIN_INITIAL_PASSWORD: process.env.ADMIN_INITIAL_PASSWORD || '',
-    ADMIN_GENERATE_INITIAL_PASSWORD: process.env.ADMIN_GENERATE_INITIAL_PASSWORD || 'false',
+    ADMIN_GENERATE_INITIAL_PASSWORD: 'true',
     CONSOLE_ACCESS: process.env.CONSOLE_ACCESS || 'all', CORS_ORIGIN: '', TRUST_PROXY: 'false', ALLOWED_HOSTS: [...new Set([...normalizedHosts.map(h => isIP(h) === 6 ? '[' + h + ']' : h), 'localhost', '127.0.0.1', '[::1]'])].join(','),
-    HA_ENABLED: 'false', HA_MODE: 'standalone', MCI_ENABLED: 'false', SECURE_ENABLED: 'false'
+    HA_ENABLED: 'false', HA_MODE: 'standalone', MCI_ENABLED: 'false', SECURE_ENABLED: 'auto', SECURE_MODE: 'kms'
   };
 }
-export async function configure({ dataDir, hosts, ip, port = 7901, controlPort = 7902, bind = '127.0.0.1', database = 'sqlite' }) {
+export async function configure({ dataDir, hosts, ip, port = 7901, controlPort = 7902, bind = '127.0.0.1', database = 'sqlite', dbSetup }) {
   dataDir = absoluteDirectory(dataDir);
   const relative = path.relative(appRoot, dataDir);
   if (!relative || (!relative.startsWith('..' + path.sep) && !path.isAbsolute(relative))) throw new Error('Keep service data outside the application directory');
@@ -65,8 +65,17 @@ export async function configure({ dataDir, hosts, ip, port = 7901, controlPort =
   if (ip && hosts) throw new Error('Choose either --ip or --hosts.');
   const auto = !ip && !hosts ? managed.hardwareHosts(bind) : null;
   const normalizedHosts = auto?.hosts || (ip ? certificates.ipHosts(ip) : certificates.normalizeHosts(hosts));
-  if (fs.existsSync(dataDir) && fs.readdirSync(dataDir).length) throw new Error('Initialization requires an empty data directory; existing settings and data are preserved');
-  const env = baseServiceEnv({ dataDir, normalizedHosts, port, controlPort, bind, database });
+  const entries=fs.existsSync(dataDir)?fs.readdirSync(dataDir):[];
+  if(entries.some(name=>name!=='db-docker'||!dbSetup)) throw new Error('Initialization requires an empty data directory; existing settings and data are preserved');
+  let dbEnv;
+  if(dbSetup){
+    const {getDatabasePlan,prepareDatabase,DatabaseSetupError}=await import('./db-choice.mjs');
+    const plan=await getDatabasePlan(dbSetup);
+    if(entries.length && plan.mode!=='docker')throw new DatabaseSetupError('이 경로에는 Docker 설치 기록이 있습니다. Docker로 다시 시도하거나 새 데이터 경로를 지정하세요.');
+    dbEnv=await prepareDatabase(plan,{dataDir,offline:dbSetup.offline,ports:[port,controlPort]});
+    database=dbEnv.DB_TYPE;
+  }
+  const env = {...baseServiceEnv({ dataDir, normalizedHosts, port, controlPort, bind, database }),...dbEnv};
   const envFile = path.join(dataDir, '.env');
   // Validate and round-trip all values before touching the data directory.
   // Alternative quote delimiters preserve apostrophes and Windows backslashes.
@@ -102,6 +111,9 @@ export async function ensureServiceConfig(options) {
     await configure({ ...options, dataDir });
     return { ...readServiceConfig(dataDir), created: true };
   }
+  if (options.dbSetup?.configFile!==undefined) {
+    throw new Error('[DB_SETUP] 기존 서버 설정을 그대로 유지했습니다. 새 설치에는 비어 있는 데이터 경로를 지정하세요.');
+  }
   let cfg=readServiceConfig(dataDir);
   if (await managed.refreshManaged(cfg)) cfg=readServiceConfig(dataDir);
   // HA has a shared client origin and exports its own profile during role installation.
@@ -111,15 +123,15 @@ export async function ensureServiceConfig(options) {
 export async function main(args = process.argv.slice(2)) {
   const { values } = parseArgs({ args, options: {
     'data-dir': { type: 'string' }, hosts: { type: 'string' }, port: { type: 'string' }, 'control-port': { type: 'string' },
-    bind: { type: 'string' }, ip: { type: 'string' }, database: { type: 'string' }, check: { type: 'boolean' }
+    bind: { type: 'string' }, ip: { type: 'string' }, database: { type: 'string' }, 'db-config': {type:'string'}, check: { type: 'boolean' }
   } });
   if (values.check) {
     const cfg = readServiceConfig(values['data-dir']);
     const tls = transport.prepareTls(transport.tlsFromEnv(cfg.env), cfg.dataDir);
     console.log(JSON.stringify({ envFile: cfg.envFile, url: cfg.url, certificate: tls.certificate }, null, 2));
   } else {
-    console.log(JSON.stringify(await configure({ dataDir: values['data-dir'], hosts: values.hosts, ip: values.ip, port: values.port, controlPort: values['control-port'], bind: values.bind, database: values.database }), null, 2));
-    console.log('Trust only ca.crt on client devices. Edit .env for your database and network. Start the server, then read initial-admin-credentials.json locally and change the initial password.');
+    console.log(JSON.stringify(await configure({ dataDir: values['data-dir'], hosts: values.hosts, ip: values.ip, port: values.port, controlPort: values['control-port'], bind: values.bind, dbSetup: {database:values.database,configFile:values['db-config'],offline:fs.existsSync(path.join(appRoot,'../SERVER_MANIFEST.json'))} }), null, 2));
+    console.log('Trust only ca.crt on client devices. Verify your network settings. Start the server, then read initial-admin-credentials.json locally and change the initial password.');
   }
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch(e => { console.error('Service configuration: ' + e.message); process.exitCode = 1; });

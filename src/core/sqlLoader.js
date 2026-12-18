@@ -1,3 +1,4 @@
+import { rememberUpdate } from '../database/partialUpdate.js';
 import fs from 'node:fs';
 import { isBlocked, blockInfo } from './blocklist.js';   // ★ v1.13.0
 import path from 'node:path';
@@ -72,6 +73,7 @@ class SqlFile {
 class SqlRegistry {
   constructor() {
     this.files = new Map(); // fileName -> SqlFile
+    this.revision = 0;
   }
 
   /** 'user:findById' → { file, name } */
@@ -147,12 +149,19 @@ class SqlRegistry {
     // {{sample}} → 샘플 테이블 접두사 (v1.7.3). 원본 파일은 토큰 그대로 둔다.
     const statements = parseSqlFileContent(renderSampleTokens(content));
     this.files.set(fileName, new SqlFile(fileName, statements));
+    this._reverse = null;
+    this.revision++;
     return { fileName, count: Object.keys(statements).length };
   }
 
   /** 등록 해제 */
   unregisterFile(fileName) {
-    return this.files.delete(fileName);
+    const removed = this.files.delete(fileName);
+    if (removed) {
+      this._reverse = null;
+      this.revision++;
+    }
+    return removed;
   }
 }
 
@@ -186,22 +195,15 @@ function parseSqlFileContent(content) {
   return statements;
 }
 
-/** :name 바인딩. 문자열 리터럴 안의 : 는 무시 */
 /**
- * SQL 이 요구하는 자리표시자만 골라 값을 채운다. 없으면 null.
- *
- *  왜 필요한가 — UPDATE 는 대개 테이블의 **모든 컬럼**을 쓴다:
- *    UPDATE snack SET name=:name, price=:price, memo=:memo WHERE id=:id
- *  클라이언트가 name 만 보내면 `:price` 자리가 비어 "바인딩 파라미터 누락" 으로 실패한다.
- *  빠진 자리를 null 로 채워 그 실패를 막는다.
- *
- *  ⚠ null 로 채운다는 것은 **보내지 않은 컬럼이 null 로 덮인다**는 뜻이다.
- *    일부 컬럼만 고치고 싶다면 그 컬럼만 쓰는 SQL 을 따로 만드는 편이 낫다.
+ * Legacy bind helper. For an UPDATE handed directly to db.execute we also
+ * remember which parameters were absent. New services use db.executeUpdate.
  */
 export function fillPlaceholders(sql, params = {}) {
   const names = new Set((String(sql).match(/:(\w+)/g) || []).map((v) => v.slice(1)));
   const bind = {};
   for (const name of names) bind[name] = params?.[name] ?? null;
+  rememberUpdate(sql, params, bind);
   return bind;
 }
 
@@ -315,12 +317,11 @@ export async function loadSqlFilesFromDir(sqlDir, logger) {
     }
     const content = fs.readFileSync(file, 'utf8');
     // {{sample}} → 샘플 테이블 접두사 (v1.7.3)
-    const statements = parseSqlFileContent(renderSampleTokens(content));
     const rel = rel0;
     const fileName = rel.replace(/\.sql$/i, '');
-    registry.files.set(fileName, new SqlFile(fileName, statements));
+    const {count} = registry.registerFile(fileName, content);
     if (logger) {
-      logger.info(`[SQL] loaded: ${fileName} (${Object.keys(statements).length} statements)`);
+      logger.info(`[SQL] loaded: ${fileName} (${count} statements)`);
     }
   }
   return registry;

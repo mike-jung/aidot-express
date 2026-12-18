@@ -20,9 +20,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 /** 공개판에 넣지 않을 화면 — 라우터가 동적 import 하는 것들 */
 const ENTERPRISE_VIEWS = [
+  'SecurityReview.vue',
   'RemoteSupport.vue',
   'HaPage.vue',
-  'ProductLicense.vue',
   'BackupPage.vue',
   'SecureColumnsPage.vue',
   'MciControllerNew.vue',
@@ -43,10 +43,10 @@ export default defineConfig((env) => {
       /* ⚠ find 는 **경로 전체**와 맞아야 한다.
          `/views/X.vue$` 처럼 뒷부분만 잡으면 앞의 `../` 가 남아
          `../home/...` 같은 경로가 만들어진다 — 실제로 그렇게 실패했다. */
-      alias: ENTERPRISE_VIEWS.map((v) => ({
+      alias: [{ find: /^.*[\\/](?:BxpScopeEditor\.vue|bxpFetch\.js)$/, replacement: placeholder }, ...ENTERPRISE_VIEWS.map((v) => ({
         find: new RegExp(`^.*[\\\\/]views[\\\\/]${v.replace('.', '\\.')}$`),
         replacement: placeholder,
-      })),
+      }))],
     },
     define: {
       /* 화면 코드에서 판을 알 수 있게 — 메뉴는 서버 플래그로 감추지만,

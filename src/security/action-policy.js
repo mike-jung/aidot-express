@@ -1,11 +1,30 @@
 import crypto from 'node:crypto';
 import {reject} from './policy.js';
 const operations={create:'운영 계정 발급',enrollment:'MFA 등록코드 발급',unlock:'계정 잠금 해제',revoke:'계정 전체 세션 회수',password:'내 비밀번호 변경'};
+const supported=new Set(Object.keys(operations).map(key=>'account.'+key));
+export function actionAllowed(actor,operation) {
+  return actor?.realm==='admin' && supported.has(operation) &&
+    (actor.role==='admin' || operation==='account.password');
+}
+
+/** A database proof is valid for one stage, account, session and MFA factor.
+ * BIGINT columns can be returned as strings or bigints by the SQL adapter. */
+export function matchesActionProof(row,stage,actor,session,factor,now) {
+  if(!row || !['challenge','grant'].includes(stage) || row.stage!==stage ||
+    row.realm!==actor.realm || row.account_id!==String(actor.id) ||
+    row.session_id!==session.id || row.factor_id!==factor || !actionAllowed(actor,row.operation))return false;
+  const unsigned=n=>['bigint','number','string'].includes(typeof n) &&
+    /^(0|[1-9]\d*)$/.test(String(n)) && Number.isSafeInteger(Number(n));
+  return unsigned(row.session_version) && Number(row.session_version)===session.version &&
+    unsigned(row.attempts) && Number(row.attempts)<(stage==='challenge'?5:1) &&
+    unsigned(row.expires_at) && Number(row.expires_at)>now && Number(row.expires_at)<=session.expiresAt &&
+    Number(row.expires_at)<=now+(stage==='challenge'?120000:60000);
+}
 export function actionRule(meta,params={},body={}){
   if(meta?.controller!=='IdentitySecurityController'||meta.method?.toUpperCase()!=='POST'||!Object.hasOwn(operations,meta.handler))return null;
   return {realm:'admin',id:'account.'+meta.handler,label:operations[meta.handler],
-    target:meta.handler==='password'?'내 계정':String(body.realm||'admin')+'/'+String(body.accountId||body.username||''),
-    reason:typeof body.reason==='string'?body.reason:'',details:[]};
+    target:meta.handler==='password'?'내 계정':String(body?.realm||'admin')+'/'+String(body?.accountId||body?.username||''),
+    reason:typeof body?.reason==='string'?body.reason:'',details:[]};
 }
 export function actionRead(){return false;}
 export function routeFor(path){

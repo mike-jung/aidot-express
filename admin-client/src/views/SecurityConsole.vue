@@ -1,15 +1,20 @@
 <script setup>
 import { useI18n } from '../composables/useI18n';
-import {ref,reactive,toRaw,onMounted,onBeforeUnmount} from 'vue';
+import {ref,computed,reactive,toRaw,onMounted,onBeforeUnmount} from 'vue';
 import {useRouter} from 'vue-router';
 import {useAuthStore} from '../stores/auth';
 import {useUiFlagsStore} from '../stores/uiFlags';
 import http from '../api/http';
+import AdminPasskeys from '../components/AdminPasskeys.vue';
 import { defineAsyncComponent } from 'vue';
 const licenseOpen=ref(false), supportOpen=ref(false);
 const uiFlags=useUiFlagsStore();
+const columnsOpen=ref(false);
+const SecureColumns=defineAsyncComponent(()=>import('../views/SecureColumnsPage.vue'));
+const reviewOpen=ref(false),reviewMounted=ref(false);
+const SecurityReview=defineAsyncComponent(()=>import('../views/SecurityReview.vue'));
 const RemoteSupport=defineAsyncComponent(()=>import('../views/RemoteSupport.vue'));
-const enterpriseEdition=typeof __AIDOT_EDITION__!=='undefined' && __AIDOT_EDITION__==='full';
+const enterpriseEdition=computed(()=>uiFlags.enterpriseActive);
 const ProductLicense=defineAsyncComponent(()=>import('../views/ProductLicense.vue'));
 const { t } = useI18n();
 const auth=useAuthStore(),router=useRouter(),rows=ref([]),after=ref(''),next=ref(null),history=ref([]),error=ref(''),message=ref(''),busy=ref(false),proof=ref(null),otp=ref(''),result=ref('');
@@ -35,12 +40,17 @@ onBeforeUnmount(()=>{document.removeEventListener('pointerdown',activity);docume
   <div class="min-vh-100 bg-body-tertiary">
     <header class="text-white py-3" style="background:#133665"><div class="container d-flex align-items-center justify-content-between"><h1 class="h4 mb-0">{{t('securityCommon.consoleTitle')}}</h1><button class="btn btn-outline-light btn-sm" @click="logout">{{t('securityCommon.logout')}}</button></div></header>
     <main class="container py-4">
-      <button v-if="enterpriseEdition && auth.user?.role==='admin'" type="button" class="btn btn-outline-secondary mb-3" @click="licenseOpen=true">{{t('productPermit.title')}}</button>
+      <button v-if="auth.user?.role==='admin'" type="button" class="btn btn-outline-secondary mb-3" @click="licenseOpen=true">{{t('productPermit.title')}}</button>
       <button v-if="enterpriseEdition && auth.user?.role==='admin' && uiFlags.remoteSupportEnabled"
         type="button" class="btn btn-outline-primary mb-3 ms-2" :aria-expanded="supportOpen" @click="supportOpen=!supportOpen">{{t('menu.remoteSupport')}}</button>
+      <button v-if="enterpriseEdition && auth.user?.role==='admin'" type="button" class="btn btn-primary mb-3 ms-2" :aria-expanded="reviewOpen" @click="reviewMounted=true; reviewOpen=!reviewOpen">{{t('menu.securityReview')}}</button>
+      <button v-if="enterpriseEdition && auth.user?.role==='admin' && uiFlags.secureColumnsEnabled" type="button" class="btn btn-outline-primary mb-3 ms-2" :aria-expanded="columnsOpen" @click="columnsOpen=!columnsOpen">{{t('menu.secureColumns')}}</button>
+      <SecureColumns v-if="enterpriseEdition && columnsOpen && auth.user?.role==='admin' && uiFlags.secureColumnsEnabled" />
+      <div v-if="enterpriseEdition && auth.user?.role==='admin' && reviewMounted" v-show="reviewOpen" class="mb-4"><SecurityReview /></div>
       <RemoteSupport v-if="supportOpen && uiFlags.remoteSupportEnabled" class="mb-4" />
       <ProductLicense v-if="licenseOpen" @close="licenseOpen=false" />
       <p>{{t('securityCommon.signedInAs')}} {{auth.user?.name||auth.user?.id}}</p>
+      <AdminPasskeys v-if="auth.user?.role==='admin'" @ended="logout" />
       <div v-if="error" class="alert alert-danger" role="alert">{{error}}</div><div v-if="message" class="alert alert-success" role="status">{{message}}</div>
       <div v-if="result" class="alert alert-warning text-break"><output>{{result}}</output><button class="btn btn-sm btn-outline-dark ms-3" @click="result=''">{{t('securityCommon.close')}}</button></div>
       <section class="card mb-4"><div class="card-body"><h2 class="h5">{{t('securityCommon.accountStatus')}}</h2><div class="table-responsive"><table class="table align-middle"><thead><tr><th>{{t('securityCommon.realm')}}</th><th>{{t('securityCommon.accountId')}}</th><th>{{t('securityCommon.verifyTitle')}}</th><th>{{t('securityCommon.lock')}}</th><th>{{t('securityCommon.passwordTitle')}}</th><th>{{t('securityCommon.manage')}}</th></tr></thead><tbody><tr v-for="row in rows" :key="row.realm+row.accountId"><td>{{row.realm}}</td><td>{{row.accountId}}</td><td>{{row.mfaEnrolled?t('securityCommon.enrolled'):t('securityCommon.notEnrolled')}}</td><td>{{row.locked?t('securityCommon.locked'):t('securityCommon.normal')}}</td><td>{{row.mustChange?t('securityCommon.required'):t('securityCommon.normal')}}</td><td><button class="btn btn-outline-primary btn-sm" @click="selected=row">{{t('securityCommon.select')}}</button></td></tr></tbody></table></div>

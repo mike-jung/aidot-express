@@ -267,7 +267,7 @@ onMounted(load);
     </div>
 
     <!-- 추가/편집 대화상자 -->
-    <div v-if="editor.open" class="modal-backdrop fade show" @click="closeEditor"></div>
+    <div v-if="editor.open" class="modal-backdrop fade show" aria-hidden="true"></div>
     <div v-if="editor.open" class="modal fade show d-block" tabindex="-1">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
@@ -330,7 +330,7 @@ onMounted(load);
     </div>
 
     <!-- 비밀번호 재설정 (관리자) -->
-    <div v-if="pwdReset.open" class="modal-backdrop fade show" @click="pwdReset.open = false"></div>
+    <div v-if="pwdReset.open" class="modal-backdrop fade show" aria-hidden="true"></div>
     <div v-if="pwdReset.open" class="modal fade show d-block" tabindex="-1">
       <div class="modal-dialog modal-dialog-centered modal-sm">
         <div class="modal-content">
@@ -355,7 +355,7 @@ onMounted(load);
     </div>
 
     <!-- 내 비밀번호 변경 -->
-    <div v-if="myPwd.open" class="modal-backdrop fade show" @click="myPwd.open = false"></div>
+    <div v-if="myPwd.open" class="modal-backdrop fade show" aria-hidden="true"></div>
     <div v-if="myPwd.open" class="modal fade show d-block" tabindex="-1">
       <div class="modal-dialog modal-dialog-centered modal-sm">
         <div class="modal-content">

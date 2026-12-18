@@ -1,5 +1,6 @@
 <script setup>
 import { useAuthStore } from '../../stores/auth';
+import { hasFileTransfer } from '../../generator/widget-templates/fileTransfer';
 import { useI18n } from '../../composables/useI18n';
 
 /**
@@ -96,7 +97,7 @@ const srcdoc = computed(() => {
         class="preview-iframe"
         :style="{ width: VIEWPORT_WIDTHS[viewport] }"
         :srcdoc="srcdoc"
-        sandbox="allow-scripts allow-same-origin"
+        :sandbox="hasFileTransfer({screens:[debouncedSpec]}) ? 'allow-scripts allow-same-origin allow-downloads' : 'allow-scripts allow-same-origin'"
         referrerpolicy="no-referrer"
       ></iframe>
     </div>

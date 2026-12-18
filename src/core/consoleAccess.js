@@ -56,6 +56,7 @@ export function isLocalRequest(req, trustProxy) {
 /** 관리 콘솔에 속한 경로인지. server.js 의 SPA 폴백 분기와 같은 기준이다. */
 export function isConsolePath(pathname) {
   const p = String(pathname || '');
+  if (p === '/_bxp/scope') return false;  // Routing metadata for business clients.
   if (p === '/api/admin' || p.startsWith('/api/admin/')) return true;   // 콘솔 API
   if (p.startsWith('/api/')) return false;                              // 업무 API
   if (p === '/health' || p.startsWith('/health/')) return false;

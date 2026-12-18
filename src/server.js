@@ -1,4 +1,5 @@
 import {initializeJobs} from './core/backgroundJobs.js';
+import {enterpriseEnabled} from './core/license/license.js';
 import express from './core/httpApp.js';
 import { requireHttps } from './core/requireHttps.js';
 import { consoleAccessGuard } from './core/consoleAccess.js';
@@ -11,6 +12,7 @@ import morgan from 'morgan';
 import { uploadHeaders } from './core/uploadHeaders.js';
 import { configureUploads } from './core/uploads.js';
 import rateLimit from 'express-rate-limit';
+import { installRateLimits } from './core/httpLimits.js';
 import cookieParser from 'cookie-parser';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -38,6 +40,7 @@ import container from './core/container.js';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import db from './database/db.js';
+import { databaseReadOnly } from './security/profile.js';
 import { getAgent as getHaAgent } from './core/ha/index.js';   // ★ v1.14.1
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -71,7 +74,7 @@ export const bootStatus = {
 
 /** ★ v1.11.0 — MCI 풀 요약 (헬스/모니터링용). 서비스가 아직 없으면 null */
 export function summarizeMci() {
-  if (!config.mci?.enabled) return { enabled: false };
+  if (!enterpriseEnabled() || !config.mci?.enabled) return { enabled: false };
   if (!container.has('MciService')) return { enabled: true, state: 'not-loaded' };
   const st = container.resolve('MciService').stats?.();
   if (!st) return { enabled: true, state: 'idle', note: '아직 MCI 호출이 없었습니다' };
@@ -98,6 +101,10 @@ export async function createServer({includeApplicationRoutes=true}={}) {
 
   // 리버스 프록시 뒤에 있을 때만 실제 client IP 를 신뢰 (.env TRUST_PROXY). 기본 false — 위조 X-Forwarded-For 차단.
   app.set('trust proxy', config.server.trustProxy ?? false);
+  if (config.ha?.enabled && config.ha.nodeId) {
+    const node=encodeURIComponent(config.ha.nodeId);
+    app.use((_req,res,next)=>{ res.setHeader('X-Aidot-Node',node); next(); });
+  }
   app.use(requireHttps(config));
 
   // CONSOLE_ACCESS=local 이면 관리 콘솔은 이 기기에서만 열린다.
@@ -151,6 +158,11 @@ export async function createServer({includeApplicationRoutes=true}={}) {
   // === CORS ===
   app.use(originPolicy(config));
 
+  if (config.server.socket) {
+    const { installBxpPolicy } = await import('./core/bxpPolicy.mjs');
+    installBxpPolicy(app, config.server.socket, () => app.enabled('bxpListening') && enterpriseEnabled());
+  }
+
   // === 압축 ===
   //  ⚠ compressible('text/event-stream') === true 라서, 기본 설정이면 SSE 스트림도 gzip 대상이 된다.
   //    gzip 은 블록이 찰 때까지 내보내지 않으므로 이벤트가 즉시 전달되지 않고 몰아서 도착한다.
@@ -164,6 +176,28 @@ export async function createServer({includeApplicationRoutes=true}={}) {
       return compression.filter(req, res);
     },
   }));
+
+  // === API 응답 캐시 무력화 (patch-17) ===
+  //  문제: Express 는 기본적으로 res.json() 응답에 ETag 를 붙이고 Cache-Control 을 비워둔다.
+  //        그 결과 브라우저가 GET /api/admin/services/:id 같은 동적 응답을 HTTP 캐시에 보관할 수 있어,
+  //        콘솔에서 코드를 저장(디스크 반영 OK)한 뒤 같은 화면을 다시 열면 *예전* 응답이 보였다.
+  //  해결: 모든 /api 응답에 no-store 를 강제하여 브라우저가 절대 캐시하지 않게 한다.
+  //        (정적 파일 캐시에는 영향 없음 — /api 경로에만 적용)
+  app.use('/api', (req, res, next) => {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.set('Pragma', 'no-cache');
+    res.set('Expires', '0');
+    res.set('Surrogate-Control', 'no-store');
+    next();
+  });
+
+  // === 모니터링용 메트릭 수집 미들웨어 ===
+  // - 모든 요청의 응답시간/상태를 메모리에 기록
+  // - /health, 정적 파일은 자동 skip
+  // - 라우팅 이전에 등록하여 404/500 도 포함
+  app.use(metricsMiddleware());
+
+  installRateLimits(app, config.security, rateLimit);
 
   // === Body 파싱 ===
   if (config.edition !== 'public') {
@@ -195,66 +229,12 @@ export async function createServer({includeApplicationRoutes=true}={}) {
   // 쿠키 파싱 (refresh token 쿠키용)
   app.use(cookieParser());
 
-  // === API 응답 캐시 무력화 (patch-17) ===
-  //  문제: Express 는 기본적으로 res.json() 응답에 ETag 를 붙이고 Cache-Control 을 비워둔다.
-  //        그 결과 브라우저가 GET /api/admin/services/:id 같은 동적 응답을 HTTP 캐시에 보관할 수 있어,
-  //        콘솔에서 코드를 저장(디스크 반영 OK)한 뒤 같은 화면을 다시 열면 *예전* 응답이 보였다.
-  //  해결: 모든 /api 응답에 no-store 를 강제하여 브라우저가 절대 캐시하지 않게 한다.
-  //        (정적 파일 캐시에는 영향 없음 — /api 경로에만 적용)
-  app.use('/api', (req, res, next) => {
-    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    res.set('Pragma', 'no-cache');
-    res.set('Expires', '0');
-    res.set('Surrogate-Control', 'no-store');
-    next();
-  });
-
   // === 추가 보안 가드 ===
   // Prototype pollution: body 파싱 직후에 배치하여 __proto__ / constructor /
   // prototype 키가 포함된 요청을 명시적으로 400 으로 거절
   app.use(pollutionGuard());
   // HTTP Parameter Pollution (?a=1&a=2 같은 중복 파라미터 공격) — Express 5 호환 내장 구현
   app.use(parameterPollutionGuard());
-
-  // === 모니터링용 메트릭 수집 미들웨어 ===
-  // - 모든 요청의 응답시간/상태를 메모리에 기록
-  // - /health, 정적 파일은 자동 skip
-  // - 라우팅 이전에 등록하여 404/500 도 포함
-  app.use(metricsMiddleware());
-
-  // === Rate Limiting (전역) ===
-  if (config.security.rateLimit.enabled) {
-    app.use(
-      rateLimit({
-        windowMs: config.security.rateLimit.windowMs,
-        limit: config.security.rateLimit.max,
-        standardHeaders: 'draft-8',
-        legacyHeaders: false,
-        message: { ok: false, message: 'Too Many Requests' },
-        skip: (req) => /^\/health(?:\/|$)/.test(req.path),
-      }),
-    );
-
-  }
-
-  // Authentication throttling remains enabled when general throttling is disabled.
-  {
-    // 인증 엔드포인트는 더 강하게 (brute-force 방어)
-    const authLimiter = rateLimit({
-      windowMs: config.security.authRateLimit.windowMs,
-      limit: config.security.authRateLimit.max,
-      standardHeaders: 'draft-8',
-      legacyHeaders: false,
-      skipSuccessfulRequests: true, // 성공 요청은 카운트 안 함 (정상 유저 보호)
-      message: { ok: false, message: 'Too many authentication attempts' },
-    });
-    app.use('/api/auth/login', authLimiter);
-    app.use('/api/auth/signup', authLimiter);
-    app.use('/api/auth/refresh', authLimiter);
-    app.use('/api/admin/auth/login', authLimiter);
-    app.use('/api/admin/auth/signup', authLimiter);
-    app.use('/api/admin/auth/refresh', authLimiter);
-  }
 
   // === 접근 로그 ===
   // 포맷: <IP> user=<username> "METHOD URL HTTP/ver" status bytes "referrer" "UA"
@@ -385,7 +365,10 @@ export async function createServer({includeApplicationRoutes=true}={}) {
       ok,
       status: readiness.draining ? 'draining' : (ok ? 'ready' : 'not-ready'),
       checks,
-      ha: ha.enabled ? { role: ha.role, reason: ha.reason, nodeId: ha.nodeId, fenceToken: ha.fenceToken, ...(ha.topology ? {topology:ha.topology, dbWriter:ha.dbWriter} : {}) } : { enabled: false },
+      ha: ha.enabled ? { role: ha.role, reason: ha.reason, nodeId: ha.nodeId, fenceToken: ha.fenceToken,
+        ...(ha.topology ? {topology:ha.topology, mode:ha.mode, jobLeader:ha.jobLeader, dbWriter:ha.dbWriter} : {}),
+        ...(ok && _req.query?.role==='any' && ha.standbyForToken ? {standbyForToken:ha.standbyForToken} : {}),
+      } : { enabled: false },
       ...(config.env !== 'production' ? { details: { mci, loopLag: loopLagStats(), skippedFiles: bootProblems.map((b) => ({ kind: b.kind, file: b.file, message: b.message })) } } : {}),
       ts: Date.now(),
     });
@@ -455,14 +438,19 @@ export async function createServer({includeApplicationRoutes=true}={}) {
       } catch { return false; }
     });
   }
-  let dbIsReplica = !startupAgent.isActive();
-  if (!dbIsReplica && !db.isDbUnavailable()) {
-    try {
-      const r = await db.execute('SELECT @@read_only AS ro', {});
-      dbIsReplica = Number(r.rows?.[0]?.ro ?? 0) === 1;
-    } catch { /* 확인 못 하면 평소대로 진행 */ }
+  // Both apps can serve business traffic. Only the app lease holder performs
+  // schema upgrades, sample installation and initial administrator creation.
+  const sharedBootstrap = startupAgent.activeActive && !startupAgent.isJobLeader();
+  let dbIsReplica = !sharedBootstrap && !startupAgent.isActive();
+  if (!sharedBootstrap && !dbIsReplica && !db.isDbUnavailable() && db.currentAdapter() === 'mariadb') {
+    // Stop before migrations or seeding if the DB cannot confirm its write mode.
+    const r = await db.execute('SELECT @@read_only AS ro', {});
+    dbIsReplica = databaseReadOnly(r.rows?.[0]?.ro);
   }
-  if (dbIsReplica) {
+  if (sharedBootstrap) {
+    logger.info('[migration] Active-active startup checks passed. The app lease holder manages the shared database schema.');
+    bootStatus.migration = {ok:true, skipped:true, reason:'managed-by-app-leader'};
+  } else if (dbIsReplica) {
     logger.warn('[migration] this database is read-only (replica) — skipping migrations, samples and the initial account. '
       + '스키마는 복제로 따라옵니다.');
     bootStatus.migration = { ok: true, skipped: true, reason: 'replica(read_only)' };
@@ -528,6 +516,12 @@ export async function createServer({includeApplicationRoutes=true}={}) {
     logger.warn('[admin] no database — skipping the first admin account and the security check');
     bootStatus.adminSeeded = false;
     bootStatus.admin = { exists: false, error: 'DB 미연결' };
+  } else if (sharedBootstrap) {
+    // Check this node's JWT secret and local settings. Only the app lease
+    // holder checks and updates shared password flags.
+    const { securityPreflight } = await import('../lib/admin/service/AdminBootstrap.js');
+    await securityPreflight(logger,{defaultPassword:null});
+    bootStatus.admin = {exists:true, skipped:'managed-by-app-leader'};
   } else if (dbIsReplica) {
     /* ★ v1.14.3 — replica 에는 계정도 만들지 않는다. 액티브에서 만든 계정이 복제로 따라온다.
        여기서 만들면 replica 자신의 GTID 가 생겨 복제가 멈춘다(실제 2대 검증에서 확인). */
@@ -565,8 +559,8 @@ export async function createServer({includeApplicationRoutes=true}={}) {
   const { readOnlyGuard } = await import('./core/ha/readOnlyGuard.js');
   app.use(readOnlyGuard);
   if (config.edition !== 'public') {
-    const { licenseGuard } = await import('./core/license/license.js');
-    app.use(licenseGuard);
+    const { guardEnterprise } = await import('./core/license/editionGuard.js');
+    app.use(guardEnterprise);
   }
 
   await loadControllers(app);
@@ -628,7 +622,7 @@ export async function createServer({includeApplicationRoutes=true}={}) {
     // ─────────────────────────────────────────────────────────────────
     try {
       const legacyLoaderPath = path.resolve(projectRoot, 'legacy', 'loader.mjs');
-      if (fs.existsSync(legacyLoaderPath)) {
+      if (enterpriseEnabled() && fs.existsSync(legacyLoaderPath)) {
         const { loadLegacyControllers } = await import(pathToFileURL(legacyLoaderPath).href);
         const dbMod = await import('./database/db.js');
         const metas = await loadLegacyControllers({
@@ -690,7 +684,7 @@ export async function createServer({includeApplicationRoutes=true}={}) {
 
   // ★ v1.11.0 — MCI keep-alive 예열 (minIdle > 0 일 때만 실제로 연결한다). 실패해도 기동을 막지 않는다.
   try {
-    if (config.mci?.enabled && container.has('MciService')) {
+    if (enterpriseEnabled() && config.mci?.enabled && container.has('MciService')) {
       container.resolve('MciService').warmup?.().catch(() => {});
     }
   } catch { /* noop */ }

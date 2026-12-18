@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { normalizeCorsOrigins } from '../core/corsConfig.js';
+import { enterpriseEnabled } from '../core/license/license.js';
 
 /** 로드된 .env 파일의 절대경로 목록 — 진단 + ConfigService 가 "편집 대상" 경로로 사용. */
 export const loadedEnvFiles = [];
@@ -109,6 +110,7 @@ function readEnvFileDecoded(filePath) {
       const parsed = dotenv.parse(text);                   // key-value 객체
       // override:true 동일 동작 — 기존 값 덮어쓰기
       for (const [k, v] of Object.entries(parsed)) {
+        if (k === 'AIDOT_ENTERPRISE_SIDECAR') continue; // Set only by the verified Public launcher.
         if (serviceMode && ['AIDOT_SERVICE_MODE', 'AIDOT_ENV_FILE', 'AIDOT_DATA_DIR'].includes(k)) continue;
         process.env[k] = v;
       }
@@ -160,7 +162,7 @@ function readEnvFileDecoded(filePath) {
 })();
 
 import defaultConfig from './default.js';
-import { validateServerLimits } from '../core/httpLimits.js';
+import { validateServerLimits, rateLimitOverrides, validateRateLimits } from '../core/httpLimits.js';
 import { socketConfiguration } from '../core/socketConfig.mjs';
 import transport from '../core/transport.cjs';
 
@@ -398,23 +400,15 @@ const dotenvOverrides = {
     csp: process.env.SECURITY_CSP !== undefined
       ? (process.env.SECURITY_CSP === 'true' || process.env.SECURITY_CSP === '1')
       : undefined,
-    rateLimit: (process.env.RATE_LIMIT_MAX || process.env.RATE_LIMIT_WINDOW_MIN || process.env.RATE_LIMIT_ENABLED) ? {
-      enabled: process.env.RATE_LIMIT_ENABLED !== undefined
-        ? (process.env.RATE_LIMIT_ENABLED === 'true' || process.env.RATE_LIMIT_ENABLED === '1')
-        : undefined,
-      windowMs: process.env.RATE_LIMIT_WINDOW_MIN ? Number(process.env.RATE_LIMIT_WINDOW_MIN) * 60_000 : undefined,
-      max: process.env.RATE_LIMIT_MAX ? Number(process.env.RATE_LIMIT_MAX) : undefined,
-    } : undefined,
-    authRateLimit: (process.env.AUTH_RATE_LIMIT_MAX || process.env.AUTH_RATE_LIMIT_WINDOW_MIN) ? {
-      windowMs: process.env.AUTH_RATE_LIMIT_WINDOW_MIN ? Number(process.env.AUTH_RATE_LIMIT_WINDOW_MIN) * 60_000 : undefined,
-      max: process.env.AUTH_RATE_LIMIT_MAX ? Number(process.env.AUTH_RATE_LIMIT_MAX) : undefined,
-    } : undefined,
+    ...rateLimitOverrides(process.env),
   },
   identity: {
     required: process.env.AUTH_SECURITY_REQUIRED===undefined?undefined:['1','true'].includes(process.env.AUTH_SECURITY_REQUIRED),
     enabled: process.env.AUTH_SECURITY_ENABLED===undefined?undefined:['1','true'].includes(process.env.AUTH_SECURITY_ENABLED),
     profile: process.env.AUTH_SECURITY_PROFILE,
     adminConsole: process.env.AUTH_ADMIN_CONSOLE_MODE,
+    explicitOperations: process.env.AUTH_ADMIN_CONSOLE_MODE === 'operations',
+    passkeyOrigin: process.env.AUTH_PASSKEY_ORIGIN,
     kms: {url:process.env.IDENTITY_KMS_URL,domain:process.env.IDENTITY_KMS_DOMAIN,kekId:process.env.IDENTITY_KMS_KEK_ID,apiKey:process.env.IDENTITY_KMS_API_KEY,
       caFile:process.env.IDENTITY_KMS_CA_FILE,certFile:process.env.IDENTITY_KMS_CERT_FILE,keyFile:process.env.IDENTITY_KMS_KEY_FILE},
   },
@@ -561,12 +555,24 @@ if (!process.env.ALLOWED_HOSTS && process.env.ELECTRON_USER_DATA && activeTransp
 if (config.server.allowedHosts.some((host) => !/^[a-z0-9.-]+$/.test(host) && !(host.startsWith('[') && host.endsWith(']') && isIP(host.slice(1, -1)) === 6))) throw new Error('ALLOWED_HOSTS must contain exact hostnames without schemes or ports');
 const editionPackage = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 config.edition = editionPackage.aidotEdition || 'full';
+// initDb runs before initHa. Select the verified writer pool even if an old
+// HA_ENABLED flag disagrees with the explicit application mode.
+if (String(config.ha.mode).trim().toLowerCase()==='active-active') {
+  if (config.edition!=='full' || config.ha.topology!=='independent' || !['mysql','mariadb'].includes(config.db.type))
+    throw Error('HA_MODE=active-active requires Full, HA_TOPOLOGY=independent and MariaDB');
+  config.ha.mode='active-active';
+  config.ha.enabled=true;
+}
+if(config.edition==='full'){
+  const {applyDefaults}=await import('../../lib/admin/service/security-review/protection.mjs');
+  applyDefaults(config);
+}
 // An installed Full server always resolves the bundled module relative to this
 // release, even when an older service profile contains an absolute add-on path.
 // Only an explicitly configured local HTTP development harness can use an override.
 const localBoard = config.env === 'development' && !activeTransport.enabled
   && ['127.0.0.1','localhost','::1'].includes(config.server.host) && process.env.AIDOT_BOARD_ADDON_DIR;
-const boardEnabled = config.edition === 'full' && /^(?:true|1)$/i.test(process.env.AIDOT_BOARD_ENABLED ?? 'true');
+const boardEnabled = enterpriseEnabled() && /^(?:true|1)$/i.test(process.env.AIDOT_BOARD_ENABLED ?? 'true');
 if (boardEnabled && activeTransport.enabled) {
   process.env.AIDOT_BOARD_ADDON_DIR = fileURLToPath(new URL('../../lib/admin/board', import.meta.url));
 } else if (!boardEnabled || !localBoard) {
@@ -582,7 +588,9 @@ if (config.edition === 'public') {
   if (config.mciGenerator) config.mciGenerator.enabled = false;
 }
 validateServerLimits(config.server);
-config.server.socket = socketConfiguration(process.env, config.env);
+validateRateLimits(config.security);
+// A disabled Enterprise transport cannot block Public startup or license renewal.
+config.server.socket = enterpriseEnabled() ? socketConfiguration(process.env, config.env) : null;
 const corsOrigins = normalizeCorsOrigins(config.cors.origin);
 config.cors.origin = corsOrigins.origins;
 if (corsOrigins.ignoredWildcard) {

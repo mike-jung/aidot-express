@@ -22,7 +22,7 @@ import logger from './util/logger.js';
 import config, { activeTransport } from './config/index.js';
 import { createControlApp } from './controlServer.js';
 import { configureHttpServer } from './core/httpLimits.js';
-import { Watchdog } from './watchdog.js';
+import { Watchdog, localProbeHost } from './watchdog.js';
 
 import { assertSecureNode } from './core/nodeSecurity.cjs';
 assertSecureNode();
@@ -80,6 +80,7 @@ class Supervisor {
       || process.env.SERVER_PORT
       || config.server.port;
     this.mainPort = Number(mainPort);
+    this.probeHost = localProbeHost(config.server.host);
 
     // 기본 커맨드: node --import file://.../src/loader/register.mjs src/app.js
     // 중요: --import 는 module specifier 를 받으며, Windows 의 절대경로(D:\...)를
@@ -172,7 +173,7 @@ class Supervisor {
     //   서버가 아직 listen 전인데 "응답 없음" 으로 오진하고, Electron 은 실패 대화상자를 띄웠다.
     //   → 기본 30초로 늘리고, 자식 프로세스가 살아 있는 동안에만 재시도한다.
     const healthTimeout = Number(process.env.SUPERVISOR_HEALTH_TIMEOUT_MS) || 30_000;
-    const ok = await waitForHealth(this.mainPort, healthTimeout, () => this.child && this.child.exitCode === null);
+    const ok = await waitForHealth(this.probeHost, this.mainPort, healthTimeout, () => this.child && this.child.exitCode === null);
     this.healthy = ok;
     if (!ok) {
       logger.warn(`[supervisor] health check failed — the process may still be running`);
@@ -249,12 +250,12 @@ class Supervisor {
  * 메인 서버가 HTTP 응답을 시작할 때까지 기다린다.
  *   isAlive: 자식 프로세스가 살아 있는지 확인하는 콜백 — 죽었으면 기다리지 않고 바로 실패 처리
  */
-function waitForHealth(port, timeoutMs, isAlive = () => true) {
+function waitForHealth(host, port, timeoutMs, isAlive = () => true) {
   return new Promise((resolve) => {
     const deadline = Date.now() + timeoutMs;
     const attempt = () => {
       const req = transport.localRequest(activeTransport, {
-        host: '127.0.0.1',
+        host,
         port,
         path: '/health',
         method: 'GET',

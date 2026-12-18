@@ -66,6 +66,15 @@ test('★ 메뉴가 가리키는 이름이 라우터에 실제로 있다', () =>
   const script = /<script setup>([\s\S]*?)<\/script>/.exec(layout)[1];
   const bad = [];
   for (const m of script.matchAll(/\{\s*name:\s*'([^']+)'\s*,\s*path:\s*'([^']*)'/g)) {
+    // Modal targets are handled by openModule rather than Vue Router. An
+    // arbitrary hash or an unconnected modal must still fail this check.
+    if (m[2].startsWith('#')) {
+      const target=script.slice(m.index,script.indexOf('}',m.index));
+      assert.match(target,/\bmodal:\s*true\b/);
+      assert.match(layout,/<button v-if="m\.modal[^>]*@click="openModule\(m\)"/);
+      assert.equal(/if\s*\(item\.modal\)\s*openFeatures\('([^']+)'\)/.exec(script)?.[1],m[2].slice(1));
+      continue;
+    }
     if (!known.has(m[1])) bad.push(`${m[1]} → ${m[2]}`);
   }
   assert.deepEqual(bad, [], '메뉴가 없는 라우트를 가리킨다');

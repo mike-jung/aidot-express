@@ -19,6 +19,7 @@ function cancel() { resolveConfirm(false); }
              :title="confirmState.title"
              :icon="confirmState.icon"
              size="sm"
+             :dismissible="!confirmState.requireText"
              @close="cancel">
     <div class="d-flex align-items-start">
       <i class="bi fs-4 me-3 flex-shrink-0"

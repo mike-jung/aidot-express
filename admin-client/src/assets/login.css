@@ -34,10 +34,11 @@
   letter-spacing: -0.045em;
   margin-top: clamp(26px, 5vh, 68px);
 }
-.wordmark span {
-  display: flex;
-  width: 36px;
-  height: 36px;
+.wordmark img {
+  display: block;
+  width: 44px;
+  height: 44px;
+  filter: drop-shadow(0 4px 6px #103fc125);
 }
 .pitch {
   position: relative;
@@ -61,14 +62,98 @@
   margin: 1.05em 0 0;
 }
 .login-illustration {
-  display: block;
+  position: relative;
+  container-type: size;
+  pointer-events: none;
   width: 100%;
   min-height: 235px;
   height: 0;
   flex: 1;
-  object-fit: cover;
-  object-position: 50% 62%;
   mask-image: linear-gradient(transparent, #000 16%);
+}
+/* Keep the light accents in the artwork's coordinate system as the frame crops. */
+.conversation-scene {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  transform: translate(-50%, -62%);
+  width: 100%;
+  width: min(100%, 150cqh);
+}
+@container (min-aspect-ratio: 3/2) {
+  .conversation-scene {
+    mask-image: linear-gradient(90deg, transparent, black 10%, black 90%, transparent);
+  }
+}
+@container (max-aspect-ratio: 5/4) {
+  .conversation-scene {
+    mask-image: linear-gradient(transparent, black 14%, black 89%, transparent);
+  }
+}
+.conversation-scene img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.typing-dot,
+.window-glint {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .conversation-scene {
+    animation: conversation-float 8s ease-in-out infinite;
+  }
+  .typing-dot {
+    display: block;
+    position: absolute;
+    width: 5.52%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 20%, white 16%, #f0f4ff 48%, #c2d9ff 84%);
+    box-shadow: 0 0 0.6em #bcf6ff94;
+    opacity: 0;
+    animation: typing-light 8s ease-in-out infinite;
+  }
+  .typing-dot:nth-of-type(1) { left: 25.05%; top: 49.2%; }
+  .typing-dot:nth-of-type(2) { left: 32.9%; top: 49.9%; animation-delay: .19s; }
+  .typing-dot:nth-of-type(3) { left: 40.25%; top: 50.5%; animation-delay: .38s; }
+  .window-glint {
+    display: block;
+    position: absolute;
+    top: 32.15%;
+    left: 45.75%;
+    width: 32.3%;
+    height: 1.35%;
+    overflow: hidden;
+    border-radius: 999px;
+    transform-origin: left center;
+    transform: rotate(-5.2deg);
+  }
+  .window-glint::after {
+    content: "";
+    display: block;
+    height: 100%;
+    width: 45%;
+    background: linear-gradient(90deg, transparent, #93ebffb3, transparent);
+    animation: send-light 8s ease-in-out infinite;
+  }
+  .login-page:has(.login-card input:focus) .conversation-scene,
+  .login-page:has(.login-card input:focus) .typing-dot,
+  .login-page:has(.login-card input:focus) .window-glint::after {
+    animation-play-state: paused;
+  }
+}
+@keyframes conversation-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 0.9%; }
+}
+@keyframes typing-light {
+  0%, 10%, 22%, 100% { opacity: 0; transform: scale(1); }
+  16% { opacity: .92; transform: translateY(-7%) scale(1.12); }
+}
+@keyframes send-light {
+  0%, 25% { transform: translateX(-105%); }
+  42%, 100% { transform: translateX(230%); }
 }
 .login-form-area {
   position: relative;
@@ -275,32 +360,33 @@
     font-size: 1rem;
     gap: 7px;
   }
-  .wordmark span {
-    width: 27px;
-    height: 27px;
+  .wordmark img {
+    width: 32px;
+    height: 32px;
   }
   .pitch {
     margin: 14px 18px 0;
   }
   .pitch h1 {
     font-size: clamp(1.25rem, 5.6vw, 1.8rem);
-    max-width: 62%;
+    max-width: 60%;
   }
   .pitch p {
     font-size: 0.85rem;
-    max-width: 72%;
+    max-width: 60%;
     line-height: 1.42;
     margin-top: 8px;
   }
   .login-illustration {
     position: absolute;
-    right: -7%;
-    width: 47%;
+    right: -2%;
+    width: min(44%, 244px);
+    aspect-ratio: 1402 / 1122;
     height: auto;
     min-height: 0;
-    top: 35%;
+    top: 50%;
     mask-image: radial-gradient(ellipse closest-side, #000 73%, transparent);
-    transform: translateY(-30%);
+    transform: translateY(-50%);
     z-index: -1;
   }
   .login-form-area {
@@ -344,7 +430,6 @@
     padding-block: 76px 65px;
   }
   .login-illustration {
-    object-fit: contain;
     mask-image: radial-gradient(ellipse farthest-side, #000 76%, transparent);
   }
 }

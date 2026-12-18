@@ -1,4 +1,4 @@
-param([string]$BundleRoot = (Split-Path -Parent $PSScriptRoot), [string]$DataDir = '', [switch]$Initialize, [switch]$Upgrade, [switch]$Plan)
+param([string]$BundleRoot = (Split-Path -Parent $PSScriptRoot), [string]$DataDir = '', [string]$DbConfig = '', [switch]$Initialize, [switch]$Upgrade, [switch]$Plan)
 . (Join-Path $PSScriptRoot 'common.ps1')
 try {
     $root = Get-SafeDirectory $BundleRoot
@@ -14,7 +14,8 @@ try {
         exit 0
     }
     Assert-Administrator
-    Assert-Under $root $env:ProgramFiles
+    $programRoot = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
+    Assert-Under $root $programRoot
     Assert-Under $DataDir $env:ProgramData
     $oldExe = Get-ServiceBinary $id
     if ($oldExe -and -not $Upgrade) { throw 'The service already exists. Use a new version directory and -Upgrade after backing up your database.' }
@@ -23,7 +24,9 @@ try {
     if ($Initialize -and $oldExe) { throw 'Initialization cannot be combined with an upgrade.' }
     # Bootstrap while the operator can still install online dependencies. The
     # service account receives a read-only application tree after preparation.
-    Invoke-Checked $node @((Join-Path $app 'scripts/server/run.mjs'),'--data-dir',$DataDir,'--prepare-only')
+    $bootstrap = @((Join-Path $app 'scripts/server/run.mjs'),'--data-dir',$DataDir,'--prepare-only')
+    if ($DbConfig) { $bootstrap += @('--db-config', (Resolve-Path -LiteralPath $DbConfig).Path) }
+    Invoke-Checked $node $bootstrap
     Write-ServiceXml $root $DataDir $id
     $created = $false; $changed = $false; $wasRunning = $false; $stoppedOld = $false
     try {

@@ -1,5 +1,6 @@
 <script setup>
 import { confirmDelete } from '../composables/useConfirm';
+import ScenarioClientButton from '../components/ScenarioClientButton.vue';
 import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { listScenarios, deleteScenario, importScenarioJson, exportScenarioJson } from '../utils/scenarioStore';
@@ -99,7 +100,7 @@ onMounted(load);
               <th>{{ t('scenarioList.k6') }}</th>
               <th style="width:90px">{{ t('scenarioList.k7') }}</th>
               <th style="width:160px">{{ t('scenarioList.k8') }}</th>
-              <th style="width:200px"></th>
+              <th style="width:240px"></th>
             </tr>
           </thead>
           <tbody>
@@ -108,7 +109,8 @@ onMounted(load);
               <td class="small text-secondary">{{ s.description }}</td>
               <td><span class="badge bg-secondary">{{ s.stepCount }}</span></td>
               <td class="small text-secondary">{{ fmtTs(s.updatedAt) }}</td>
-              <td>
+              <td class="text-nowrap">
+                <ScenarioClientButton :scenario-id="s.id" compact />
                 <button class="btn btn-sm btn-outline-success me-1" @click="openRun(s.id)" :title="t('scenarioList.k11')">
                   <i class="bi bi-play-fill"></i>
                 </button>

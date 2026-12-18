@@ -10,7 +10,7 @@
  */
 import { ref, nextTick, onMounted, computed } from 'vue';
 // ★ v1.10.7 — 다국어
-import { useI18n } from '../../composables/useI18n';
+import { useI18n, locale } from '../../composables/useI18n';
 
 import { createCompositeSpecForKind } from '../../generator/screens/compositeSchema';
 
@@ -24,6 +24,8 @@ const emit = defineEmits(['close', 'created']);
 // Phase 23: 화면 종류 Palette — 10종.
 //  currently all 'composite' 로 생성되지만, template 의 초기 row/widget 구성이 종류마다 다르게 prefill.
 const PALETTE = [
+  { kind:'fileTransfer',label:locale.value==='ko'?'파일 전송':'File transfer',
+    description:locale.value==='ko'?'이미지 미리보기 · 업로드 · 내려받기':'Preview, upload and download images',category:'form',icon:'fileTransfer' },
   { kind: 'list',      label: t('screenCreate.k1'),         description: t('screenCreate.k2'),  category: 'data',    icon: 'list' },
   { kind: 'detail',    label: t('screenCreate.k3'),         description: t('screenCreate.k4'),      category: 'data',    icon: 'detail' },
   { kind: 'form-new',  label: t('screenCreate.k5'),    description: t('screenCreate.k6'),                     category: 'form',    icon: 'form-new' },
@@ -194,8 +196,8 @@ function onBack() {
 }
 
 function onSubmit() {
-  const t = title.value.trim();
-  if (!t) {
+  const pageTitle = title.value.trim();
+  if (!pageTitle) {
     error.value = t('designer.titleRequired');
     return;
   }
@@ -203,7 +205,7 @@ function onSubmit() {
   if (!p.startsWith('/')) p = '/' + p;
 
   // Phase 24: 선택한 kind 에 따라 prefill 된 spec 생성 (list → ListWidget 1개, dashboard → stat 4개 등)
-  const spec = createCompositeSpecForKind(selectedKind.value, { title: t, path: p });
+  const spec = createCompositeSpecForKind(selectedKind.value, { title: pageTitle, path: p });
   emit('created', spec);
   emit('close');
 }
@@ -213,13 +215,10 @@ onMounted(async () => {
   nameInput.value?.focus();
 });
 
-function onKeydown(e) {
-  if (e.key === 'Escape') emit('close');
-}
 </script>
 
 <template>
-  <div class="modal-backdrop-custom" @click.self="emit('close')" @keydown="onKeydown" tabindex="-1">
+  <div class="modal-backdrop-custom" @mousedown.self.prevent tabindex="-1">
     <div class="modal-dialog modal-dialog-centered"
          :style="{ maxWidth: step === 1 ? '900px' : '560px' }">
       <div class="modal-content">
@@ -312,6 +311,13 @@ function onKeydown(e) {
                       <rect x="32" y="22" width="16" height="6" rx="1" fill="#fff" stroke="#cbd5e1" />
                       <rect x="32" y="32" width="16" height="6" rx="1" fill="#fff" stroke="#cbd5e1" />
                       <rect x="57" y="12" width="16" height="6" rx="1" fill="#fff" stroke="#cbd5e1" />
+                    </template>
+                    <template v-else-if="p.icon==='fileTransfer'">
+                      <rect x="9" y="6" width="42" height="48" rx="5" fill="#e4edff" stroke="#5277ce"/>
+                      <path d="M18 38l9-11 9 10 6-7 7 10H18Z" fill="#81a4ee"/>
+                      <circle cx="22" cy="19" r="4" fill="#5277ce"/>
+                      <circle cx="54" cy="38" r="17" fill="#2859bb"/>
+                      <path d="M54 47V30m-7 7 7-7 7 7" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
                     </template>
                     <!-- CALENDAR: grid of days -->
                     <template v-else-if="p.icon === 'calendar'">

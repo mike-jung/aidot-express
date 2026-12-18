@@ -21,6 +21,8 @@ import { ref, computed, watch } from 'vue';
 import { useI18n } from '../../composables/useI18n';
 
 import http from '../../api/http';
+import { locale } from '../../composables/useI18n';
+import { addSuggestedFields } from '../../generator/screens/formFields';
 import { createCompositeSpec, createRow, createWidget, newId } from '../../generator/screens/compositeSchema';
 
 /* ★ v1.20.0 — import 뒤에 선언한다.
@@ -153,11 +155,14 @@ async function loadControllers() {
 }
 
 async function selectController(ctrl) {
+  probeResult.value = null;
+  analyzeResult.value = null;
   selectedController.value = ctrl;
   selectedRoute.value = null;
   // 상세 조회로 routes 가져옴
   try {
     const r = await http.get(`/api/admin/controllers/${encodeURIComponent(ctrl.id)}`);
+    if (selectedController.value?.id !== ctrl.id) return;
     const detail = r.data?.data || {};
     // Phase 28 (patch-07): 서버 응답에서 route 의 handler 필드가 비어있는 경우
     //  (meta 파일이 handlerName 만 가진 경우) handlerName 으로 폴백하여 채움.
@@ -178,6 +183,8 @@ async function selectController(ctrl) {
 /* ─── Step 2: 라우트 선택 ─── */
 
 function selectRoute(r) {
+  probeResult.value = null;
+  analyzeResult.value = null;
   selectedRoute.value = r;
 }
 
@@ -185,6 +192,7 @@ function selectRoute(r) {
 
 async function runAnalyze() {
   if (!selectedController.value || !selectedRoute.value) return;
+  const route = selectedRoute.value;
   analyzing.value = true;
   analyzeResult.value = null;
   try {
@@ -194,7 +202,21 @@ async function runAnalyze() {
         handler: selectedRoute.value.handler,
       },
     });
-    analyzeResult.value = r.data?.data || null;
+    const analysis=r.data?.data;
+    if (!analysis || route!==selectedRoute.value) return;
+    analysis.inputs ||= [];
+    // A mutation form can be built from its signature without creating or deleting a record.
+    if(isMutation.value && analysis.fullPath) {
+      try {
+        const response=await http.get('/api/admin/routes/parameters',{
+          params:{method:analysis.method,fullPath:analysis.fullPath},timeout:6000,
+        });
+        if(route!==selectedRoute.value) return;
+        const hints=(response.data?.data?.parameters||[]).filter(p=>p.in==='body');
+        analysis.inputs=addSuggestedFields(analysis.inputs,hints,analysis.fullPath);
+      } catch { /* Controller metadata remains available when SQL hints are unavailable. */ }
+    }
+    analyzeResult.value = analysis;
     // input 기본값 세팅
     const init = {};
     for (const inp of analyzeResult.value?.inputs || []) {
@@ -292,18 +314,19 @@ async function runProbe() {
  *    GET   + 입력 있음       → QueryForm + 결과 widget  (Pattern A)
  *    POST  / PUT / DELETE    → FormDialog                (Pattern B)
  */
-function createScreenFromProbe() {
+function createScreenFromProbe(skipRequest = false) {
   const an = analyzeResult.value;
   const pr = probeResult.value;
-  if (!an || !pr || !pr.ok) return;
+  if (!an) return;
 
   const method = (an.method || 'GET').toUpperCase();
   const isMutation = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
 
+  if (!pr?.ok && !(skipRequest === true && isMutation)) return;
   // 결과 widget kind: analyze 의 suggestedWidget + probe shape 로 보정
   let resultKind = an.suggestedWidget || 'text';
-  if (pr.shape === 'pagedRows' || pr.shape === 'rowsArray') resultKind = 'list';
-  else if (pr.shape === 'object') resultKind = 'detail';
+  if (pr?.shape === 'pagedRows' || pr?.shape === 'rowsArray') resultKind = 'list';
+  else if (pr?.shape === 'object') resultKind = 'detail';
 
   // 화면 제목 & 경로
   const titleBase = an.handler
@@ -312,7 +335,7 @@ function createScreenFromProbe() {
     .trim();
   const title = `${an.controllerName.replace(/Controller$/i, '')} ${titleBase}`.trim();
   const screenPath = `/${an.handler.toLowerCase()}`.replace(/[^a-z0-9\-/]/g, '-');
-  const resultKey = pr.listPath || null;
+  const resultKey = pr?.listPath || null;
 
   // analyze.inputs 중 'requestCode' (자동 생성용) 는 사용자 입력 불필요 — 제외
   const userInputs = (an.inputs || []).filter((i) => i.name !== 'requestCode');
@@ -443,7 +466,7 @@ watch(() => props.show, (v) => {
 </script>
 
 <template>
-  <div v-if="show" class="wizard-backdrop" @click.self="close">
+  <div v-if="show" class="wizard-backdrop" @mousedown.self.prevent>
     <div class="wizard-modal">
 
       <!-- Header -->
@@ -680,6 +703,10 @@ watch(() => props.show, (v) => {
           <i class="bi bi-arrow-left me-1"></i>{{ t('wiz2.prev') }}
         </button>
         <span class="ms-auto"></span>
+        <button v-if="step===3 && isMutation && analyzeResult" type="button"
+                class="btn btn-primary btn-sm build-form" @click="createScreenFromProbe(true)">
+          {{ locale==='ko' ? '호출 없이 입력 화면 만들기' : 'Build form without sending' }}
+        </button>
         <button v-if="step < 4 && step !== 3"
                 class="btn btn-primary btn-sm"
                 :disabled="!canGoNext"
@@ -694,9 +721,9 @@ watch(() => props.show, (v) => {
           {{ t('wiz2.analyze') }} <i class="bi bi-search ms-1"></i>
         </button>
         <button v-else-if="step === 3 && analyzeResult"
-                class="btn btn-primary btn-sm"
+                class="btn btn-sm" :class="isMutation?'btn-outline-secondary':'btn-primary'"
                 @click="step = 4">
-          {{ t('wiz2.next') }} <i class="bi bi-arrow-right ms-1"></i>
+          {{ isMutation ? (locale==='ko'?'호출 시험으로':'Test request') : t('wiz2.next') }} <i class="bi bi-arrow-right ms-1"></i>
         </button>
       </div>
     </div>

@@ -77,12 +77,21 @@ export async function load(url, context, nextLoad) {
  *   조건: import 하는 파일이 작업 폴더 안이고, 지정자가 `../<프레임워크 폴더>/` 로 시작할 때만.
  */
 const FRAMEWORK_DIRS = new Set(['core', 'database', 'util', 'service', 'config', 'secure', 'controller', 'model', 'types']);
-let _workspaceRoot;   // undefined = 아직 안 읽음, null = 지정 안 됨
-function workspaceRootFromEnv() {
-  if (_workspaceRoot !== undefined) return _workspaceRoot;
-  const raw = process.env.APP_WORKSPACE;
-  _workspaceRoot = raw && raw.trim() ? path.resolve(projectRoot, raw.trim()) : null;
-  return _workspaceRoot;
+function workspaceParent(file) {
+  const roots=(process.env.APP_WORKSPACE || '').split(/[,;]|(?<=[^:]):(?![\\/])/).map(p=>p.trim()).filter(Boolean);
+  const data=process.env.AIDOT_DATA_DIR || process.env.ELECTRON_USER_DATA_PATH || process.env.ELECTRON_USER_DATA;
+  if(data) roots.push(path.join(data, 'workspace'));
+  return roots.some(root => {
+    const rel=path.relative(path.resolve(projectRoot,root),file);
+    return rel && rel!=='..' && !rel.startsWith('..'+path.sep) && !path.isAbsolute(rel);
+  });
+}
+
+function frameworkFile(relative) {
+  // The public DB import is for user code. Internal modules import ./db.js
+  // directly and keep their system DB connection.
+  const target = relative==='database/db.js' ? 'database/appDb.js' : relative;
+  return path.resolve(projectRoot,'src',target);
 }
 
 export async function resolve(specifier, context, nextResolve) {
@@ -93,22 +102,20 @@ export async function resolve(specifier, context, nextResolve) {
         || /[\\?#%]/.test(relative)) {
       throw new Error(`Invalid Aidot framework import: ${specifier}`);
     }
-    return nextResolve(pathToFileURL(path.join(projectRoot, 'src', relative)).href, context);
+    return nextResolve(pathToFileURL(frameworkFile(relative)).href, context);
   }
 
-  const m = /^\.\.\/([^/]+)\/(.+)$/.exec(specifier);
+  const m = /^(?:\.\.\/)+(?:src\/)?([^/]+)\/(.+)$/.exec(specifier);
   if (m && FRAMEWORK_DIRS.has(m[1]) && context.parentURL && context.parentURL.startsWith('file:')) {
-    const ws = workspaceRootFromEnv();
-    if (ws) {
-      const parentPath = fileURLToPath(context.parentURL);
-      const rel = path.relative(ws, parentPath);
-      if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) {
-        const target = path.resolve(projectRoot, 'src', m[1], m[2]);
-        // 작업 폴더 안에 진짜로 그 파일이 있으면(예: workspace/service/X.js 에서 ../sql/…) 손대지 않는다
-        const literal = path.resolve(path.dirname(parentPath), specifier);
-        if (!fs.existsSync(literal) && fs.existsSync(target)) {
-          return nextResolve(pathToFileURL(target).href, context);
-        }
+    const parentPath = fileURLToPath(context.parentURL);
+    if (workspaceParent(parentPath) && !/[\\?#%]/.test(m[2]) && !m[2].split('/').some(x=>!x||x==='.'||x==='..')) {
+      const relative = m[1]+'/'+m[2];
+      const target = frameworkFile(relative);
+      // Existing sibling modules take precedence. Redirect only references
+      // to the framework DB itself or a missing historical relative import.
+      const literal = path.resolve(path.dirname(parentPath), specifier);
+      if ((!fs.existsSync(literal) || literal===path.resolve(projectRoot,'src',relative)) && fs.existsSync(target)) {
+        return nextResolve(pathToFileURL(target).href, context);
       }
     }
   }

@@ -14,20 +14,36 @@ unit="/etc/systemd/system/$id.service"
 [[ ! -e "$unit" ]] || { echo 'A service already exists. Back up the database and use the documented manual upgrade procedure.' >&2; exit 1; }
 [[ "$(realpath -m -- "$data_dir")" == "$data_dir" ]] || { echo 'Use a canonical data path without links or traversal.' >&2; exit 1; }
 [[ -z "$(find "$bundle" -type l -print -quit)" ]] || { echo 'Linked files are not supported in installed server trees.' >&2; exit 1; }
+if [[ -d "$data_dir" && -n "$(find "$data_dir" -type l -print -quit)" ]]; then
+  echo 'Linked data files are not supported in installed server trees.' >&2
+  exit 1
+fi
 # Prepare online dependencies before the application becomes root-owned and
 # read-only to the unprivileged service account. Existing settings are retained.
-"$node" "$bundle/app/scripts/server/run.mjs" --data-dir "$data_dir" --prepare-only
+db_args=()
+if [[ $# -gt 1 ]]; then
+  [[ $# -eq 3 && $2 == --db-config ]] || { echo 'Use install.sh DATA_DIR [--db-config FILE]' >&2; exit 1; }
+  db_args=(--db-config "$3")
+fi
+"$node" "$bundle/app/scripts/server/run.mjs" --data-dir "$data_dir" --prepare-only "${db_args[@]}"
 [[ -z "$(find "$data_dir" -type l -print -quit)" ]] || { echo 'Linked data files are not supported in installed server trees.' >&2; exit 1; }
 getent passwd "$id" >/dev/null || useradd --system --user-group --home-dir "$data_dir" --shell /usr/sbin/nologin "$id"
 chown -R root:root "$bundle"
 chmod -R go-w "$bundle"
+# An archive extracted with umask 077 is root-only. Give the service just
+# enough read/traverse access, including the release mode in the manifest.
+chgrp "$id" "$bundle" "$bundle/SERVER_MANIFEST.json"
+chmod g+rx "$bundle"
+chmod g+r "$bundle/SERVER_MANIFEST.json"
+chgrp -R "$id" "$bundle/app" "$bundle/runtime"
+chmod -R g+rX "$bundle/app" "$bundle/runtime"
 chown -R "$id:$id" "$data_dir"
 chmod 700 "$data_dir"
 runuser -u "$id" -- "$node" "$bundle/app/scripts/server/config.mjs" --data-dir "$data_dir" --check
 cat > "$unit" <<EOF
 [Unit]
 Description=Aidot Express HTTPS server ($edition)
-After=network-online.target
+After=network-online.target docker.service
 Wants=network-online.target
 [Service]
 Type=simple

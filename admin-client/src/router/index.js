@@ -30,9 +30,10 @@ const routes = [
     meta: { requiresAuth: true },
     children: [
       { path: '', name: 'home',                  component: () => import('../views/Home.vue') },
+      { path: 'ai-studio', name:'ai-studio', component:()=>import('../views/AiStudio.vue') },
       { path: 'dashboard', name: 'dashboard',     component: () => import('../views/DashboardPage.vue') },
       { path: 'controllers', name: 'controllers', component: () => import('../views/ControllerList.vue') },
-      { path: 'controllers/integration-assistant', name: 'integration-assistant',
+      { path: 'controllers/integration-assistant', name: 'integration-assistant', meta:{requiresRole:'admin'},
         component: () => import('../views/MciIntegrationAssistant.vue'),
         beforeEnter: async () => {
           const flags = useUiFlagsStore();
@@ -53,6 +54,10 @@ const routes = [
         beforeEnter: mciGeneratorGuard },
       { path: 'services', name: 'services',       component: () => import('../views/ServiceList.vue') },
       { path: 'sqls', name: 'sqls',               component: () => import('../views/SqlList.vue') },
+      ...(typeof __AIDOT_EDITION__ !== 'undefined' && __AIDOT_EDITION__ === 'full' ? [
+        { path: 'security-review', name: 'security-review', component: () => import('../views/SecurityReview.vue'),
+          meta: { requiresAuth: true, requiresRole: 'admin' } },
+      ] : []),
       { path: 'secure-columns', name: 'secure-columns', component: () => import('../views/SecureColumnsPage.vue') },
       { path: 'api-tester', name: 'api-tester',   component: () => import('../views/ApiTesterPage.vue') },
       { path: 'monitoring', name: 'monitoring',   component: () => import('../views/MonitoringPage.vue') },
@@ -78,7 +83,8 @@ const routes = [
       { path: 'scenarios', name: 'scenarios',                  component: () => import('../views/ScenarioList.vue') },
       { path: 'scenarios/:id/edit', name: 'scenario-edit',     component: () => import('../views/ScenarioEditor.vue') },
       { path: 'scenarios/:id/run',  name: 'scenario-run',      component: () => import('../views/ScenarioRun.vue') },
-      { path: 'backup',  name: 'backup',  component: () => import('../views/BackupPage.vue') },
+      { path: 'backup',  name: 'backup',  component: () => import('../views/BackupPage.vue'),
+        meta: { requiresAuth: true, requiresRole: 'admin' } },
       { path: 'openapi', name: 'openapi', component: () => import('../views/OpenApiPage.vue') },
 
       // Screen Designer — 화면 디자이너 (프로젝트 기반 Vue3 코드 제너레이터)
@@ -98,12 +104,25 @@ const routes = [
 
 const router = createRouter({ history: createWebHistory(), routes });
 
-router.beforeEach((to) => {
+const fullEdition=typeof __AIDOT_EDITION__!=='undefined' && __AIDOT_EDITION__==='full';
+const guardFlags={'ai-studio':'aiAssistantEnabled',ha:'haEnabled',backup:'backupEnabled','secure-columns':'secureColumnsEnabled'};
+router.beforeEach(async (to) => {
   const auth = useAuthStore();
   if (to.meta.requiresAuth && !auth.isLoggedIn) {
     return { name: 'login', query: { redirect: to.fullPath } };
   }
   if(auth.isLoggedIn && auth.user?.consoleMode==='operations' && to.name!=='security')return {name:'security'};
+  if ((/^mci-/.test(String(to.name)) || ['ha','remote-support','backup','secure-columns','integration-assistant','security-review'].includes(to.name))){
+    if(!fullEdition)return {name:'home'};
+    const flags=useUiFlagsStore();
+    if(!flags.loaded)await flags.load();
+    if(!flags.enterpriseActive)return {name:'home'};
+  }
+  if (guardFlags[to.name]){
+    const flags=useUiFlagsStore();
+    if(!flags.loaded)await flags.load();
+    if(!flags[guardFlags[to.name]])return {name:'home'};
+  }
   if (to.meta.guestOnly && auth.isLoggedIn) {
     return { name: 'home' };
   }

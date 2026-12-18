@@ -2,6 +2,7 @@ import {t} from '../composables/useI18n';
 import { defineStore } from 'pinia';
 import http, { setAccessToken, refreshSession, onSessionChange, getSessionVersion } from '../api/http';
 import { useUiFlagsStore } from './uiFlags';
+import { requestPasskey } from '../api/passkeys';
 
 export const useAuthStore = defineStore('admin-auth', {
   state: () => ({
@@ -40,6 +41,15 @@ export const useAuthStore = defineStore('admin-auth', {
       // 로그인 성공 시 UI flag 로드 (실패해도 기본값 false 로 유지)
       try { await useUiFlagsStore().load(); } catch {}
       return r.data;
+    },
+    async loginWithPasskey() {
+      this._watchSession();
+      const version = getSessionVersion();
+      const data = await requestPasskey(false);
+      if (version !== getSessionVersion() || !data.accessToken || !data.user) throw Error('Login cancelled');
+      this.cancelChallenge();
+      this._setAuth(data.accessToken, data.user);
+      try { await useUiFlagsStore().load(); } catch {}
     },
     async continueLogin(input) {
       if (!this.pendingIdentity?.challengeToken) throw new Error(t('securityCommon.restartHelp'));

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import http, { getSessionVersion } from '../api/http.js';
+import {setConsoleBxp} from '../utils/apiUrl.js';
 
 /**
  * UI feature flags — 서버의 config 를 읽어 메뉴/라우트 조건부 렌더에 사용.
@@ -17,6 +18,7 @@ export const useUiFlagsStore = defineStore('ui-flags', {
   state: () => ({
     /** 서버에서 flag 를 성공적으로 조회했는지 여부. false 면 모든 optional 메뉴 숨김. */
     loaded: false,
+    flags: null, aiAssistantEnabled:true, studioRevision:0,
 
     /** EAI 코드 생성기 (UI + API) 활성화 여부. default false (disable). */
     mciLabEnabled: false,
@@ -28,6 +30,10 @@ export const useUiFlagsStore = defineStore('ui-flags', {
     secureColumnsEnabled: false,
     haEnabled: false,
   }),
+  getters: {
+    enterpriseActive: state => typeof __AIDOT_EDITION__!=='undefined' && __AIDOT_EDITION__==='full' &&
+      state.loaded && state.flags?.edition==='full',
+  },
   actions: {
     /**
      * 서버에서 flag 들을 읽어온다.
@@ -39,16 +45,20 @@ export const useUiFlagsStore = defineStore('ui-flags', {
         // 짧은 timeout — DB 에러 등으로 서버가 응답 못할 때 메뉴 네비게이션이
         // 무한 pending 되지 않도록 보호. 실패하면 flag 초기값(false) 유지.
         const version = getSessionVersion();
-        this.remoteSupportEnabled = false;
         const r = await http.get('/api/admin/system/ui-flags', { timeout: 3000 });
         const d = r.data?.data ?? {};
+        if (version !== getSessionVersion()) return;
+        this.flags=d;
+        setConsoleBxp(d.edition === 'full' && d.bxpActive === true);
+        this.aiAssistantEnabled=d.aiAssistantEnabled!==false;
+        this.remoteSupportEnabled=false;
         this.mciLabEnabled = !!d.mciLabEnabled;
         this.aiSetupAvailable = !!d.aiSetupAvailable;
         this.mciGeneratorEnabled = !!d.mciGeneratorEnabled;
         this.backupEnabled = !!d.backupEnabled;
         this.secureColumnsEnabled = !!d.secureColumnsEnabled;
         this.haEnabled = !!d.haEnabled;
-        if (typeof __AIDOT_EDITION__ !== 'undefined' && __AIDOT_EDITION__ === 'full' && d.remoteSupportAvailable) {
+        if (typeof __AIDOT_EDITION__ !== 'undefined' && __AIDOT_EDITION__ === 'full' && d.edition==='full' && d.remoteSupportAvailable) {
           const status = await http.get('/api/admin/remote-support/status', { timeout: 3000 }).catch(() => null);
           if (version !== getSessionVersion()) return;
           this.remoteSupportEnabled = status?.data?.data?.enabled === true;
@@ -61,7 +71,8 @@ export const useUiFlagsStore = defineStore('ui-flags', {
     },
     /** 로그아웃 시 reset */
     clear() {
-      this.remoteSupportEnabled = false;
+      setConsoleBxp(false);
+      this.$reset();
       this.loaded = false;
       this.mciLabEnabled = false;
       this.aiSetupAvailable = false;

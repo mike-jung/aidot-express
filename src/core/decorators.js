@@ -123,6 +123,9 @@ export function Roles(...roleList) {
   };
 }
 
+// Optional field-level constraints shared with the API tester, even without SQL.
+export { decorateInputs as RequestRules } from './declaredInputs.js';
+
 export function Validate(schema) {
   return function (target, propertyKey) {
     const ctor = target.constructor;

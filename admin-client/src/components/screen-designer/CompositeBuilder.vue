@@ -29,6 +29,8 @@ import {
   ensureWidgetStyle, ensureRowStyle, DEFAULT_WIDGET_STYLE, DEFAULT_ROW_STYLE,
 } from '../../generator/screens/compositeSchema';
 import WidgetKindPalette from './WidgetKindPalette.vue';   // ★ v1.21.1
+import { locale } from '../../composables/useI18n';
+import { cloneRow, relocate, spanFor } from '../../generator/screens/responsiveLayout.js';
 import { useI18n } from '../../composables/useI18n';
 
 /* ★ v1.21.1 — import 뒤에 선언한다 */
@@ -44,6 +46,33 @@ const totalWidgets = computed(() =>
   (props.spec.rows || []).reduce((n, r) => n + (r.widgets?.length || 0), 0)
 );
 
+const device=defineModel('device',{default:'desktop'});
+const dragging=ref('');
+const dropAt=ref('');
+const tr=(ko,en)=> locale.value==='ko' ? ko : en;
+const slots=[['desktop','display','PC','PC'],['tablet','tablet','태블릿','Tablet'],['mobile','phone','모바일','Mobile']];
+function duplicate(row,id) {
+  const copy=cloneRow(row,id);
+  const rows=[...props.spec.rows];
+  rows.splice(rows.indexOf(row)+1,0,copy);
+  emitRows(rows);
+  emit('update:selection',id ? {kind:'widget',rowId:copy.id,widgetId:copy.widgets[0].id} : {kind:'row',rowId:copy.id});
+}
+function move(id,rowId,beforeId) {
+  const rows=relocate(props.spec.rows,id,rowId,beforeId);
+  if (rows===props.spec.rows) return;
+  emitRows(rows);
+  emit('update:selection',{kind:'widget',rowId,widgetId:id});
+}
+function drop(rowId,beforeId) {
+  if(dragging.value)move(dragging.value,rowId,beforeId);
+  dragging.value=dropAt.value='';
+}
+function start(event,id) {
+  event.dataTransfer.effectAllowed='move';
+  event.dataTransfer.setData('text/plain',id);
+  dragging.value=id;
+}
 function widthLabel(widths) { return `[${widths.join(',')}]`; }
 
 /* ─── rows 불변 변환 ─── */
@@ -69,7 +98,7 @@ function applyKind(kindId) {
   if (!tg || !kindId) return;
   emitRows((props.spec.rows || []).map((r) => (r.id !== tg.rowId ? r : {
     ...r,
-    widgets: r.widgets.map((w) => (w.id !== tg.widgetId ? w : { ...w, kind: kindId })),
+    widgets: r.widgets.map((w) => (w.id !== tg.widgetId || w.kind === kindId ? w : { ...w, kind: kindId, config: JSON.parse(JSON.stringify(getWidgetKind(kindId).defaultConfig)) })),
   })));
   emit('update:selection', { kind: 'widget', rowId: tg.rowId, widgetId: tg.widgetId });
 }
@@ -155,17 +184,21 @@ function sourceBadge(widget) {
 
     <!-- 상단: 메타 -->
     <div class="canvas-head d-flex align-items-center gap-2 mb-3">
-      <span class="small text-secondary">
-        <i class="bi bi-layout-three-columns me-1"></i>
-        {{ spec.rows.length }} rows · {{ totalWidgets }} widgets
-      </span>
-      <span class="small text-secondary ms-auto" v-if="selection">
-        <i class="bi bi-hand-index me-1"></i>
-        {{ t('designer.selectedEdit').replace('{kind}', selection.kind === 'row' ? 'Row' : 'Widget') }}
-      </span>
-      <span class="small text-secondary ms-auto" v-else>
-        {{ t('designer.clickToEdit') }}
-      </span>
+      <div class="devices">
+        <button v-for="[value, icon, ko, en] in slots" type="button" :key="value" :aria-pressed="device===value" @click="device=value">
+          <i class="bi" :class="'bi-'+icon"></i> {{ tr(ko,en) }}
+        </button>
+      </div>
+      <span class="ms-auto text-secondary small">{{ spec.rows.length }}{{ tr('행',' rows') }} · {{ totalWidgets }}{{ tr('개 위젯',' widgets') }}</span>
+    </div>
+    <div class="move-tools" v-if="selection?.kind==='widget' && spec.rows.some(r=>r.id===selection.rowId)">
+      <button type="button" @click="duplicate(spec.rows.find(r=>r.id===selection.rowId),selection.widgetId)">
+        <i class="bi bi-copy"></i> {{ tr('위젯 복제','Duplicate widget') }}
+      </button>
+      <select v-if="spec.rows.length>1" class="form-select form-select-sm" :aria-label="tr('다른 행으로 이동','Move to row')" :value="''" @change="move(selection.widgetId,$event.target.value); $event.target.value=''">
+        <option value="" disabled>{{ tr('다른 행으로 이동','Move to row') }}</option>
+        <option v-for="(row,idx) in spec.rows" :key="row.id" :value="row.id" :disabled="row.id===selection.rowId || row.widgets.length>=12">{{ idx+1 }}{{ tr('행','') }} · {{ row.widgets[0]?.title || row.widgets[0]?.kind }}</option>
+      </select>
     </div>
 
     <!-- 빈 상태 -->
@@ -181,12 +214,16 @@ function sourceBadge(widget) {
            :key="row.id"
            class="canvas-row"
            :class="{ selected: isRowSelected(row.id) }"
+           @dragover.prevent="dropAt=row.id" @drop.prevent="drop(row.id)"
+           :data-drop="dragging && dropAt===row.id"
            @click="selectRow(row.id, $event)">
 
         <!-- Row 핸들 (번호 + 분할 정보만 표시) -->
         <div class="row-handle">
-          <span class="badge bg-secondary me-1">Row {{ rowIdx + 1 }}</span>
-          <span class="small text-secondary">{{ widthLabel(row.widths) }}</span>
+          <button type="button" class="row-name" @click.stop="selectRow(row.id, $event)">
+            <i class="bi bi-layout-split"></i> {{ rowIdx+1 }}{{ tr('행','') }} · {{ row.widgets.map((_,i)=>spanFor(row,i,device)).join(' / ') }}
+          </button>
+          <button type="button" class="copy-row ms-auto" @click.stop="duplicate(row)"><i class="bi bi-copy"></i> {{ tr('행 복제','Duplicate row') }}</button>
         </div>
 
         <!-- Widgets (flex: widths) -->
@@ -197,14 +234,19 @@ function sourceBadge(widget) {
           <div v-for="(w, wIdx) in row.widgets"
                :key="w.id"
                class="canvas-widget-slot"
-               :style="{ flex: row.widths[wIdx] }"
+               :style="{ gridColumn: 'span '+spanFor(row,wIdx,device) }"
+               :data-drop="dragging && dragging!==w.id && dropAt===w.id"
+               @dragover.stop.prevent="dropAt=w.id" @drop.stop.prevent="drop(row.id,w.id)"
                @click="selectWidget(row.id, w.id, $event)">
 
             <div class="canvas-widget"
                  :class="{ selected: isWidgetSelected(w.id) }"
                  :style="widgetCardStyle(w)">
 
-              <!-- widget 상단: kind 라벨 + 제목 -->
+              <button type="button" class="grip" :title="tr('끌어서 이동하거나 선택해 행을 바꾸세요','Drag to move or select to change row')" draggable="true"
+                      @dragstart.stop="start($event,w.id)" @dragend="dragging=dropAt=''">
+                <i class="bi bi-grip-vertical"></i>
+              </button>
               <div class="widget-head d-flex align-items-center gap-2 mb-1">
                 <!-- ★ v1.21.1 — 종류 배지를 눌러 **캔버스에서 바로** 바꾼다.
                      예전에는 위젯을 고르고 → 오른쪽 속성 패널로 가서 → 거기서 팔레트를 열어야 했다.
@@ -212,7 +254,7 @@ function sourceBadge(widget) {
                 <button type="button" class="badge bg-light text-dark border small kind-btn"
                         :title="t('builder.changeKind')"
                         @click.stop="openKindPalette(row.id, w.id)">
-                  {{ t('designer.' + widgetKindMeta(w).labelKey) }}
+                  {{ widgetKindMeta(w).label || t('designer.' + widgetKindMeta(w).labelKey) }}
                   <i class="bi bi-chevron-down ms-1" style="font-size:.7em; opacity:.55"></i>
                 </button>
                 <span v-if="w.title" class="small fw-semibold text-truncate">{{ w.title }}</span>
@@ -221,7 +263,7 @@ function sourceBadge(widget) {
 
               <!-- widget 본문 (현재는 kind 설명만) -->
               <div class="widget-body small text-secondary">
-                {{ t('designer.' + widgetKindMeta(w).descKey) }}
+                {{ widgetKindMeta(w).description || t('designer.' + widgetKindMeta(w).descKey) }}
               </div>
 
               <!-- 데이터 소스 배지.
@@ -230,14 +272,17 @@ function sourceBadge(widget) {
                    무엇이 잘못됐는지는 말해 주면서 고치는 길은 알려 주지 않았으니,
                    처음 쓰는 사람은 여기서 막힌다(실제로 그렇게 막혔다).
                    이제 이 딱지가 오른쪽 [Data Source] 탭을 열어 준다. -->
-              <button type="button" class="widget-source small mt-2 src-btn"
+              <span v-if="w.kind==='fileTransfer'" class="widget-source small mt-2 tone-primary">
+                <i class="bi bi-cloud-arrow-up"></i> POST {{w.config?.api || '/api/note-files'}}/multipart
+              </span>
+              <button v-else type="button" class="widget-source small mt-2 src-btn"
                       :class="'tone-' + sourceBadge(w).tone"
                       :title="w.source ? t('builder.changeSource') : t('builder.setSource')"
                       @click.stop="$emit('pick-source', { rowId: row.id, widgetId: w.id })">
                 <i class="bi bi-database"></i>
                 <span class="source-text">{{ sourceBadge(w).text }}</span>
                 <i v-if="!w.source" class="bi bi-pencil-square ms-1" style="font-size:.85em"></i>
-          <button v-if="isRowSelected(row.id) && row.widgets.length < 6"
+          <button v-if="isRowSelected(row.id) && row.widgets.length < 12"
                   type="button" class="btn btn-sm btn-outline-primary add-widget-btn"
                   :title="t('builder.addWidgetHere')"
                   @click.stop="$emit('add-widget', row.id)">
@@ -255,7 +300,7 @@ function sourceBadge(widget) {
       <span class="fw-semibold me-1">
         <i class="bi bi-plus-square me-1"></i>{{ t('designer.addRow') }}:
       </span>
-      <button v-for="p in ROW_PRESETS" :key="p.label"
+      <button v-for="p in ROW_PRESETS" :key="p.labelKey || p.label"
               class="btn btn-sm btn-outline-primary"
               @click="addRow(p.widths)"
               :title="`widths = ${widthLabel(p.widths)}`">
@@ -326,13 +371,25 @@ function sourceBadge(widget) {
 }
 
 /* Widgets 행 */
-.canvas-widgets {
-  display: flex;
-  flex-wrap: wrap;
-}
+.canvas-widgets {display:grid;grid-template-columns:repeat(12,minmax(0,1fr))}
+.canvas-head,.row-handle,.move-tools,.devices{flex-wrap:wrap}
+.devices,.move-tools{display:flex;align-items:center;gap:5px}
+.devices{padding:4px;border-radius:10px;background:#eef3fb}
+.devices button,.move-tools button,.copy-row,.row-name,.grip{border:0;background:none;color:#355582;padding:6px 9px;border-radius:7px;font-size:.82rem;font-weight:600}
+.devices button[aria-pressed=true]{background:white;color:#1246aa;box-shadow:0 2px 5px #152f5f22}
+.move-tools{padding:8px;background:#edf4ff;border-radius:10px;margin-bottom:12px}
+.move-tools select{width:auto;max-width:58%}
+.row-name:hover,.copy-row:hover,.move-tools button:hover{background:#e0edff}
+.grip{padding:0 4px;float:left;cursor:grab;font-size:1.05rem}
+[data-drop=true]{outline:3px dashed #1e65de;outline-offset:3px}
+.canvas-widget-slot{overflow-wrap:anywhere}
+.canvas-widget-slot .widget-head{flex-wrap:wrap}
+.canvas-widget-slot .widget-source{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.canvas-widgets .add-widget-btn{grid-column:1/-1;justify-self:start}
+
 
 .canvas-widget-slot {
-  min-width: 180px;
+  min-width: 0;
   min-height: 0;
   cursor: pointer;
 }

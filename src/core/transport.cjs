@@ -12,6 +12,9 @@ const { X509Certificate, createPrivateKey } = require('node:crypto');
 const ENV_KEYS = Object.freeze({ enabled: 'HTTPS_ENABLED', keyFile: 'HTTPS_KEY_FILE', certFile: 'HTTPS_CERT_FILE', caFile: 'HTTPS_CA_FILE', passphrase: 'HTTPS_KEY_PASSPHRASE', serverName: 'HTTPS_SERVER_NAME' });
 function tlsFromEnv(env = {}, defaults = {}) {
   const out = { enabled: false, keyFile: '', certFile: '', caFile: '', passphrase: '', serverName: '', ...defaults };
+  // Keep operator policy out of the certificate editor's writable ENV_KEYS.
+  if (env.HTTPS_KEY_EXCHANGE !== undefined) out.keyExchange = env.HTTPS_KEY_EXCHANGE;
+  if (env.HTTPS_REQUIRE_CLIENT_CERT !== undefined) out.requireClientCert = env.HTTPS_REQUIRE_CLIENT_CERT;
   for (const [key, variable] of Object.entries(ENV_KEYS)) {
     if (env[variable] === undefined) continue;
     const value = String(env[variable]);
@@ -55,8 +58,31 @@ function readCertificateFile(file, variable) {
 function assertCertificateTime(cert, now = Date.now()) {
   if (now < Date.parse(cert.validFrom) || now >= Date.parse(cert.validTo)) throw new Error('HTTPS certificate is expired or not valid yet');
 }
+// TLS 1.2 compatibility is limited to forward-secret, authenticated encryption.
+// In auto mode OpenSSL selects the groups, including hybrid groups where available.
+const tlsCiphers = [
+  'TLS_AES_256_GCM_SHA384', 'TLS_CHACHA20_POLY1305_SHA256', 'TLS_AES_128_GCM_SHA256',
+  'ECDHE-ECDSA-AES256-GCM-SHA384', 'ECDHE-RSA-AES256-GCM-SHA384',
+  'ECDHE-ECDSA-CHACHA20-POLY1305', 'ECDHE-RSA-CHACHA20-POLY1305',
+  'ECDHE-ECDSA-AES128-GCM-SHA256', 'ECDHE-RSA-AES128-GCM-SHA256',
+].join(':');
+function tlsServerPolicy(mode = process.env.HTTPS_KEY_EXCHANGE ?? 'auto', enabled = true) {
+  if (!['auto', 'hybrid-required'].includes(mode)) throw new Error('HTTPS_KEY_EXCHANGE must be auto or hybrid-required');
+  const strict = mode === 'hybrid-required';
+  if (strict && !enabled) throw new Error('HTTPS_KEY_EXCHANGE=hybrid-required requires HTTPS');
+  return {
+    ciphers: tlsCiphers, honorCipherOrder: true, handshakeTimeout: 10000,
+    minVersion: strict ? 'TLSv1.3' : 'TLSv1.2', maxVersion: 'TLSv1.3',
+    ecdhCurve: strict ? 'X25519MLKEM768' : 'auto',
+  };
+}
 function prepareTls(settings = {}, baseDir = process.cwd()) {
   const enabled = settings.enabled === true;
+  const policy = tlsServerPolicy(settings.keyExchange, enabled);
+  const mutual = String(settings.requireClientCert ?? process.env.HTTPS_REQUIRE_CLIENT_CERT ?? 'false');
+  if (!/^(?:true|false|1|0)$/i.test(mutual)) throw new Error('HTTPS_REQUIRE_CLIENT_CERT must be true or false');
+  const requireClientCert = /^(?:true|1)$/i.test(mutual);
+  if (!enabled && requireClientCert) throw new Error('mTLS requires HTTPS');
   if (!enabled) return { enabled: false, protocol: 'http', hostname: '127.0.0.1', settings: { ...settings, enabled: false }, certificate: null };
   const resolved = { ...settings, enabled: true };
   for (const key of ['keyFile', 'certFile', 'caFile']) {
@@ -86,8 +112,8 @@ function prepareTls(settings = {}, baseDir = process.cwd()) {
     resolved.serverName = serverName;
     if (ca) new X509Certificate(ca);
     // Validate the PEM chain/key before either listener starts. Never fall back to HTTP.
-    const options = { key, cert, passphrase: settings.passphrase || undefined, minVersion: 'TLSv1.2' };
-    if (process.env.HTTPS_REQUIRE_CLIENT_CERT === 'true') {
+    const options = { key, cert, passphrase: settings.passphrase || undefined, ...policy };
+    if (requireClientCert) {
       if (!ca) throw new Error('mTLS requires an explicit client CA');
       options.ca = ca; options.requestCert = true; options.rejectUnauthorized = true;
     }
@@ -129,4 +155,4 @@ function acceptsConfiguredCertificate(prepared, requestedHost, pem, allowedHosts
   } catch { return false; }
 }
 
-module.exports = { ENV_KEYS, tlsFromEnv, hostname, urlFor, certificateMatches, certificateInfo, certificateHosts, assertCertificateTime, prepareTls, createListener, localRequest, acceptsConfiguredCertificate };
+module.exports = { ENV_KEYS, tlsFromEnv, tlsServerPolicy, hostname, urlFor, certificateMatches, certificateInfo, certificateHosts, assertCertificateTime, prepareTls, createListener, localRequest, acceptsConfiguredCertificate };
