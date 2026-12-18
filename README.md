@@ -20,13 +20,13 @@ and hot-reload that means you almost never restart.
 
 [Public downloads](https://github.com/mike-jung/aidot-express/releases/tag/v1.50.0) · [Quick start](#quick-start) · [AI Studio](#ai-studio) · [Enterprise HA](#enterprise-high-availability) · [Upgrade guide](docs/UPGRADE.md)
 
-**Public includes AI Studio for general chat.** Point it at an Ollama instance with an installed model. Enterprise Full adds MCI integration tools, application failover and database recovery options.
+**Public includes AI Studio for general chat.** Point it at an Ollama instance with an installed model. Enterprise Full adds middleware (미들웨어) integration tools, application failover and database recovery options.
 
 | Task | Public | Enterprise Full |
 |---|---|---|
 | Develop and test APIs | Controllers, services, named SQL, request tracing and reusable API collections | All Public capabilities |
 | Generate a client | Vue 3 or React projects from screens and supported test scenarios | Also supports BXP transport for compatible clients |
-| Ask AI for help | AI Studio with configurable Ollama server and model | Also includes MCI practice tools and integration assistance |
+| Ask AI for help | AI Studio with configurable Ollama server and model | Also includes guided middleware exercises and AI-assisted message design |
 | Configure administrator access | Initial password rotation and optional passkeys with the required identity profile | Also plan a stable HTTPS origin across HA nodes |
 | Keep serving during a node failure | Single-server deployment | Active/Standby or Active/Active applications, optional L4 and controlled database failback |
 
@@ -99,7 +99,7 @@ AI Studio (**AI 작업실**) is available in **both editions**. The feature is e
 
 If the menu is missing, check your role and the feature switch. Set `FEATURE_AI_ASSISTANT=false` to disable the menu and chat API. If the menu opens but chat fails, check the server address, TLS trust and model availability. Prompts go to the configured model server. Use synthetic examples and keep credentials and patient data out of prompts.
 
-**Full only:** MCI practice tools provide a separate simulated integration environment and AI-assisted message workflows. Access requires an Enterprise license, an authorized administrator and a development environment or approved sandbox. Enable the simulated MCI endpoint and test APIs separately.
+**Enterprise Full · 미들웨어** — Use the simulator to practice exchanging messages with another system. The assistant can help you prepare message fields and examples. Access requires an Enterprise license, an authorized administrator and a development environment or approved sandbox. Enable the simulated middleware endpoint and test APIs separately.
 
 ### Database and administrator setup
 
@@ -335,7 +335,11 @@ does not replace browser, database or installer testing. See
 
 ## Enterprise edition
 
-Enterprise Full adds persistent MCI messaging with connection pools and templates, remote support, column encryption, application backup and restore, and high availability. Test database backups separately from exported application files.
+Enterprise Full adds remote support, column encryption, application backup and restore, and high availability. Test database backups separately from exported application files.
+
+### Middleware (미들웨어)
+
+A middleware server connects the application to another business system. Define a request and response template, map the fields and test the exchange against the simulator. A connection pool lets the application reuse established connections. For example, a department lookup can send a department code and display the returned name. Validate the mapping with synthetic records before connecting to a live system.
 
 ### Enterprise high availability
 
