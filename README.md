@@ -16,7 +16,20 @@ and hot-reload that means you almost never restart.
 
 ---
 
-For the current release, see [upgrade instructions](docs/UPGRADE.md).
+## Release 1.50.0
+
+[Public downloads and release notes](https://github.com/mike-jung/aidot-express/releases/tag/v1.50.0) · [Public upgrade guide](docs/UPGRADE.md) · [Server installation](docs/SERVER_INSTALL.md)
+
+| Change | What to check |
+|---|---|
+| First sign-in | New source installations generate a local administrator password. Follow the [login steps](#first-sign-in) below. |
+| Administrator security | Passkey support requires a fixed, trusted HTTPS origin and a compatible administrator profile. Enroll and test a recovery method before enforcing MFA. |
+| Licenses | The verifier supports ML-DSA-65 and migration policies for existing Ed25519 licenses. Existing trust anchors and licenses remain in place during upgrade. |
+| Enterprise Full | Active/Standby remains the default. Optional Active/Active can route requests to both applications while the database keeps a single writer. |
+
+Use the **Releases** page in your own repository for the matching edition. Full operators should review the bundled HA and database guides before changing replication. The optional hybrid TLS link requires separate configuration and failover testing.
+
+Before upgrading, back up the database, active `.env`, `workspace/` and certificates. Restore a compatible set together if you roll back.
 
 ## Why another Node framework?
 
@@ -59,33 +72,46 @@ That is a working REST endpoint. No route table, no manual DI container, no rest
 
 ## Quick start
 
-```bash
+The source builds were checked with Node.js **24.24.0** and npm **11.21.3**. See `engines.node` in `package.json` for supported Node.js ranges. The first dependency installation requires network access.
+
+For the public edition, clone the repository and enter its directory.
+
+~~~bash
 git clone https://github.com/mike-jung/aidot-express.git
 cd aidot-express
-npm start
-```
+~~~
 
-For a new Full source installation use **https://localhost:7901** or the URL shown at startup.
-Read `username` and `password` in `data/initial-admin-credentials.json` on that machine.
-If you explicitly set `ADMIN_INITIAL_PASSWORD` in the active `.env` before first startup,
-use that value. Existing accounts keep their current passwords. Change the initial password
-in Settings immediately. Never share this file or your environment configuration.
-See [첫 로그인과 데이터 폴더](docs/FIRST-LOGIN-KO.md).
-`npm start` prepares missing dependencies, creates a fresh development `.env`
-with SQLite and a unique authentication secret, builds the console when needed,
-applies pending database migrations, and starts the server. Existing configuration
-and data are preserved. SQLite needs no separate database installation. For MariaDB,
-set the initial `DB_TYPE` and connection environment variables, or edit the active
-`.env`; an existing database selection is never replaced automatically.
+For Full, open the root of your authorized Full checkout. The `aidotEdition` field in `package.json` identifies which edition you have.
 
-Production server archives come in **Offline** (installed dependencies included)
-and **Online** (dependencies installed or reconciled on startup) forms. Both include
-Node.js, npm and a prebuilt console. Run `./start.cmd` on Windows or
-`bash ./start.sh` on Linux to prepare production HTTPS configuration and start.
-Offline startup validates without downloading; Online startup installs only when
-the dependency tree needs preparation. Production initial credentials are generated
-in the protected data directory. See [server installation](docs/SERVER_INSTALL.md)
-for build commands, persistent data directories and service registration.
+### First run with SQLite
+
+Run these commands in a new project directory without an existing `.env`.
+
+~~~bash
+npm ci
+npm --prefix admin-client ci
+npm start -- --database sqlite
+~~~
+
+SQLite runs locally. Startup prepares a development `.env` and authentication secret, builds the console if needed and applies pending migrations. For later starts or an existing installation, run `npm start` without the database option. To use MariaDB, follow the [database setup instructions](docs/SERVER_INSTALL.md) before connecting your application to an existing database.
+
+### First sign-in
+
+| How you started the app | Where to connect | Default data location |
+|---|---|---|
+| Public source, local development | `http://127.0.0.1:7901/login` | `data/` in the checkout |
+| Full source, new installation | `https://localhost:7901/login` | `data/` in the checkout |
+| Windows server ZIP, manual start | Local HTTPS address shown at startup | `AidotExpress/data/` |
+| Desktop app | Built-in sign-in window | Current user’s desktop profile |
+
+Use the address and data directory printed at startup if you changed the defaults. When HTTPS is enabled, verify the CA certificate and follow the [HTTPS guide](docs/HTTPS.md) before signing in. Keep local HTTP examples on loopback.
+
+1. On the server PC, open `initial-admin-credentials.json` in the active data directory. A configured `--data-dir` or `AIDOT_DATA_DIR` takes precedence. In HA, check the node that first created the account.
+2. Use the `username` and `password` fields. If you supplied `ADMIN_INITIAL_PASSWORD` before first startup, consult the active `.env` or your secret manager. The `.env.example` file is a template.
+3. Use a direct local connection for initial password rotation. Bypass reverse proxies and load balancers. Change the password immediately and use the new password next time. The initial file may disappear after rotation.
+4. Existing accounts retain their passwords. If an enrollment ticket is requested, use the short-lived `enrollmentTicket` from the provisioning step. Keep the file, ticket and recovery codes private.
+
+For a standalone server distribution, use `start.cmd` on Windows or `bash ./start.sh` on Linux. Offline packages include their runtime and installed dependencies. See [server installation](docs/SERVER_INSTALL.md) for persistent paths, database selection and service registration.
 
 ### Your first endpoint, in about a minute
 
@@ -104,6 +130,8 @@ Prefer your own editor? Drop the files into `workspace/controller`,
 ---
 
 ## CORS for Vue and other browser clients
+
+The examples below use local HTTP development addresses. For HTTPS, use your configured scheme, host and port in both the browser and the server configuration.
 
 A Vue development page at `http://localhost:5173` and an API at
 `http://localhost:7901` have different origins because their ports differ.
@@ -216,17 +244,16 @@ npm run test:loading
 ## How it is laid out
 
 ```
-workspace/            ← your code lives here (never overwritten by upgrades)
+workspace/            ← your application code and SQL
   controller/         @Controller classes
   service/            @Service classes
   sql/                named queries
 src/                  the framework
 admin-client/         the console (Vue 3)
-docs/                 tutorial deck, guides, licensing
+docs/                 operation, upgrade and licensing guides
 ```
 
-For this release, follow [the current upgrade guide](docs/UPGRADE.md) before replacing files. `workspace/` and `.env` are yours and are
-never included in a release archive — that separation is deliberate.
+The source includes a sample workspace. Keep your existing `workspace/` and active `.env` when upgrading. Review the sample data separately before applying changes.
 
 ---
 
@@ -238,30 +265,9 @@ npm run dist:linux    # Linux AppImage (x64)
 npm run dist:all      # both
 ```
 
-A fresh desktop database starts with `admin` / `test12345678!@`. The initial sign-in
-window includes a password copy icon and **Generate random password**, which applies
-the new password immediately. An explicit `ADMIN_INITIAL_PASSWORD` takes precedence;
-existing accounts are preserved.
+Desktop sign-in uses the local application profile. If the setup screen offers **Generate random password**, save the result in a password manager before closing the window. Existing profiles retain their own credentials.
 
-These check that the build tools are actually installed before they start, and install
-them if not. `electron` is over 200 MB, so the first run takes a few minutes.
-
-**Building the Linux AppImage on Windows.** AppImage cannot be cross-compiled — it has to
-be produced on Linux. `npm run dist:linux` detects what is available and uses it:
-
-| Available | What happens |
-|---|---|
-| WSL2 | Builds inside WSL (recommended — fastest). Source is copied to a WSL-native folder so your Windows `node_modules` is left alone. |
-| Docker | Builds in `electronuserland/builder`, with `node_modules` in a named volume for the same reason. |
-| Neither | Falls back to `tar.gz`, which *can* be produced on Windows. Recipients unpack and run the binary directly. |
-
-Force one with `npm run dist:linux -- --wsl` / `--docker` / `--targz`.
-`npm run dist:all` builds Windows **first**, so a Linux failure still leaves you a working
-installer.
-
-On Windows the recommended production layout is the server as a **Windows service**
-(`scripts/windows/install-service.ps1`) with the Electron app as a viewer. The service
-restarts itself on crash, and the app attaches to it instead of starting a second copy.
+The Windows desktop package uses Electron and NSIS. Building an AppImage requires a Linux build environment. Check the build output for the actual file type and architecture before distributing it. Review the [Windows operations guide](docs/WINDOWS_OPERATIONS.md) for service and desktop configurations.
 
 ---
 
@@ -290,38 +296,25 @@ does not replace browser, database or installer testing. See
 
 ## Enterprise edition
 
-Some capabilities are built for regulated deployments — hospitals, and other places where
-the network is closed and an outage has to be measured in seconds. Those live in a separate
-edition rather than in this repository:
-
-| | |
+| Capability | Deployment notes |
 |---|---|
-| **Middleware integration** | Connect to hospital middleware over persistent socket sessions, with connection pooling, telegram templates and a per-channel abbreviation dictionary. |
-| **High availability** | Active/standby operation with witness-backed automatic failover and controlled recovery. Operation without a witness requires manual takeover. |
-| **Backup and restore** | Snapshot controllers, services and SQL to a zip and roll back to it. |
-| **Column encryption** | Store sensitive columns encrypted at rest, with key rotation. |
+| Middleware | Persistent connections, pools, telegram templates and per-channel abbreviations. |
+| High availability | A witness arbitrates automatic failover. Without one, use manual takeover. Keep one database writer in either application mode. |
+| Client routing | Use one virtual address with an external load balancer, or configure both front-end addresses in a failover-aware client. Protect non-idempotent requests against duplicate processing. |
+| Database protection | Verify the actual key exchange on the replication channel. The additional hybrid TLS layer does not change database-at-rest encryption. |
+| Backup and recovery | Test application exports separately from database backups. Verify restoration before changing roles. |
 
-The public edition includes the core framework and console. Production deployments
-require environment-specific security and integration checks. Enterprise adds the
-capabilities listed above.
+Full administrators can find the first-login, MFA, licensing and replication procedures in `docs/FIRST-LOGIN-KO.md`, `docs/ADMIN-PASSKEY-20261218.md`, `docs/LICENSE-MLDSA-20261218.md` and `docs/MARIADB-PQC-20261218.md`. The integrated Korean workbook covers initial sign-in on pages 41–42 and two-PC exercises on pages 439–452.
 
-**Contact:** mike.jung.global@gmail.com
+**Contact** · mike.jung.global@gmail.com
 
 ---
 
 ## License
 
-**Apache License 2.0** — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
+See [LICENSE](LICENSE), [NOTICE](NOTICE) and the [licensing guide](docs/LICENSING.md) for the Apache 2.0 terms, notices and trademark information.
 
-Use it, modify it, embed it in a commercial product. Keep the copyright notice and
-state significant changes; that is the whole obligation. The explicit patent grant is
-the reason most enterprise legal teams accept Apache-2.0 without a review.
-
-"aidot-express" is a trademark of Aidot Link Co., Ltd. The licence covers the code,
-not the name — see [`docs/LICENSING.md`](docs/LICENSING.md) for the reasoning behind the
-choice and what it means in practice.
-
-© 2026 Aidot Link Co., Ltd. · mike.jung.global@gmail.com
+© 2026 Aidot Link Co., Ltd.
 
 ## HTTPS
 
@@ -329,5 +322,5 @@ Configure HTTPS from **Settings > HTTPS / Certificates** or generate a private c
 
 ## Independent server distribution
 
-Build an Electron-free Node.js service with npm run dist:server:win or npm run dist:server:linux. See [server installation](docs/SERVER_INSTALL.md) for HTTPS, WinSW, standalone NSIS, systemd and upgrade procedures. Desktop commands remain available.
+Build a standalone Node.js service with `npm run dist:server:win` or `npm run dist:server:linux`. See [server installation](docs/SERVER_INSTALL.md) for HTTPS, WinSW, standalone NSIS, systemd and upgrade procedures. Desktop commands remain available.
 
