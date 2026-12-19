@@ -108,6 +108,7 @@
     "examples/**",
     "client/**",
     "admin-client/src/components/BxpScopeEditor.vue",
+    "admin-client/src/locales/ui/BxpScopeEditor.js",
     "admin-client/src/api/bxpFetch.js",
     "src/core/bxpPolicy.mjs",
     "tests/bxp-scope.test.mjs",

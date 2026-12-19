@@ -1,0 +1,21 @@
+// Korean and English text in the order expected by the local translation helper.
+export default {
+  msgLinkRemoved: ['연결을 해제했습니다.', 'Link removed.'],
+  msgSavedTryThePreview: ['저장했습니다. 미리보기에서 확인하세요.', 'Saved. Try the preview.'],
+  msgScreenLinks: ['화면 연결', 'Screen links'],
+  msgCollapse: ['접기', 'Collapse'],
+  msgEditLinks: ['연결 편집', 'Edit links'],
+  msgAddASecondScreenToConnectThem: ['화면을 하나 더 만들면 서로 연결할 수 있습니다.', 'Add a second screen to connect them.'],
+  msgEdit: ['수정', 'Edit'],
+  msgFrom: ['출발 화면', 'From'],
+  msgTrigger: ['누를 항목', 'Trigger'],
+  msgNewNavigationButton: ['＋ 이동 버튼 추가', '＋ New navigation button'],
+  msgButton: ['버튼', 'Button'],
+  msgRowClick: ['행 선택', 'Row click'],
+  msgTo: ['도착 화면', 'To'],
+  msgChooseDestination: ['화면 선택', 'Choose destination'],
+  msgSelectAListRowToPassItsValue: ['행의 값이 필요한 화면입니다. 목록에서 행 선택을 사용하세요.', 'Select a list row to pass its value.'],
+  msgButtonLabel: ['버튼 이름', 'Button label'],
+  msgUnlink: ['연결 해제', 'Unlink'],
+  msgSaveLink: ['연결 저장', 'Save link'],
+};

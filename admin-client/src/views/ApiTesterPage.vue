@@ -1,4 +1,5 @@
 <script setup>
+import copyText from '../locales/ui/ApiTesterPage.js';
 import { confirmDialog } from '../composables/useConfirm';
 /**
  * ApiTesterPage — 좌측 메뉴 "API 테스터".
@@ -131,7 +132,7 @@ function pickHistoryItem(item) {
   const detail=getHistoryItem(item.id);
   if (!detail) return;
   const {method,fullPath,pathParams,queryParams,headers,body}=detail;
-  lab.open({method,fullPath,handler:item.label||fullPath,controllerName:tr('기록','History')},
+  lab.open({method,fullPath,handler:item.label||fullPath,controllerName:tr(...copyText.msgHistory)},
     {pathParams,queryParams,headers,body,useAdminToken:false},{key:'history:'+item.id});
 }
 
@@ -205,10 +206,10 @@ onMounted(load);
         <i class="bi bi-send me-2"></i>{{ t('apiTester.k1') }}
         <small v-if="tab === 'routes'" class="text-secondary ms-2">{{ t('designer.api_routesOf').replace('{n}', totalRoutes).replace('{total}', controllers.reduce((s,c) => s + c.routes.length, 0)) }}</small>
         <small v-else-if="tab === 'history'" class="text-secondary ms-2">{{ t('designer.api_calls').replace('{n}', history.length) }}</small>
-        <small v-else-if="tab==='collections'" class="text-secondary ms-2">{{lab.groups.length}} {{tr('개 컬렉션','collections')}}</small>
+        <small v-else-if="tab==='collections'" class="text-secondary ms-2">{{lab.groups.length}} {{tr(...copyText.msgCollections)}}</small>
         <small v-else class="text-secondary ms-2">{{ t('designer.api_favorites').replace('{n}', history.filter(h => h.isFavorite).length) }}</small>
       </span>
-      <button class="btn btn-sm btn-outline-secondary" @click="load" :disabled="loading" :aria-label="tr('새로고침','Refresh')">
+      <button class="btn btn-sm btn-outline-secondary" @click="load" :disabled="loading" :aria-label="tr(...copyText.msgRefresh)">
         <i class="bi bi-arrow-clockwise"></i>
       </button>
     </div>
@@ -230,13 +231,13 @@ onMounted(load);
               <i class="bi bi-star me-1"></i>{{ t('apiTester.k4') }}
             </button></li>
             <li class="nav-item"><button class="nav-link py-1" :class="{ active: tab === 'collections' }" @click="tab = 'collections';search=''">
-              <i class="bi bi-collection me-1"></i>{{tr('컬렉션','Collections')}}
+              <i class="bi bi-collection me-1"></i>{{tr(...copyText.msgCollectionsVariant)}}
             </button></li>
           </ul>
 
           <!-- 검색 -->
           <input v-model="search" type="search" class="form-control form-control-sm mb-2"
-                 :placeholder="tab==='collections'?tr('컬렉션 또는 요청 검색','Find a collection or request'):t('apiTester.k12')" />
+                 :placeholder="tab==='collections'?tr(...copyText.msgFindACollectionOrRequest):t('apiTester.k12')" />
 
           <!-- 라우트 탭의 추가 필터 -->
           <div v-if="tab === 'routes'" class="mb-2 d-flex gap-3 small">
@@ -292,30 +293,30 @@ onMounted(load);
 
           <section v-else-if="tab==='collections'" class="small">
             <div class="d-flex align-items-center gap-1 flex-wrap mb-2">
-              <button class="btn btn-primary btn-sm" :disabled="lab.busy" @click="search='';lab.showBuilder()"><i class="bi bi-plus-lg me-1"></i>{{tr('새 컬렉션','New collection')}}</button>
-              <button class="btn btn-outline-secondary btn-sm" :disabled="lab.busy" @click="$refs.file.click()"><i class="bi bi-upload me-1"></i>{{tr('JSON 가져오기','Import JSON')}}</button>
+              <button class="btn btn-primary btn-sm" :disabled="lab.busy" @click="search='';lab.showBuilder()"><i class="bi bi-plus-lg me-1"></i>{{tr(...copyText.msgNewCollection)}}</button>
+              <button class="btn btn-outline-secondary btn-sm" :disabled="lab.busy" @click="$refs.file.click()"><i class="bi bi-upload me-1"></i>{{tr(...copyText.msgImportJSON)}}</button>
               <input hidden type="file" ref="file" accept=".json,application/json" @change="lab.loadFile">
             </div>
             <details v-if="lab.isSnack" class="mb-2 text-secondary">
-              <summary>{{tr('실습 예제','Tutorials')}}</summary>
-              <button class="btn btn-link btn-sm" :disabled="lab.busy" @click="search='';lab.example()"><i class="bi bi-plus-lg"></i> {{tr('간식 API 예제','Snack example')}}</button>
+              <summary>{{tr(...copyText.msgTutorials)}}</summary>
+              <button class="btn btn-link btn-sm" :disabled="lab.busy" @click="search='';lab.example()"><i class="bi bi-plus-lg"></i> {{tr(...copyText.msgSnackExample)}}</button>
             </details>
-            <p v-if="!lab.groups.length" class="text-secondary py-3">{{tr('새 컬렉션에서 컨트롤러나 API를 선택하세요. 열린 요청은 저장 버튼으로 추가할 수 있습니다.','Choose controllers or APIs in New collection. Use Save for an open request.')}}</p>
-            <p v-else-if="!visibleGroups.length" class="text-secondary">{{tr('검색 결과가 없습니다.','No matches.')}}</p>
+            <p v-if="!lab.groups.length" class="text-secondary py-3">{{tr(...copyText.msgChooseControllersOrAPIsInNewCollectionUse)}}</p>
+            <p v-else-if="!visibleGroups.length" class="text-secondary">{{tr(...copyText.msgNoMatches)}}</p>
             <div class="mb-3" v-for="g in visibleGroups" :key="g.name">
               <div class="collection-title d-flex align-items-center gap-1 px-2 py-1 flex-wrap">
                 <button class="group-name text-truncate me-auto" :title="g.name" :aria-expanded="!!search||!collapsed.has(g.name)" :disabled="!!search" @click="fold(g.name)">
                   <i class="bi me-1" :class="!search&&collapsed.has(g.name)?'bi-chevron-right':'bi-chevron-down'"></i>{{g.name}}
                 </button>
                 <span class="text-secondary">{{g.requests.length}}</span>
-                <button class="btn btn-sm" :disabled="lab.busy" @click="search='';lab.manage(g)" :title="tr('컬렉션 관리','Manage collection')" :aria-label="tr('컬렉션 관리','Manage collection')"><i class="bi bi-gear"></i></button>
-                <button class="btn btn-sm" @click="lab.download(g)" :title="tr('JSON 내보내기','Export JSON')" :aria-label="tr('JSON 내보내기','Export JSON')"><i class="bi bi-download"></i></button>
+                <button class="btn btn-sm" :disabled="lab.busy" @click="search='';lab.manage(g)" :title="tr(...copyText.msgManageCollection)" :aria-label="tr(...copyText.msgManageCollection)"><i class="bi bi-gear"></i></button>
+                <button class="btn btn-sm" @click="lab.download(g)" :title="tr(...copyText.msgExportJSON)" :aria-label="tr(...copyText.msgExportJSON)"><i class="bi bi-download"></i></button>
                 <div class="d-flex gap-1 align-items-center w-100 flex-wrap">
-                  <button class="btn btn-sm btn-outline-primary" :disabled="lab.busy || g.requests.length>=50" @click="search='';collapsed.delete(g.name);lab.showBuilder(g.name)"><i class="bi bi-plus-lg"></i> {{tr('API 추가','Add APIs')}}</button>
-                  <button class="btn btn-sm btn-link" :disabled="lab.busy" @click="lab.inspect(g)">{{tr('실행 전 확인','Review')}}</button>
-                  <button class="btn btn-sm btn-primary ms-auto" :disabled="lab.busy" @click="lab.execute(g)"><i class="bi bi-play-fill"></i>{{tr('순차 실행','Run')}}</button>
+                  <button class="btn btn-sm btn-outline-primary" :disabled="lab.busy || g.requests.length>=50" @click="search='';collapsed.delete(g.name);lab.showBuilder(g.name)"><i class="bi bi-plus-lg"></i> {{tr(...copyText.msgAddAPIs)}}</button>
+                  <button class="btn btn-sm btn-link" :disabled="lab.busy" @click="lab.inspect(g)">{{tr(...copyText.msgReview)}}</button>
+                  <button class="btn btn-sm btn-primary ms-auto" :disabled="lab.busy" @click="lab.execute(g)"><i class="bi bi-play-fill"></i>{{tr(...copyText.msgRun)}}</button>
                 </div>
-                <small v-if="search && g.requests.some(r=>!matches(g,r))">{{tr('실행 시 숨겨진 요청도 포함됩니다.','Run includes filtered requests.')}}</small>
+                <small v-if="search && g.requests.some(r=>!matches(g,r))">{{tr(...copyText.msgRunIncludesFilteredRequests)}}</small>
               </div>
               <template v-for="(r,i) in g.requests" :key="i">
                 <div v-if="(search||!collapsed.has(g.name))&&matches(g,r)" class="collection-row d-flex gap-1 align-items-center py-1 px-1">
@@ -324,9 +325,9 @@ onMounted(load);
                     <code class="d-block text-truncate text-secondary">{{r.fullPath}}</code>
                     <small v-if="entrySummary(r)" class="d-block text-truncate">{{entrySummary(r)}}</small>
                   </button>
-                  <button :disabled="lab.busy||!!search||i===0" @click="lab.move(g,i,-1)" :aria-label="tr('위로','Move up')"><i class="bi bi-chevron-up"></i></button>
-                  <button :disabled="lab.busy||!!search||i===g.requests.length-1" @click="lab.move(g,i,1)" :aria-label="tr('아래로','Move down')"><i class="bi bi-chevron-down"></i></button>
-                  <button :disabled="lab.busy" @click="lab.remove(g,i)" :aria-label="tr('요청 삭제','Remove request')"><i class="bi bi-trash"></i></button>
+                  <button :disabled="lab.busy||!!search||i===0" @click="lab.move(g,i,-1)" :aria-label="tr(...copyText.msgMoveUp)"><i class="bi bi-chevron-up"></i></button>
+                  <button :disabled="lab.busy||!!search||i===g.requests.length-1" @click="lab.move(g,i,1)" :aria-label="tr(...copyText.msgMoveDown)"><i class="bi bi-chevron-down"></i></button>
+                  <button :disabled="lab.busy" @click="lab.remove(g,i)" :aria-label="tr(...copyText.msgRemoveRequest)"><i class="bi bi-trash"></i></button>
                 </div>
               </template>
             </div>

@@ -1,4 +1,5 @@
 <script setup>
+import copyText from '../locales/ui/CollectionPicker.js';
 import { computed, ref } from 'vue';
 import { tr } from '../composables/useApiWorkspace';
 
@@ -54,35 +55,35 @@ const colors = { GET:'read', POST:'create', PUT:'write', PATCH:'write', DELETE:'
   <form class="picker" data-testid="collection-picker" @submit.prevent="submit">
     <div class="d-flex align-items-center gap-2">
       <i class="bi bi-collection text-primary" aria-hidden="true"></i>
-      <strong class="me-auto">{{ lab.target ? tr('API 추가','Add APIs') : tr('새 컬렉션','New collection') }}</strong>
-      <button type="button" class="btn-close" :disabled="busy" :aria-label="tr('닫기','Close')" @click="close"></button>
+      <strong class="me-auto">{{ lab.target ? tr(...copyText.msgAddAPIs) : tr(...copyText.msgNewCollection) }}</strong>
+      <button type="button" class="btn-close" :disabled="busy" :aria-label="tr(...copyText.msgClose)" @click="close"></button>
     </div>
     <div class="pick-fields">
       <label>
-        {{ tr('컬렉션 이름','Collection name') }}
+        {{ tr(...copyText.msgCollectionName) }}
         <input class="form-control form-control-sm" v-model="name" maxlength="60" required
                :readonly="!!lab.target" :disabled="busy" :aria-invalid="duplicate"
-               :placeholder="tr('예) 주문 처리','e.g. Order processing')">
+               :placeholder="tr(...copyText.msgEGOrderProcessing)">
       </label>
       <label>
-        {{ tr('API 검색','Find APIs') }}
+        {{ tr(...copyText.msgFindAPIs) }}
         <input type="search" class="form-control form-control-sm" v-model="search" :disabled="busy"
                @keydown.enter.prevent
-               :placeholder="tr('컨트롤러, 메서드, 경로','Controller, method, path')">
+               :placeholder="tr(...copyText.msgControllerMethodPath)">
       </label>
     </div>
-    <div v-if="duplicate" role="alert" class="text-danger">{{ tr('이미 있는 이름입니다. 기존 컬렉션에서 API 추가를 누르세요.','This name is in use. Choose Add APIs on the existing collection.') }}</div>
+    <div v-if="duplicate" role="alert" class="text-danger">{{ tr(...copyText.msgThisNameIsInUseChooseAddAPIs) }}</div>
 
     <div class="catalog" :aria-busy="busy">
       <section v-for="c in visible" :key="c.name">
         <label class="group-head">
           <input class="form-check-input" type="checkbox" :checked="c.checked === c.routes.length"
                  :indeterminate="c.checked > 0 && c.checked < c.routes.length" :disabled="busy"
-                 :aria-label="c.name + ' ' + tr('전체 선택','Select all')"
+                 :aria-label="c.name + ' ' + tr(...copyText.msgSelectAll)"
                  @change="toggle(c.routes, $event.target.checked)">
           <b>{{ c.name }}</b>
           <small class="ms-auto">{{ c.checked }} / {{ c.routes.length }}</small>
-          <span>{{ tr('전체 선택','Select all') }}</span>
+          <span>{{ tr(...copyText.msgSelectAll) }}</span>
         </label>
         <label v-for="r in c.routes" :key="keyOf(r)" class="api" :class="{ picked:selected.has(keyOf(r)) }">
           <input type="checkbox" class="form-check-input" :checked="selected.has(keyOf(r))" :disabled="busy"
@@ -93,22 +94,22 @@ const colors = { GET:'read', POST:'create', PUT:'write', PATCH:'write', DELETE:'
         </label>
       </section>
       <div v-if="!visible.length" class="py-4 text-center text-secondary" role="status">
-        {{ lab.busy ? tr('불러오는 중…','Loading…') : search.trim() ? tr('검색 결과가 없습니다.','No matches.') : tr('추가할 API가 없습니다.','No APIs available.') }}
+        {{ lab.busy ? tr(...copyText.msgLoading) : search.trim() ? tr(...copyText.msgNoMatches) : tr(...copyText.msgNoAPIsAvailable) }}
       </div>
     </div>
 
     <div class="d-flex align-items-center gap-2 flex-wrap">
       <span aria-live="polite" :class="total > 50 ? 'text-danger' : 'text-secondary'">
-        {{ tr('컬렉션 요청','Collection requests') }} {{ total }} / 50
-        <span v-if="total > 50">· {{ total - 50 }}{{ tr('개를 해제하세요.',' over the limit.') }}</span>
+        {{ tr(...copyText.msgCollectionRequests) }} {{ total }} / 50
+        <span v-if="total > 50">· {{ total - 50 }}{{ tr(...copyText.msgOverTheLimit) }}</span>
       </span>
       <button v-if="selected.size" class="btn btn-link btn-sm p-0" type="button" :disabled="busy"
-              @click="selected.clear()">{{ tr('선택 해제','Clear selection') }}</button>
+              @click="selected.clear()">{{ tr(...copyText.msgClearSelection) }}</button>
       <button class="btn btn-primary btn-sm ms-auto" type="submit" :disabled="!valid">
-        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>{{ tr('선택한 API 추가','Add selected APIs') }} ({{ count }})
+        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>{{ tr(...copyText.msgAddSelectedAPIs) }} ({{ count }})
       </button>
     </div>
-    <small class="text-secondary">{{ tr('추가만으로 전송되지 않습니다. 요청값을 입력·저장한 뒤 순차 실행을 확인하세요.','Adding APIs sends nothing. Edit and save the inputs, then confirm the run.') }}</small>
+    <small class="text-secondary">{{ tr(...copyText.msgAddingAPIsSendsNothingEditAndSaveThe) }}</small>
   </form>
 </template>
 

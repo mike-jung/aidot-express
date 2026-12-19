@@ -1,0 +1,23 @@
+// Korean and English text in the order expected by the local translation helper.
+export default {
+  msgHistory: ['기록', 'History'],
+  msgCollections: ['개 컬렉션', 'collections'],
+  msgRefresh: ['새로고침', 'Refresh'],
+  msgCollectionsVariant: ['컬렉션', 'Collections'],
+  msgFindACollectionOrRequest: ['컬렉션 또는 요청 검색', 'Find a collection or request'],
+  msgNewCollection: ['새 컬렉션', 'New collection'],
+  msgImportJSON: ['JSON 가져오기', 'Import JSON'],
+  msgTutorials: ['실습 예제', 'Tutorials'],
+  msgSnackExample: ['간식 API 예제', 'Snack example'],
+  msgChooseControllersOrAPIsInNewCollectionUse: ['새 컬렉션에서 컨트롤러나 API를 선택하세요. 열린 요청은 저장 버튼으로 추가할 수 있습니다.', 'Choose controllers or APIs in New collection. Use Save for an open request.'],
+  msgNoMatches: ['검색 결과가 없습니다.', 'No matches.'],
+  msgManageCollection: ['컬렉션 관리', 'Manage collection'],
+  msgExportJSON: ['JSON 내보내기', 'Export JSON'],
+  msgAddAPIs: ['API 추가', 'Add APIs'],
+  msgReview: ['실행 전 확인', 'Review'],
+  msgRun: ['순차 실행', 'Run'],
+  msgRunIncludesFilteredRequests: ['실행 시 숨겨진 요청도 포함됩니다.', 'Run includes filtered requests.'],
+  msgMoveUp: ['위로', 'Move up'],
+  msgMoveDown: ['아래로', 'Move down'],
+  msgRemoveRequest: ['요청 삭제', 'Remove request'],
+};

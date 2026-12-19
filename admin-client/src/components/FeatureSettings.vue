@@ -1,4 +1,5 @@
 <script setup>
+import copyText from '../locales/ui/FeatureSettings.js';
 import {computed, nextTick, onMounted, ref} from 'vue';
 import http from '../api/http.js';
 import {useUiFlagsStore} from '../stores/uiFlags';
@@ -17,9 +18,9 @@ function setBxpEditor(editor) { bxpEditor=editor; }
 const dirty=computed(()=>JSON.stringify([connection.value.url,connection.value.model])!==original.value);
 const editableKeys={aiAssistantEnabled:'AI Studio',trace:'Request tracing',traceSampleGet:'Record anonymous GETs',logScanWorker:'Log search worker',logAdmin:'Admin logs',logSql:'SQL file logs',logInternal:'Diagnostic logs',backup:'Backup and restore',secureColumns:'Column encryption',ha:'High availability',mciGenerator:'EAI integration',mciSandbox:'EAI Lab',remoteSupport:'Remote support',bxp:'BXP transport',autoInstall:'Install dependencies',autoBuild:'Build console',watchdog:'Watchdog',restartOnExit:'Restart on exit'};
 const groups=computed(()=>[
-  {title:tr('AI 작업실','AI Studio'),items:toggles.value.filter(v=>v.key==='aiAssistantEnabled')},
+  {title:tr(...copyText.msgAIStudio),items:toggles.value.filter(v=>v.key==='aiAssistantEnabled')},
   {title:'Enterprise',items:toggles.value.filter(v=>v.scope==='enterprise')},
-  {title:tr('서버와 로그','Server and logging'),items:toggles.value.filter(v=>v.scope==='common' && v.key!=='aiAssistantEnabled')}
+  {title:tr(...copyText.msgServerAndLogging),items:toggles.value.filter(v=>v.scope==='common' && v.key!=='aiAssistantEnabled')}
 ].filter(g=>g.items.length));
 function status(d, refreshBxp=false) {
   toggles.value=d.items; pending.value=d.pendingRestart || [];
@@ -67,12 +68,12 @@ async function ollama(save){
     if(save){
       const res=await http.put('/api/admin/ai-studio/settings',request);
       accept(res.data.data);flags.studioRevision++;emit('saved');
-      feedback.value=tr('저장했습니다. 다음 대화부터 적용됩니다.','Saved for your next conversation.');
+      feedback.value=tr(...copyText.msgSavedForYourNextConversation);
     }else{
       const res=await http.post('/api/admin/ai-studio/check',request);
       models.value=res.data.data.models;
       const found=models.value.some(m=>[request.model,request.model+':latest'].includes(m));
-      feedback.value=found?tr('연결됨 · 모델 확인 완료','Connected · model available'):tr('연결됨 · 설치된 모델을 선택하세요.','Connected · choose an installed model.');
+      feedback.value=found?tr(...copyText.msgConnectedModelAvailable):tr(...copyText.msgConnectedChooseAnInstalledModel);
     }
   }catch(e){error.value=message(e)}
   finally{busy.value=''}
@@ -82,12 +83,12 @@ onMounted(init);
 <template>
   <div class="features-pane">
     <div class="d-flex justify-content-between align-items-center">
-      <h6 class="fw-bold mb-0">{{tr('기능 관리','Features')}}</h6>
-      <small class="text-secondary">{{tr('서버 전체에 적용','Server-wide')}}</small>
+      <h6 class="fw-bold mb-0">{{tr(...copyText.msgFeatures)}}</h6>
+      <small class="text-secondary">{{tr(...copyText.msgServerWide)}}</small>
     </div>
     <div v-if="loading" role="status" class="py-4 text-secondary"><i class="spinner-border spinner-border-sm"></i></div>
     <div v-if="error" role="alert" class="feature-error alert alert-danger py-2 mt-2">
-      {{error}} <button v-if="!toggles.length" class="btn btn-sm" @click="init">{{tr('다시 시도','Retry')}}</button>
+      {{error}} <button v-if="!toggles.length" class="btn btn-sm" @click="init">{{tr(...copyText.msgRetry)}}</button>
     </div>
     <template v-for="section in groups" :key="section.title">
       <h6 v-if="section.items[0].key!=='aiAssistantEnabled'" class="section-header">{{section.title}}</h6>
@@ -95,9 +96,9 @@ onMounted(init);
         <div class="feature-line">
           <label :for="'module-'+item.key">
             <strong>{{tr(item.label,editableKeys[item.key]||item.label)}}</strong>
-            <small v-if="pending.includes(item.key)" class="waiting">{{tr('재시작 대기','Restart pending')}}</small>
-            <small v-else-if="item.restart" class="on-restart">{{tr('재시작 필요','Restart needed')}}</small>
-            <span v-if="item.key==='bxp'">{{tr('대상 API를 호출하려면 클라이언트에 BXP 어댑터가 필요합니다.','Calls to covered APIs require a BXP client adapter.')}}</span>
+            <small v-if="pending.includes(item.key)" class="waiting">{{tr(...copyText.msgRestartPending)}}</small>
+            <small v-else-if="item.restart" class="on-restart">{{tr(...copyText.msgRestartNeeded)}}</small>
+            <span v-if="item.key==='bxp'">{{tr(...copyText.msgCallsToCoveredAPIsRequireABXPClient)}}</span>
             <span v-else-if="item.noteKey">{{t('designer.' + item.noteKey)}}</span>
             <span v-else>{{tr(item.description,item.env)}}</span>
           </label>
@@ -108,28 +109,28 @@ onMounted(init);
           </div>
         </div>
         <div v-if="item.key==='aiAssistantEnabled' && item.enabled" class="ai-conf">
-          <div class="connection-title"><i class="bi bi-cpu"></i> {{tr('Ollama 연결','Ollama connection')}}</div>
+          <div class="connection-title"><i class="bi bi-cpu"></i> {{tr(...copyText.msgOllamaConnection)}}</div>
           <div class="ai-fields">
-            <label>{{tr('서버 주소','Server URL')}}
+            <label>{{tr(...copyText.msgServerURL)}}
               <input v-model="connection.url" type="url" id="ai-server" autocomplete="off" spellcheck="false" class="form-control form-control-sm"
                 :disabled="!!busy || connection.bound" @input="models=[];feedback=''"/>
             </label>
-            <label>{{tr('모델','Model')}}
+            <label>{{tr(...copyText.msgModel)}}
               <input v-model="connection.model" id="studio-model" list="ai-installed-models" class="form-control form-control-sm"
                 :disabled="!!busy" autocomplete="off" spellcheck="false" @input="feedback=''"/>
               <datalist id="ai-installed-models"><option v-for="m in models" :key="m" :value="m"/></datalist>
             </label>
           </div>
-          <p v-if="connection.bound">{{tr('인증 정보에 연결된 주소는 서버 설정 파일에서 변경하세요.','The URL is bound to credentials in the server configuration.')}}</p>
-          <p v-else-if="connection.invalid">{{tr('서버 주소 또는 모델 이름을 다시 설정하세요.','Check the server URL and model name.')}}</p>
+          <p v-if="connection.bound">{{tr(...copyText.msgTheURLIsBoundToCredentialsInThe)}}</p>
+          <p v-else-if="connection.invalid">{{tr(...copyText.msgCheckTheServerURLAndModelName)}}</p>
           <div class="d-flex align-items-center gap-2 mt-2 flex-wrap">
             <button type="button" class="btn btn-outline-primary btn-sm" data-action="check-model" :disabled="!!busy" @click="ollama(false)">
-              <i v-if="busy==='check'" class="spinner-border spinner-border-sm"></i>{{tr('연결 확인','Check connection')}}
+              <i v-if="busy==='check'" class="spinner-border spinner-border-sm"></i>{{tr(...copyText.msgCheckConnection)}}
             </button>
-            <button type="button" data-action="save-model" class="btn btn-primary btn-sm" :disabled="!!busy || !dirty" @click="ollama(true)">{{tr('저장','Save')}}</button>
+            <button type="button" data-action="save-model" class="btn btn-primary btn-sm" :disabled="!!busy || !dirty" @click="ollama(true)">{{tr(...copyText.msgSave)}}</button>
             <span class="reply" role="status">{{feedback}}</span>
           </div>
-          <button v-if="flags.aiSetupAvailable" class="btn btn-sm btn-link p-0 mt-2" @click="emit('ai-tools')">{{tr('EAI 실습 도구 설정','EAI Lab settings')}} <i class="bi bi-chevron-right"></i></button>
+          <button v-if="flags.aiSetupAvailable" class="btn btn-sm btn-link p-0 mt-2" @click="emit('ai-tools')">{{tr(...copyText.msgEAILabSettings)}} <i class="bi bi-chevron-right"></i></button>
         </div>
         <BxpScopeEditor v-if="item.key==='bxp'" :ref="setBxpEditor" :saved="bxpPolicy"
                         :enabled="item.enabled" :busy="!!busy" :pending="pending.includes(item.key)"

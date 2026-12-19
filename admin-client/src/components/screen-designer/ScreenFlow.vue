@@ -1,4 +1,5 @@
 <script setup>
+import copyText from '../../locales/ui/ScreenFlow.js';
 import {ref,computed,watch} from 'vue';
 import {locale} from '../../composables/useI18n';
 import {effectiveParams, rowFieldCandidates} from '../../generator/screens/compositeSchema';
@@ -51,49 +52,49 @@ async function apply(remove=false){
     const newId=trigger.value || next.find(s=>s.id===from.value).rows.at(-1).widgets[0].id;
     await props.save(next);
     selectTrigger(newId);
-    note.value=remove?tr('연결을 해제했습니다.','Link removed.'):tr('저장했습니다. 미리보기에서 확인하세요.','Saved. Try the preview.');
+    note.value=remove?tr(...copyText.msgLinkRemoved):tr(...copyText.msgSavedTryThePreview);
   }catch(e){note.value=e.message}
 }
 </script>
 <template>
   <section class="flow">
     <div class="summary">
-      <strong><i class="bi bi-diagram-3"></i> {{ tr('화면 연결','Screen links') }} · {{links.length}}</strong>
+      <strong><i class="bi bi-diagram-3"></i> {{ tr(...copyText.msgScreenLinks) }} · {{links.length}}</strong>
       <button v-if="screens.length>1" type="button" class="btn btn-sm btn-outline-primary" :aria-expanded="open" @click="open=!open;note=''">
-        {{ open?tr('접기','Collapse'):tr('연결 편집','Edit links') }}
+        {{ open?tr(...copyText.msgCollapse):tr(...copyText.msgEditLinks) }}
       </button>
-      <small v-else>{{tr('화면을 하나 더 만들면 서로 연결할 수 있습니다.','Add a second screen to connect them.')}}</small>
+      <small v-else>{{tr(...copyText.msgAddASecondScreenToConnectThem)}}</small>
     </div>
     <div v-for="link in links" :key="link.screen.id+link.widget.id" class="link-row">
       <button type="button" @click="emit('edit',link.screen)">{{link.screen.title}}</button>
       <span>{{link.widget.title||link.widget.kind}}</span> →
       <button v-if="link.target" type="button" @click="emit('edit',link.target)">{{link.target.title}}</button>
       <small v-if="link.issues.length" class="text-danger">{{link.issues[0].message}}</small>
-      <button type="button" class="ms-auto" @click="open=true;chooseSource(link.screen.id,link.widget.id);note=''">{{tr('수정','Edit')}}</button>
+      <button type="button" class="ms-auto" @click="open=true;chooseSource(link.screen.id,link.widget.id);note=''">{{tr(...copyText.msgEdit)}}</button>
     </div>
     <div v-if="open && screens.length>1" class="link-editor" @input="note=''">
       <div class="config">
-        <label>{{tr('출발 화면','From')}}
+        <label>{{tr(...copyText.msgFrom)}}
           <select class="form-select form-select-sm" :value="from" @change="chooseSource($event.target.value)">
             <option v-for="s in screens" :value="s.id" :key="s.id">{{s.title}} · {{s.path}}</option>
           </select>
         </label>
-        <label>{{tr('누를 항목','Trigger')}}
+        <label>{{tr(...copyText.msgTrigger)}}
           <select class="form-select form-select-sm" :value="trigger" @change="selectTrigger($event.target.value)">
-            <option value="">{{tr('＋ 이동 버튼 추가','＋ New navigation button')}}</option>
-            <option v-for="(w,i) in choices" :key="w.id" :value="w.id">{{i+1}}. {{w.title||w.kind}} · {{w.kind==='button'?tr('버튼','Button'):tr('행 선택','Row click')}}</option>
+            <option value="">{{tr(...copyText.msgNewNavigationButton)}}</option>
+            <option v-for="(w,i) in choices" :key="w.id" :value="w.id">{{i+1}}. {{w.title||w.kind}} · {{w.kind==='button'?tr(...copyText.msgButton):tr(...copyText.msgRowClick)}}</option>
           </select>
         </label>
-        <label>{{tr('도착 화면','To')}}
+        <label>{{tr(...copyText.msgTo)}}
           <select class="form-select form-select-sm" :value="to" @change="selectTarget($event.target.value)">
-            <option value="">{{tr('화면 선택','Choose destination')}}</option>
+            <option value="">{{tr(...copyText.msgChooseDestination)}}</option>
             <option v-for="s in destinations" :key="s.id" :value="s.id">{{s.title}} · {{s.path}}</option>
           </select>
         </label>
       </div>
-      <p v-if="single&&missing" class="mb-0">{{tr('행의 값이 필요한 화면입니다. 목록에서 행 선택을 사용하세요.','Select a list row to pass its value.')}}</p>
+      <p v-if="single&&missing" class="mb-0">{{tr(...copyText.msgSelectAListRowToPassItsValue)}}</p>
       <div v-else-if="target" class="parameters">
-        <label v-if="!trigger">{{tr('버튼 이름','Button label')}} <input class="form-control form-control-sm" v-model="label" :placeholder="target.title"></label>
+        <label v-if="!trigger">{{tr(...copyText.msgButtonLabel)}} <input class="form-control form-control-sm" v-model="label" :placeholder="target.title"></label>
         <template v-if="!single||routeKeys.length">
           <label v-for="p in params" :key="p.name">{{p.name}}{{p.required?' *':''}} ← row.
             <input v-model.trim="fields[p.name]" class="form-control form-control-sm" list="flow-fields">
@@ -103,8 +104,8 @@ async function apply(remove=false){
       </div>
       <div class="actions">
         <span role="status">{{note}}</span>
-        <button v-if="widget?.onRowClick?.target" type="button" class="btn btn-sm btn-outline-secondary ms-auto" :disabled="saving" @click="apply(true)">{{tr('연결 해제','Unlink')}}</button>
-        <button type="button" class="btn btn-sm btn-primary" :disabled="saving||!target||missing" @click="apply()">{{tr('연결 저장','Save link')}}</button>
+        <button v-if="widget?.onRowClick?.target" type="button" class="btn btn-sm btn-outline-secondary ms-auto" :disabled="saving" @click="apply(true)">{{tr(...copyText.msgUnlink)}}</button>
+        <button type="button" class="btn btn-sm btn-primary" :disabled="saving||!target||missing" @click="apply()">{{tr(...copyText.msgSaveLink)}}</button>
       </div>
     </div>
   </section>

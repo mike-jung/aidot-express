@@ -1,4 +1,6 @@
 <script setup>
+import { useI18n } from '../composables/useI18n';
+const { t } = useI18n();
 /**
  * RequestDotPlot — 요청 하나를 점 하나로 그린다.
  *
@@ -174,15 +176,15 @@ function clearBrush() { brush.value = null; emit('brush', null); }
 
 <template>
   <div class="dotplot">
-    <div v-if="!rows.length" class="empty">표시할 요청이 없습니다.</div>
+    <div v-if="!rows.length" class="empty">{{ t('requestsUi.noRequests') }}</div>
 
     <template v-else>
       <svg :viewBox="`0 0 ${W} ${plotH}`" preserveAspectRatio="none" class="plot">
         <!-- 격자 -->
         <g class="grid">
-          <line v-for="t in ticks" :key="'v'+t.x" :x1="t.x" :x2="t.x" :y1="PAD.top" :y2="PAD.top+innerH" />
+          <line v-for="tick in ticks" :key="'v'+tick.x" :x1="tick.x" :x2="tick.x" :y1="PAD.top" :y2="PAD.top+innerH" />
           <line v-for="l in laneTicks" :key="'h'+l.y" :x1="PAD.left" :x2="W-PAD.right" :y1="l.y" :y2="l.y" />
-          <line v-for="t in durTicks" :key="'d'+t.v" :x1="PAD.left" :x2="W-PAD.right" :y1="t.y" :y2="t.y" />
+          <line v-for="tick in durTicks" :key="'d'+tick.v" :x1="PAD.left" :x2="W-PAD.right" :y1="tick.y" :y2="tick.y" />
         </g>
 
         <!-- 세로축 라벨 -->
@@ -190,8 +192,8 @@ function clearBrush() { brush.value = null; emit('brush', null); }
           <text v-for="l in laneTicks" :key="'lt'+l.y" :x="PAD.left-8" :y="l.y+4" text-anchor="end">
             {{ l.short }} <tspan class="cnt">({{ l.count }})</tspan>
           </text>
-          <text v-for="t in durTicks" :key="'dt'+t.v" :x="PAD.left-8" :y="t.y+4" text-anchor="end">{{ t.label }}</text>
-          <text v-for="t in ticks" :key="'x'+t.x" :x="t.x" :y="plotH-8" text-anchor="middle">{{ t.label }}</text>
+          <text v-for="tick in durTicks" :key="'dt'+tick.v" :x="PAD.left-8" :y="tick.y+4" text-anchor="end">{{ tick.label }}</text>
+          <text v-for="tick in ticks" :key="'x'+tick.x" :x="tick.x" :y="plotH-8" text-anchor="middle">{{ tick.label }}</text>
         </g>
 
         <!-- 드래그 선택 영역 -->
@@ -213,17 +215,17 @@ function clearBrush() { brush.value = null; emit('brush', null); }
 
       <!-- 범례 + 조작 안내 -->
       <div class="legend">
-        <span><i class="sw" style="background:#198754"></i>성공</span>
-        <span><i class="sw" style="background:#fd7e14"></i>요청 거부(4xx)</span>
-        <span><i class="sw" style="background:#dc3545"></i>서버 오류(5xx)</span>
+        <span><i class="sw" style="background:#198754"></i>{{ t('requestsUi.success') }}</span>
+        <span><i class="sw" style="background:#fd7e14"></i>{{ t('requestsUi.rejected') }}</span>
+        <span><i class="sw" style="background:#dc3545"></i>{{ t('requestsUi.serverError') }}</span>
         <span class="sep">·</span>
-        <span>점 크기 = 소요시간</span>
+        <span>{{ t('requestsUi.size') }}</span>
         <span class="sep">·</span>
-        <span>점을 누르면 그 요청이 열립니다</span>
+        <span>{{ t('requestsUi.open') }}</span>
         <span v-if="brush" class="ms-auto">
-          <button class="btn btn-sm btn-link p-0" @click="clearBrush">구간 선택 해제</button>
+          <button class="btn btn-sm btn-link p-0" @click="clearBrush">{{ t('requestsUi.clear') }}</button>
         </span>
-        <span v-else class="ms-auto text-secondary">가로로 끌면 구간 선택</span>
+        <span v-else class="ms-auto text-secondary">{{ t('requestsUi.drag') }}</span>
       </div>
     </template>
   </div>

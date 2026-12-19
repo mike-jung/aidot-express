@@ -1,4 +1,5 @@
 <script setup>
+import searchTerms from '../locales/settings-search.js';
 /**
  * SettingsDialog — 우측 상단 사용자 메뉴 → [설정] 으로 여는 대화상자. (v1.7.5)
  *
@@ -50,13 +51,13 @@ const tab = ref('account');
      · 배경은 옅은 유리(블ur) — 뒤 화면이 사라지지 않아 "잠깐 떠 있는 층" 으로 읽힌다
      · prefers-reduced-motion 을 존중해 애니메이션을 끈다 */
 const SECTIONS = [
-  { key: 'account',   icon: 'bi-person-circle',    titleKey: 'set2.myAccount',   words: '계정 내 정보 비밀번호 password account 이메일 역할' },
-  { key: 'display',   icon: 'bi-palette',          titleKey: 'set2.appearance',  words: '화면 테마 다크 라이트 밀도 언어 사이드바 theme dark density language' },
-  { key:'features',icon:'bi-toggles', titleKey:'set2.features',words:'AI 작업실 기능 관리 Ollama Gemma 연동 EAI 백업 암호화 이중화 BXP 원격 로그 modules AI Studio',admin:true },
-  { key:'license',icon:'bi-key',titleKey:'productPermit.title',words:'제품 라이선스 갱신 등록 키 만료 전환 공개판 public enterprise license renewal',admin:true },
-  { key: 'workspace', icon: 'bi-folder2-open',     titleKey: 'set2.workspace',   words: '작업 폴더 저장 위치 컨트롤러 서비스 SQL 시나리오 workspace folder 스키마 테이블 DB schema table' },
+  { key: 'account',   icon: 'bi-person-circle',    titleKey: 'set2.myAccount',   words: searchTerms.findAccount },
+  { key: 'display',   icon: 'bi-palette',          titleKey: 'set2.appearance',  words: searchTerms.findDisplay },
+  { key:'features',icon:'bi-toggles', titleKey:'set2.features',words:searchTerms.findFeatures,admin:true },
+  { key:'license',icon:'bi-key',titleKey:'productPermit.title',words:searchTerms.findLicense,admin:true },
+  { key: 'workspace', icon: 'bi-folder2-open',     titleKey: 'set2.workspace',   words: searchTerms.findWorkspace },
   { key: 'https', icon: 'bi-shield-lock', titleKey: 'httpsSettings.title', words: 'HTTPS TLS SSL certificate security', admin: true },
-  { key: 'server',    icon: 'bi-hdd-network',      titleKey: 'set2.serverInfo',  words: '서버 버전 빌드 정보 version build' },
+  { key: 'server',    icon: 'bi-hdd-network',      titleKey: 'set2.serverInfo',  words: searchTerms.findServer },
 ];
 const query = ref('');
 const visibleSections = computed(() => {
@@ -145,14 +146,12 @@ async function savePwd() {
     // An explicit logout or account switch clears sessionExpired and must take precedence.
     if (getSessionVersion() !== session && !(changed && auth.sessionExpired)) return;
     if (!changed) {
-      pwd.error = e?.response?.data?.message || e.message || '변경에 실패했습니다.';
+      pwd.error = e?.response?.data?.message || e.message || t('requestsUi.changeFailed');
       return;
     }
     // App.vue redirects immediately on clearLocal. Its login view has no toast container.
     auth.clearLocal();
-    window.alert(locale.value === 'ko'
-      ? '비밀번호를 변경했습니다. 새 비밀번호로 다시 로그인하세요.'
-      : 'Your password was changed. Sign in again with your new password.');
+    window.alert(t('requestsUi.changed'));
   } finally {
     pwd.saving = false;
   }
@@ -184,7 +183,7 @@ onMounted(async () => {
 });
 const builtAtText = computed(() => (server.value.builtAt
   ? fmt.dateTime(server.value.builtAt)
-  : '개발 중 실행'));
+  : t('requestsUi.development')));
 
 /* ---------------- 작업 폴더 (★ v1.12.0) ---------------- */
 
@@ -625,7 +624,7 @@ function close() { emit('close'); }
 
         <footer class="s-foot">
           <span v-if="tab === 'https'" class="small text-secondary"><i class="bi bi-shield-lock me-1"></i>{{ t('httpsSettings.save') }} · {{ t('httpsSettings.restartApp') }}</span>
-          <span v-else-if="tab==='license'" class="small text-secondary">{{locale==='ko'?'서버 관리자 전용':'Server administrators only'}}</span>
+          <span v-else-if="tab==='license'" class="small text-secondary">{{t('requestsUi.admins')}}</span>
             <span v-else class="small text-secondary"><i class="bi bi-lightning-charge me-1"></i>{{ t('set2.instantSave') }}</span>
           <button class="btn btn-sm btn-secondary" @click="close">{{ t('common.close') }}</button>
         </footer>

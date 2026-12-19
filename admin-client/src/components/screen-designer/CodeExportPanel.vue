@@ -1,4 +1,5 @@
 <script setup>
+import copyText from '../../locales/ui/CodeExportPanel.js';
 import { confirmDialog } from '../../composables/useConfirm';
 import http from '../../api/http';
 import ClientOptions from './ClientOptions.vue';
@@ -56,7 +57,7 @@ async function remember(){
   try{
     await store.savePatch(id.value,{config:{...props.project.config,...target.value}});
     override.value=null;
-    notice.value=tr('프로젝트 기본값을 저장했습니다.','Project defaults saved.');
+    notice.value=tr(...copyText.msgProjectDefaultsSaved);
   }catch(e){notice.value=e.message;}
 }
 async function regenerate() {
@@ -294,10 +295,10 @@ const totalBytes = computed(() =>
     <section class="export-options">
       <ClientOptions :options="target" :disabled="!!editingPath || downloading || store.saving" @change="choose" />
       <button v-if="different" type="button" class="btn btn-sm btn-outline-primary" :disabled="generating || !!editingPath || !!genError || store.saving" @click="remember">
-        {{ tr('프로젝트 기본값으로 저장','Save as default') }}
+        {{ tr(...copyText.msgSaveAsDefault) }}
       </button>
       <span role="status" class="small text-secondary" v-if="notice || generating || editingPath">
-        {{ generating ? tr('소스 준비 중…','Preparing files…') : editingPath ? tr('편집을 마치면 출력 설정을 바꿀 수 있습니다.','Finish editing to change the export.') : notice }}
+        {{ generating ? tr(...copyText.msgPreparingFiles) : editingPath ? tr(...copyText.msgFinishEditingToChangeTheExport) : notice }}
       </span>
     </section>
 
@@ -357,7 +358,7 @@ const totalBytes = computed(() =>
 
       <!-- 파일 트리 -->
       <div class="file-tree">
-        <input v-model="query" type="search" class="form-control form-control-sm mb-2" :placeholder="tr('파일 찾기','Find file')" :aria-label="tr('파일 찾기','Find file')">
+        <input v-model="query" type="search" class="form-control form-control-sm mb-2" :placeholder="tr(...copyText.msgFindFile)" :aria-label="tr(...copyText.msgFindFile)">
         <div class="tree-title d-flex justify-content-between">
           <span>{{ t('designer.files') }} ({{ files.length }})</span>
         </div>

@@ -1,4 +1,5 @@
 <script setup>
+import copyText from '../../locales/ui/FormFields.js';
 import {ref} from 'vue';
 import {locale} from '../../composables/useI18n';
 import {validName} from '../../generator/screens/formFields';
@@ -14,7 +15,7 @@ function rename(i,el) {
   const old=props.fields[i];
   if(!validName(name)||props.fields.some((f,j)=>i!==j&&f.name===name)){
     el.value=old.name;
-    hint.value=tr('중복되지 않는 영문 필드명을 입력하세요.','Use a unique field name.');
+    hint.value=tr(...copyText.msgUseAUniqueFieldName);
     return;
   }
   hint.value='';
@@ -35,30 +36,30 @@ function move(i,by) {
 </script>
 <template>
   <section class="fields">
-    <header><strong>{{ tr('입력란','Fields') }} · {{ fields.length }}</strong>
+    <header><strong>{{ tr(...copyText.msgFields) }} · {{ fields.length }}</strong>
       <button type="button" v-if="connected" :disabled="busy" @click="emit('suggest')">
-        {{ busy?'…':tr('API에서 채우기','Fill from API') }}</button>
+        {{ busy?'…':tr(...copyText.msgFillFromAPI) }}</button>
     </header>
     <small v-if="hint||note" role="status">{{hint||note}}</small>
     <article v-for="(f,i) in fields" :key="f.name">
       <div class="pair">
-        <input :aria-label="tr('필드명','Field name')" :value="f.name" @change="rename(i,$event.target)" />
-        <input :aria-label="tr('표시 이름','Label')" :value="f.label" @change="change(i,{label:$event.target.value.trim()||f.name})" />
+        <input :aria-label="tr(...copyText.msgFieldName)" :value="f.name" @change="rename(i,$event.target)" />
+        <input :aria-label="tr(...copyText.msgLabel)" :value="f.label" @change="change(i,{label:$event.target.value.trim()||f.name})" />
       </div>
       <footer>
-        <select :aria-label="tr('입력 유형','Type')" :value="f.type||'string'" @change="change(i,{type:$event.target.value})">
-          <option value="string">{{tr('문자','String')}}</option>
+        <select :aria-label="tr(...copyText.msgType)" :value="f.type||'string'" @change="change(i,{type:$event.target.value})">
+          <option value="string">{{tr(...copyText.msgString)}}</option>
           <option v-if="!['string','number','boolean'].includes(f.type)&&f.type" :value="f.type">{{f.type}}</option>
-          <option value="number">{{tr('숫자','Number')}}</option>
-          <option value="boolean">{{tr('예/아니요','Boolean')}}</option>
+          <option value="number">{{tr(...copyText.msgNumber)}}</option>
+          <option value="boolean">{{tr(...copyText.msgBoolean)}}</option>
         </select>
-        <label><input type="checkbox" :checked="f.required" @change="change(i,{required:$event.target.checked})" /> {{tr('필수','Required')}}</label>
-        <button type="button" :aria-label="tr('위로','Up')" :disabled="!i" @click="move(i,-1)">↑</button>
-        <button type="button" :aria-label="tr('아래로','Down')" :disabled="i===fields.length-1" @click="move(i,1)">↓</button>
-        <button type="button" :aria-label="tr('입력란 삭제','Remove field')" @click="move(i,0)">×</button>
+        <label><input type="checkbox" :checked="f.required" @change="change(i,{required:$event.target.checked})" /> {{tr(...copyText.msgRequired)}}</label>
+        <button type="button" :aria-label="tr(...copyText.msgUp)" :disabled="!i" @click="move(i,-1)">↑</button>
+        <button type="button" :aria-label="tr(...copyText.msgDown)" :disabled="i===fields.length-1" @click="move(i,1)">↓</button>
+        <button type="button" :aria-label="tr(...copyText.msgRemoveField)" @click="move(i,0)">×</button>
       </footer>
     </article>
-    <button type="button" class="add" @click="add">＋ {{tr('입력란 추가','Add field')}}</button>
+    <button type="button" class="add" @click="add">＋ {{tr(...copyText.msgAddField)}}</button>
   </section>
 </template>
 <style scoped>

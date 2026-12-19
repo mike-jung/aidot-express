@@ -1,4 +1,5 @@
 <script setup>
+import copyText from '../../locales/ui/ScreensTab.js';
 import { confirmDelete } from '../../composables/useConfirm';
 import { notifyError } from '../../composables/useNotify';
 /**
@@ -81,12 +82,12 @@ async function onWizardCreate(spec) {
 const tr=(ko,en)=>locale.value==='ko'?ko:en;
 const saveLinks=next=>store.savePatch(activeId.value,{screens:next});
 async function copyPage(screen) {
-  await onScreenCreated(copyScreen(screen,screens.value,tr(' 복사본',' copy')));
+  await onScreenCreated(copyScreen(screen,screens.value,tr(...copyText.msgCopy)));
 }
 async function onDelete(screen) {
   const linked=linksFor(screens.value).filter(link=>link.target?.id===screen.id);
   if(linked.length){
-    notifyError(tr('화면 연결 확인','Linked screens'),new Error(tr('먼저 연결 편집에서 이 화면으로 오는 연결을 해제하세요.','Unlink references to this screen before deleting it.')));
+    notifyError(tr(...copyText.msgLinkedScreens),new Error(tr(...copyText.msgUnlinkReferencesToThisScreenBeforeDeletingIt)));
     return;
   }
   if (!await confirmDelete(screen.title, { title: t('screensTab.k21') })) return;
@@ -254,8 +255,8 @@ function headerLabel(screen) {
                   <i class="bi bi-pencil-square"></i> {{ t('screensTab.k13') }}
                 </button>
                 <button type="button" class="btn btn-sm btn-outline-secondary me-1"
-                        :disabled="saving" @click="copyPage(s)" :title="tr('화면 복제','Duplicate screen')">
-                  <i class="bi bi-copy"></i> {{tr('복제','Copy')}}
+                        :disabled="saving" @click="copyPage(s)" :title="tr(...copyText.msgDuplicateScreen)">
+                  <i class="bi bi-copy"></i> {{tr(...copyText.msgCopyVariant)}}
                 </button>
                 <div class="btn-group me-1">
                   <button class="btn btn-sm btn-outline-secondary"

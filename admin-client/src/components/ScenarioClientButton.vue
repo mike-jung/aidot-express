@@ -1,4 +1,5 @@
 <script setup>
+import copyText from '../locales/ui/ScenarioClientButton.js';
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import BaseModal from './BaseModal.vue';
 import { locale } from '../composables/useI18n.js';
@@ -28,7 +29,7 @@ const error = ref('');
 const copied = ref('');
 const plan = shallowRef(null);
 const canSocket = computed(() => ui.enterpriseActive);
-const label = computed(() => tr('클라이언트 코드','Client code'));
+const label = computed(() => tr(...copyText.msgClientCode));
 const preview = computed(() => files.value.find(f=>f.path === chosen.value));
 const canDownload = computed(() => !loading.value && !downloading.value && !!files.value.length && !error.value);
 let request = null;
@@ -38,22 +39,19 @@ let routes = [];
 let session;
 
 function message(e) {
-  const step = tr('단계 ','Step ') + e.step + ' · ';
+  const step = tr(...copyText.msgStep) + e.step + ' · ';
   if (e instanceof ScenarioExportError) {
     const messages = {
-      empty: tr('업무 API 단계를 하나 이상 추가하세요.','Add at least one business API step.'),
-      route: step + tr('등록된 업무 API를 선택하고 쿼리는 별도 입력란에 적어 주세요.',
-                       'Choose a registered business route. Enter query parameters separately.'),
-      status: step + tr('기대 상태에 200, 2xx 같은 값을 사용하세요.', 'Use a status like 200 or 2xx.'),
-      json: step + tr('요청 본문의 JSON 형식을 확인하세요.', 'Check the JSON request body.'),
-      key: step + tr('필드 이름과 추출·검증 경로를 확인하세요.', 'Check field names, extraction and assertion paths.'),
-      unavailable: tr('전송 방식 또는 사용 권한이 바뀌었습니다. 창을 다시 열어 주세요.',
-                      'The edition or permissions changed. Reopen this dialog.'),
+      empty: tr(...copyText.msgAddAtLeastOneBusinessAPIStep),
+      route: step + tr(...copyText.msgChooseARegisteredBusinessRouteEnterQueryParameters),
+      status: step + tr(...copyText.msgUseAStatusLike200Or2xx),
+      json: step + tr(...copyText.msgCheckTheJSONRequestBody),
+      key: step + tr(...copyText.msgCheckFieldNamesExtractionAndAssertionPaths),
+      unavailable: tr(...copyText.msgTheEditionOrPermissionsChangedReopenThisDialog),
     };
     if (messages[e.code]) return messages[e.code];
   }
-  return tr('코드를 만들 수 없습니다. 로그인과 서버 연결을 확인하세요.',
-            'Check your login and server connection before retrying.');
+  return tr(...copyText.msgCheckYourLoginAndServerConnectionBeforeRetrying);
 }
 
 function reset() {
@@ -165,8 +163,8 @@ async function copy() {
   if (!preview.value || session !== getSessionVersion()) return;
   try {
     await navigator.clipboard.writeText(preview.value.content);
-    copied.value = tr('복사됨','Copied');
-  } catch { copied.value = tr('복사할 수 없음','Copy unavailable'); }
+    copied.value = tr(...copyText.msgCopied);
+  } catch { copied.value = tr(...copyText.msgCopyUnavailable); }
 }
 </script>
 
@@ -177,13 +175,13 @@ async function copy() {
   </button>
   <BaseModal :open="open" :title="label" icon="bi-code-slash" size="lg" @close="close">
     <div class="client-config">
-      <label>{{ tr('프레임워크','Framework') }}
+      <label>{{ tr(...copyText.msgFramework) }}
         <select v-model="framework" :disabled="loading || downloading || !current"
                 class="form-select form-select-sm" data-testid="scenario-framework" @change="refresh">
           <option value="vue">Vue 3</option><option value="react">React</option>
         </select>
       </label>
-      <label>{{ tr('전송 방식','Transport') }}
+      <label>{{ tr(...copyText.msgTransport) }}
         <select v-model="protocol" :disabled="!canSocket || loading || downloading || !current"
                 class="form-select form-select-sm" data-testid="scenario-transport" @change="refresh">
           <option value="http">HTTP / HTTPS</option>
@@ -191,33 +189,32 @@ async function copy() {
         </select>
       </label>
     </div>
-    <p v-if="loading" role="status" class="my-3">{{ tr('코드를 준비하고 있습니다.','Preparing files…') }}</p>
+    <p v-if="loading" role="status" class="my-3">{{ tr(...copyText.msgPreparingFiles) }}</p>
     <div v-else-if="error" role="alert" class="alert alert-warning mt-3 mb-0">{{ error }}</div>
     <template v-else-if="plan">
       <div class="client-note" role="status">
-        <strong>{{ tr('요청','Requests') }} {{ plan.steps.length }} · {{ tr('실행 시 입력','Runtime inputs') }} {{ plan.inputs.length }}</strong>
-        <span>{{ tr('입력값과 인증 정보를 제외하고 코드만 내보냅니다.',
-                   'The download excludes input values and credentials.') }}</span>
+        <strong>{{ tr(...copyText.msgRequests) }} {{ plan.steps.length }} · {{ tr(...copyText.msgRuntimeInputs) }} {{ plan.inputs.length }}</strong>
+        <span>{{ tr(...copyText.msgTheDownloadExcludesInputValuesAndCredentials) }}</span>
       </div>
       <div class="client-select">
-        <select v-model="chosen" :aria-label="tr('미리 볼 파일','Preview file')" @change="copied=''"
+        <select v-model="chosen" :aria-label="tr(...copyText.msgPreviewFile)" @change="copied=''"
                 class="form-select form-select-sm">
           <option v-for="item in files" :key="item.path" :value="item.path">{{ item.path }}</option>
         </select>
         <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" @click="copy">
-          <i class="bi bi-copy me-1" aria-hidden="true"></i>{{ copied || tr('코드 복사','Copy') }}
+          <i class="bi bi-copy me-1" aria-hidden="true"></i>{{ copied || tr(...copyText.msgCopy) }}
         </button>
       </div>
       <pre class="client-code" tabindex="0"><code>{{ preview?.content }}</code></pre>
       <div class="client-guide">
-        {{ tr('압축을 푼 뒤 .env에서 시험 서버 주소를 확인하세요.','Extract the ZIP and check the test server in .env.') }}
+        {{ tr(...copyText.msgExtractTheZIPAndCheckTheTestServer) }}
         <code>npm install</code> → <code>npm run dev</code>
       </div>
     </template>
     <template #footer>
-      <button type="button" class="btn btn-sm btn-outline-secondary" @click="close">{{ tr('닫기','Close') }}</button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" @click="close">{{ tr(...copyText.msgClose) }}</button>
       <button type="button" class="btn btn-sm btn-primary" :disabled="!canDownload" @click="download" data-testid="scenario-zip">
-        <i class="bi bi-download me-1" aria-hidden="true"></i>{{ tr('프로젝트 ZIP','Project ZIP') }}
+        <i class="bi bi-download me-1" aria-hidden="true"></i>{{ tr(...copyText.msgProjectZIP) }}
       </button>
     </template>
   </BaseModal>

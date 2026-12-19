@@ -1,0 +1,177 @@
+<script setup>
+import {computed} from 'vue';
+import {useI18n} from '../composables/useI18n';
+import AiStudioOutput from './AiStudioOutput.vue';
+
+const props = defineProps({
+  task: {type: Object, required: true},
+  current: Boolean,
+  hasDraft: Boolean,
+});
+defineEmits(['apply', 'cancel']);
+const { t } = useI18n();
+const state = computed(() => ({
+  ready: props.current ? t('aiStudio.review') : t('aiStudio.prior'),
+  needs_input: t('aiStudio.needsInput'),
+  done: t('aiStudio.done'),
+  cancelled: t('aiStudio.cancelled'),
+  error: t('aiStudio.error'),
+})[props.task.status]);
+const testing = computed(() => props.task.tools?.includes('api_test'));
+const inspection = computed(() => props.task.tools?.length === 1 && props.task.tools[0] === 'db' && props.task.status === 'done' && !props.task.operations?.length);
+const columns = computed(() => [...new Set((props.task.rows ?? []).flatMap(row => Object.keys(row)))]);
+const isSchema = computed(() => ['name','type','required'].every(key => columns.value.includes(key)));
+const columnName = key => ({
+  name:t('aiStudio.column'), type:t('aiStudio.type'), required:t('aiStudio.requiredStatus'), table:t('aiStudio.tableName'),
+})[key] || key;
+function displayValue(row, column) {
+  if (!Object.hasOwn(row, column)) return '—';
+  const value = row[column];
+  if (value === null) return 'NULL';
+  return typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value);
+}
+function changeLabel(change) {
+  switch (change) {
+    case 'create': return t('aiStudio.create');
+    case 'update': return t('aiStudio.update');
+    case 'reuse':
+    case 'unchanged': return t('aiStudio.unchanged');
+    default: return change;
+  }
+}
+</script>
+
+<template>
+  <section class="task" :class="task.status">
+    <div class="heading">
+      <span>{{state}}</span>
+      <h3>{{task.title}}</h3>
+    </div>
+    <p v-if="task.message">{{task.message}}</p>
+    <dl>
+      <template v-if="task.table">
+        <dt>{{t('aiStudio.table')}}</dt>
+        <dd>{{[task.schema, task.table].filter(Boolean).join('.')}}</dd>
+      </template>
+      <template v-if="task.fields?.length && !inspection">
+        <dt>{{t('aiStudio.fields')}}</dt>
+        <dd class="fields">
+          <span v-for="field in task.fields" :key="field.name">
+            {{field.name}} <small>{{field.type}}{{field.length ? '(' + field.length + ')' : ''}}</small>
+            <small v-if="field.required">{{t('aiStudio.required')}}</small>
+          </span>
+        </dd>
+      </template>
+      <template v-if="task.operations?.length">
+        <dt>{{t('aiStudio.actions')}}</dt>
+        <dd><div v-for="(operation,i) in task.operations" :key="i">{{operation}}</div></dd>
+      </template>
+      <template v-if="task.access && !inspection">
+        <dt>{{t('aiStudio.access')}}</dt>
+        <dd :class="{caution:task.access==='public'}">
+          {{task.access==='public' ? t('aiStudio.publicAccess') : t('aiStudio.authAccess')}}
+        </dd>
+      </template>
+      <template v-if="task.routes?.length">
+        <dt>{{t('aiStudio.routes')}}</dt>
+        <dd>
+          <div v-for="(route,i) in task.routes" :key="i" class="path">
+            <b>{{route.method}}</b><code>{{route.path}}</code>
+          </div>
+        </dd>
+      </template>
+      <template v-if="task.files?.length">
+        <dt>{{t('aiStudio.files')}}</dt>
+        <dd>
+          <div v-for="(file,i) in task.files" :key="i" class="path">
+            <span v-if="file.change">{{changeLabel(file.change)}}</span><code>{{file.path}}</code>
+          </div>
+        </dd>
+      </template>
+      <template v-if="task.verification?.rows != null && !inspection">
+        <dt>{{t('aiStudio.verification')}}</dt>
+        <dd><i class="bi bi-check2-circle"></i> {{t('aiStudio.rowCount', {count:task.verification.rows})}}</dd>
+      </template>
+    </dl>
+    <details v-if="task.requestExample" :open="testing && current">
+      <summary>{{testing ? t('aiStudio.requestBody') : t('aiStudio.requestExample')}}</summary>
+      <pre>{{JSON.stringify(task.requestExample, null, 2)}}</pre>
+    </details>
+    <AiStudioOutput v-if="task.apiResult || task.screen" :task="task"/>
+    <div v-if="task.rows" class="results">
+      <strong>{{isSchema ? t('aiStudio.columns') : t('aiStudio.rowCount', {count:task.rows.length})}}</strong>
+      <div v-if="columns.length" class="scroll" tabindex="0" role="region" :aria-label="t('aiStudio.queryResults')">
+        <table>
+          <thead><tr><th v-for="col in columns" :key="col" scope="col">{{columnName(col)}}</th></tr></thead>
+          <tbody>
+            <tr v-for="(row,index) in task.rows" :key="index">
+              <td v-for="col in columns" :key="col">{{displayValue(row,col)}}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <p v-for="(warning,i) in task.warnings" :key="i" class="caution"><i class="bi bi-exclamation-triangle"></i> {{warning}}</p>
+    <p v-if="current && testing && task.status==='ready'" class="caution">
+      {{t('aiStudio.approvalWarning')}}
+    </p>
+    <footer v-if="current">
+      <span v-if="hasDraft">{{t('aiStudio.draftHint')}}</span>
+      <span v-else-if="task.status==='ready'">{{t('aiStudio.editHint')}}</span>
+      <span v-else>{{t('aiStudio.detailsHint')}}</span>
+      <button :disabled="hasDraft" @click="$emit('cancel')">{{t('aiStudio.cancel')}}</button>
+      <button v-if="task.status==='ready'" class="apply" :disabled="hasDraft" @click="$emit('apply')">
+        <i class="bi bi-check-lg"></i> {{t('aiStudio.apply')}}
+      </button>
+    </footer>
+  </section>
+</template>
+
+<style scoped>
+.task {--accent:var(--bs-primary); margin-top:8px; line-height:1.6; font-size:14px; overflow-wrap:anywhere}
+.done {--accent:var(--bs-success-text-emphasis)}
+.cancelled {--accent:var(--bs-secondary-color)}
+.error {--accent:var(--bs-danger-text-emphasis)}
+.heading, footer, .fields, .path {display:flex; gap:8px; align-items:center}
+.heading, .fields, footer {flex-wrap:wrap}
+.heading span {font-weight:650; font-size:13px; color:var(--accent); background:color-mix(in srgb, var(--accent) 9%, transparent); padding:3px 9px; border-radius:7px}
+h3 {font-size:17px; font-weight:700; margin:0; line-height:1.5; letter-spacing:-.025em}
+p {white-space:pre-wrap; margin:9px 0 0}
+dl {display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px 18px; margin:0}
+dl:not(:empty), .results {margin-top:14px}
+dt {font-weight:550; color:var(--bs-secondary-color)}
+dd {margin:0}
+.fields {gap:4px 18px}
+.fields small {margin-left:3px; color:var(--bs-secondary-color)}
+.path {align-items:baseline}
+.path b, .path span {color:var(--bs-secondary-color); min-width:52px; font-size:12px; flex-shrink:0}
+.path b {color:var(--bs-primary-text-emphasis)}
+code {color:inherit; font-size:13px; font-family:'JetBrains Mono',monospace; white-space:pre-wrap}
+details {margin-top:12px}
+summary {font-weight:600; color:var(--bs-primary-text-emphasis)}
+pre {padding:12px; background:var(--bs-tertiary-bg); border-radius:10px; margin:8px 0; max-height:280px; white-space:pre-wrap}
+.caution {color:var(--bs-warning-text-emphasis); font-weight:600}
+.scroll {max-height:275px; overflow:auto; margin-top:6px; border-block:1px solid var(--bs-border-color)}
+table {width:100%; text-align:left}
+th, td {padding:7px 12px; vertical-align:top; max-width:340px; white-space:pre-wrap; border-bottom:1px solid var(--bs-border-color)}
+th {position:sticky; top:0; background:var(--bs-tertiary-bg); white-space:nowrap; font-weight:600}
+tr:last-child td {border-bottom:0}
+footer {margin-top:16px; padding-top:13px; border-top:1px solid var(--bs-border-color); justify-content:flex-end}
+footer span {flex:1 1 240px; font-size:13px; color:var(--bs-secondary-color); word-break:keep-all}
+button {padding:7px 16px; background:transparent; color:inherit; border:1px solid var(--bs-border-color); border-radius:9px; font-weight:600}
+button:hover:not(:disabled) {background:var(--bs-tertiary-bg)}
+button.apply {background:#285dd9; border-color:#285dd9; color:#fff}
+button.apply:hover:not(:disabled) {background:#153f9e}
+button:disabled {opacity:.5}
+@media(min-width:581px) and (max-height:940px) {
+  .task {line-height:1.5}
+  dl {gap:6px 18px}
+  dl:not(:empty), .results, footer {margin-top:10px}
+  footer {padding-top:10px}
+}
+@media(max-width:580px) {
+  dl {grid-template-columns:1fr; gap:2px}
+  dt:not(:first-child) {margin-top:6px}
+  footer span {flex-basis:100%}
+}
+</style>

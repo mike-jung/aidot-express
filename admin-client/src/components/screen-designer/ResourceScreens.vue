@@ -1,4 +1,5 @@
 <script setup>
+import copyText from '../../locales/ui/ResourceScreens.js';
 import {computed, ref, onBeforeUnmount} from 'vue';
 import {locale} from '../../composables/useI18n';
 import http from '../../api/http';
@@ -55,7 +56,7 @@ function select(){
     if(signal.aborted)return;
     const result=await readResource({...ctrl,...detail},get);
     if(signal.aborted)return;
-    if(!result)error.value=tr('GET 목록 경로가 있는 업무 컨트롤러를 선택하세요.','Choose a resource controller with a GET collection route.');
+    if(!result)error.value=tr(...copyText.msgChooseAResourceControllerWithAGETCollection);
     rowKey.value=result?.key||'';
     info.value=result;
   });
@@ -73,30 +74,30 @@ async function add(){
 </script>
 <template>
   <button type="button" class="btn btn-sm btn-outline-primary me-2" :disabled="saving" @click="open">
-    <i class="bi bi-collection me-1"></i>{{tr('업무 화면 묶음','Resource screens')}}
+    <i class="bi bi-collection me-1"></i>{{tr(...copyText.msgResourceScreens)}}
   </button>
   <Teleport to="body">
     <dialog ref="dialog" aria-labelledby="resource-title" @cancel.prevent @close="cancel">
       <form @submit.prevent="add">
         <header>
-          <strong id="resource-title">{{tr('업무 화면 묶음','Resource screens')}}</strong>
-          <button type="button" class="btn-close" :disabled="pending" :aria-label="tr('닫기','Close')" @click="dialog.close()"></button>
+          <strong id="resource-title">{{tr(...copyText.msgResourceScreens)}}</strong>
+          <button type="button" class="btn-close" :disabled="pending" :aria-label="tr(...copyText.msgClose)" @click="dialog.close()"></button>
         </header>
         <div class="content">
-          <label>{{tr('컨트롤러','Controller')}}
+          <label>{{tr(...copyText.msgController)}}
             <select class="form-select" v-model="selected" :disabled="pending" @change="select">
-              <option value="" disabled>{{tr('연결할 컨트롤러 선택','Choose a controller')}}</option>
+              <option value="" disabled>{{tr(...copyText.msgChooseAController)}}</option>
               <option v-for="c in controllers" :key="c.id" :value="c.id">{{c.name}} · {{c.base_path || c.basePath}}</option>
             </select>
           </label>
-          <div v-if="busy" role="status" class="text-secondary">{{tr('API 구성 확인 중…','Reading API metadata…')}}</div>
+          <div v-if="busy" role="status" class="text-secondary">{{tr(...copyText.msgReadingAPIMetadata)}}</div>
           <template v-else-if="info">
             <div class="inputs">
-              <label>{{tr('업무 이름','Resource name')}}<input class="form-control" v-model="title" maxlength="48" required /></label>
-              <label v-if="info.detail">{{tr('목록의 고유값 필드','Unique field in list')}}<input class="form-control" v-model="rowKey" maxlength="80" required /></label>
+              <label>{{tr(...copyText.msgResourceName)}}<input class="form-control" v-model="title" maxlength="48" required /></label>
+              <label v-if="info.detail">{{tr(...copyText.msgUniqueFieldInList)}}<input class="form-control" v-model="rowKey" maxlength="80" required /></label>
             </div>
-            <div v-if="info.detail&&!validName(rowKey.trim())" class="text-danger">{{tr('목록 응답의 필드명을 확인하세요.','Check the row identifier.')}}</div>
-            <div v-else-if="title.trim()&&!screensToAdd.length" class="text-danger">{{tr('업무 이름에서 특수 기호를 빼 주세요.','Remove special characters from the name.')}}</div>
+            <div v-if="info.detail&&!validName(rowKey.trim())" class="text-danger">{{tr(...copyText.msgCheckTheRowIdentifier)}}</div>
+            <div v-else-if="title.trim()&&!screensToAdd.length" class="text-danger">{{tr(...copyText.msgRemoveSpecialCharactersFromTheName)}}</div>
             <article v-for="s in screensToAdd" :key="s.screenKind">
               <strong>{{s.title}}</strong>
               <div v-for="w in s.rows.flatMap(r=>r.widgets).filter(w=>w.source)" :key="w.id">
@@ -104,17 +105,17 @@ async function add(){
                 <small v-if="w.config.fields?.length">{{w.config.fields.map(f=>f.label).join(' · ')}}</small>
               </div>
             </article>
-            <small v-if="info.detail && screensToAdd.length">{{tr('선택한 행','Selected row')}} · {{rowKey}} → :{{info.key}}</small>
+            <small v-if="info.detail && screensToAdd.length">{{tr(...copyText.msgSelectedRow)}} · {{rowKey}} → :{{info.key}}</small>
             <small v-if="(info.create&&!info.create.fields.length)||(info.edit&&!info.edit.fields.length)" class="text-warning-emphasis">
-              {{tr('입력란을 찾지 못한 폼은 제외했습니다. 연결된 서비스와 SQL을 확인하세요.','Forms without fields were skipped. Check the service and SQL.')}}
+              {{tr(...copyText.msgFormsWithoutFieldsWereSkippedCheckTheService)}}
             </small>
           </template>
           <div v-if="error" class="text-danger" role="alert">{{error}}</div>
         </div>
         <footer>
-          <small>{{tr('화면만 추가합니다. 업무 데이터는 바뀌지 않습니다.','Only screen definitions are saved.')}}</small>
+          <small>{{tr(...copyText.msgOnlyScreenDefinitionsAreSaved)}}</small>
           <button type="submit" class="btn btn-primary" :disabled="pending||busy||saving||!screensToAdd.length">
-            {{screensToAdd.length ? tr(screensToAdd.length+'개 화면 추가','Add '+screensToAdd.length+' screens') : tr('화면 추가','Add screens')}}
+            {{screensToAdd.length ? tr(screensToAdd.length+'개 화면 추가','Add '+screensToAdd.length+' screens') : tr(...copyText.msgAddScreens)}}
           </button>
         </footer>
       </form>
