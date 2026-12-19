@@ -1,0 +1,20 @@
+// Korean and English text in the order expected by the local translation helper.
+export default {
+  msgAddAPIs: ['API 추가', 'Add APIs'],
+  msgNewCollection: ['새 컬렉션', 'New collection'],
+  msgClose: ['닫기', 'Close'],
+  msgCollectionName: ['컬렉션 이름', 'Collection name'],
+  msgEGOrderProcessing: ['예) 주문 처리', 'e.g. Order processing'],
+  msgFindAPIs: ['API 검색', 'Find APIs'],
+  msgControllerMethodPath: ['컨트롤러, 메서드, 경로', 'Controller, method, path'],
+  msgThisNameIsInUseChooseAddAPIs: ['이미 있는 이름입니다. 기존 컬렉션에서 API 추가를 누르세요.', 'This name is in use. Choose Add APIs on the existing collection.'],
+  msgSelectAll: ['전체 선택', 'Select all'],
+  msgLoading: ['불러오는 중…', 'Loading…'],
+  msgNoMatches: ['검색 결과가 없습니다.', 'No matches.'],
+  msgNoAPIsAvailable: ['추가할 API가 없습니다.', 'No APIs available.'],
+  msgCollectionRequests: ['컬렉션 요청', 'Collection requests'],
+  msgOverTheLimit: ['개를 해제하세요.', ' over the limit.'],
+  msgClearSelection: ['선택 해제', 'Clear selection'],
+  msgAddSelectedAPIs: ['선택한 API 추가', 'Add selected APIs'],
+  msgAddingAPIsSendsNothingEditAndSaveThe: ['추가만으로 전송되지 않습니다. 요청값을 입력·저장한 뒤 순차 실행을 확인하세요.', 'Adding APIs sends nothing. Edit and save the inputs, then confirm the run.'],
+};

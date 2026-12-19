@@ -1,0 +1,22 @@
+// Korean and English text in the order expected by the local translation helper.
+export default {
+  msgAIStudio: ['AI 작업실', 'AI Studio'],
+  msgServerAndLogging: ['서버와 로그', 'Server and logging'],
+  msgSavedForYourNextConversation: ['저장했습니다. 다음 대화부터 적용됩니다.', 'Saved for your next conversation.'],
+  msgConnectedModelAvailable: ['연결됨 · 모델 확인 완료', 'Connected · model available'],
+  msgConnectedChooseAnInstalledModel: ['연결됨 · 설치된 모델을 선택하세요.', 'Connected · choose an installed model.'],
+  msgFeatures: ['기능 관리', 'Features'],
+  msgServerWide: ['서버 전체에 적용', 'Server-wide'],
+  msgRetry: ['다시 시도', 'Retry'],
+  msgRestartPending: ['재시작 대기', 'Restart pending'],
+  msgRestartNeeded: ['재시작 필요', 'Restart needed'],
+  msgCallsToCoveredAPIsRequireABXPClient: ['대상 API를 호출하려면 클라이언트에 BXP 어댑터가 필요합니다.', 'Calls to covered APIs require a BXP client adapter.'],
+  msgOllamaConnection: ['Ollama 연결', 'Ollama connection'],
+  msgServerURL: ['서버 주소', 'Server URL'],
+  msgModel: ['모델', 'Model'],
+  msgTheURLIsBoundToCredentialsInThe: ['인증 정보에 연결된 주소는 서버 설정 파일에서 변경하세요.', 'The URL is bound to credentials in the server configuration.'],
+  msgCheckTheServerURLAndModelName: ['서버 주소 또는 모델 이름을 다시 설정하세요.', 'Check the server URL and model name.'],
+  msgCheckConnection: ['연결 확인', 'Check connection'],
+  msgSave: ['저장', 'Save'],
+  msgEAILabSettings: ['EAI 실습 도구 설정', 'EAI Lab settings'],
+};

@@ -102,7 +102,7 @@ onMounted(load);
       </span>
       <div class="d-flex gap-2 flex-wrap">
         <ScenarioClientButton v-if="scenario" :scenario="scenario" :disabled="running" />
-        <button class="btn btn-sm btn-outline-secondary" @click="router.push({ name: 'scenarios' })">목록</button>
+        <button class="btn btn-sm btn-outline-secondary" @click="router.push({ name: 'scenarios' })">{{ t('requestsUi.list') }}</button>
         <button v-if="scenario" class="btn btn-sm btn-outline-secondary"
                 @click="router.push({ name: 'scenario-edit', params: { id: scenario.id } })">
           편집
@@ -128,8 +128,8 @@ onMounted(load);
         <!-- 진행 요약 -->
         <div v-if="stepStatus.some(s => s !== 'pending')" class="mb-3 small">
           {{ t('designer.scn_progress') }}: <strong>{{ overallSummary.done }}/{{ overallSummary.total }}</strong>
-          · 성공 <span class="text-success">{{ overallSummary.succeeded }}</span>
-          · 실패 <span class="text-danger">{{ overallSummary.failed }}</span>
+          · {{ t('requestsUi.success') }} <span class="text-success">{{ overallSummary.succeeded }}</span>
+          · {{ t('requestsUi.failure') }} <span class="text-danger">{{ overallSummary.failed }}</span>
         </div>
 
         <!-- 단계별 결과 -->
@@ -160,9 +160,9 @@ onMounted(load);
             </div>
 
             <details class="small mb-2">
-              <summary class="text-secondary">최종 호출 URL: <code>{{ stepResults[idx].finalUrl }}</code></summary>
+              <summary class="text-secondary">{{ t('requestsUi.finalUrl') }} <code>{{ stepResults[idx].finalUrl }}</code></summary>
               <div v-if="stepResults[idx].requestBody" class="mt-2">
-                <small class="text-secondary">요청 body:</small>
+                <small class="text-secondary">{{ t('requestsUi.payload') }}</small>
                 <pre class="mb-0 p-2 small font-monospace" style="background:#1e2129; color:#aab; border-radius:4px">{{ stepResults[idx].requestBody }}</pre>
               </div>
             </details>
@@ -177,13 +177,13 @@ onMounted(load);
             </div>
 
             <div v-if="stepResults[idx].responseBody" class="mb-2">
-              <label class="form-label small mb-1">응답 Body</label>
+              <label class="form-label small mb-1">{{ t('requestsUi.response') }}</label>
               <CodeEditor :model-value="stepResults[idx].responseBody" language="javascript" :readonly="true" />
             </div>
 
             <div v-if="stepResults[idx].extracted && Object.keys(stepResults[idx].extracted).length"
                  class="small mb-2 p-2 rounded" style="background:#f0f9ff; border:1px solid #b6dcff">
-              <strong class="text-primary">추출된 변수:</strong>
+              <strong class="text-primary">{{ t('requestsUi.extracted') }}</strong>
               <span v-for="(v, k) in stepResults[idx].extracted" :key="k" class="ms-2">
                 <code>{{ k }}</code> = <code>{{ v === undefined ? 'undefined' : JSON.stringify(v) }}</code>
               </span>
@@ -191,9 +191,9 @@ onMounted(load);
           </div>
         </div>
 
-        <!-- 최종 변수 상태 -->
+        <!-- {{ t('requestsUi.finalState') }} -->
         <div v-if="Object.keys(finalVars).length" class="mt-3 p-2 rounded" style="background:#1e2129; color:#aab">
-          <small><strong>최종 변수 상태</strong></small>
+          <small><strong>{{ t('requestsUi.finalState') }}</strong></small>
           <pre class="mb-0 small font-monospace" style="color:#aab">{{ JSON.stringify(finalVars, null, 2) }}</pre>
         </div>
       </div>

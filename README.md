@@ -8,7 +8,7 @@ Write controllers and services in JavaScript or TypeScript, test live APIs in th
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Node](https://img.shields.io/badge/node-24.24.0%20LTS-brightgreen)
-![Version](https://img.shields.io/badge/version-1.51.5-orange)
+![Version](https://img.shields.io/badge/version-1.52.0-orange)
 
 </div>
 
@@ -66,7 +66,7 @@ The framework registers the route and injects `SnackService`. Change the query o
 
 ## Public and Enterprise
 
-**Public** includes the application framework, console, API tester, request tracing, screen designer, Vue and React export, and [AI Studio](#ai-studio) for chat with a configured Ollama model. You can build the catalog below with Public.
+**Public** includes the application framework, console, API tester, request tracing, screen designer, Vue and React export, and [AI Studio](#ai-studio) for conversation and supervised development with an Ollama model. You can build the catalog below with Public.
 
 **Enterprise Full** adds external middleware integration, AI-assisted message design, BXP transport, attended remote support, column encryption, application backup and restore, and [two-node operation](#enterprise-high-availability). Applications can run in Active/Standby or Active/Active mode with a single MariaDB writer. Operators can compare what the servers report with what clients can actually reach.
 
@@ -169,11 +169,27 @@ AI Studio (**AI 작업실**) is available in **both editions**. The feature is e
 1. An administrator opens **Settings → Features → AI Studio** (설정 → 기능 관리 → AI 작업실).
 2. Set the Ollama base URL and model. The defaults are `http://127.0.0.1:11434` and `gemma4:e2b`. The loopback address refers to the computer running Aidot Express. Select an installed model and use a trusted HTTPS endpoint for a remote service.
 3. Check the connection, confirm model availability and save. Open **Channel → AI Studio** with an eligible console account. An ordinary API account cannot open the workspace. Operations-only accounts are restricted to security screens.
-4. Try “Suggest an HTTP method and path for listing books.” A possible answer is `GET /books`. General chat returns text. It does not create a controller or change database records.
+4. In a **development workspace**, sign in as a console administrator. Start with an unused table name. If you already created the catalog by hand, use a separate practice workspace to keep those files intact.
 
-If the menu is missing, check your role and the feature switch. Set `FEATURE_AI_ASSISTANT=false` to disable the menu and chat API. If the menu opens but chat fails, check the server address, TLS trust and model availability. Prompts go to the configured model server. Use synthetic examples and keep credentials and patient data out of prompts.
+### Try the same catalog in a conversation
 
-**Enterprise Full · 미들웨어** — Use the simulator to practice exchanging messages with another system. The assistant can help you prepare message fields and examples. Access requires an Enterprise license, an authorized administrator and a development environment or approved sandbox. Enable the simulated middleware endpoint and test APIs separately.
+Enter one request at a time. Read the proposed changes, then type `apply` or select **Apply** whenever the console asks for confirmation.
+
+| What you type | What to look for |
+|---|---|
+| Create a snack table with name, price and memo columns and a CRUD controller. | A plan for the business table, SQL, service, controller and five API routes |
+| Show the snack table schema. | A read-only list of columns and the row count |
+| POST /api/snack {"name":"Milk","price":1500} | A preview of the record. After approval, HTTP 201 and the new ID |
+| GET /api/snack | HTTP 200 and the same record in the response panel |
+| Create a screen for this list. | A saved project that loads the same endpoint. Open **Preview** to see the row. |
+
+Vue 3 is the default. Ask for React before applying the screen plan. Continue in **Screen Designer** to edit the project or export its source. You can also open **API Tester** and send the same requests manually. AI Studio reuses the application's generators and registered routes. It preserves files edited by hand.
+
+**Enterprise** adds the middleware controller tool. Attach a practice interface workbook, review the proposed mapping and path, then apply. A separate test request shows the sample payload for approval before contacting the configured external system. Use a simulator for practice.
+
+General questions return text. Administrators can use development tools when the feature is enabled. The model can propose changes, but only the current administrator can approve a pending plan. Plans expire after 15 minutes and are local to the server process. Use the same node for a conversation. The server also understands common task instructions when the model cannot call tools.
+
+Set `FEATURE_AI_ASSISTANT=false` to disable the menu and the API. Prompts can reach the configured model server. Use synthetic data and never paste secrets or patient information. Studio excludes API results, workbook contents and database rows from the model context.
 
 ## Database and administrator setup
 

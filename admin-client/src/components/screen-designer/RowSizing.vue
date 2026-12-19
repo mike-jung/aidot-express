@@ -1,4 +1,5 @@
 <script setup>
+import copyText from '../../locales/ui/RowSizing.js';
 import { ref, computed } from 'vue';
 import { locale } from '../../composables/useI18n';
 import { spanFor, distribute } from '../../generator/screens/responsiveLayout.js';
@@ -25,7 +26,7 @@ function transfer(i, delta) {
 </script>
 <template>
   <div class="sizing field">
-    <div role="group" :aria-label="tr('기기별 너비','Widths by device')" class="devices">
+    <div role="group" :aria-label="tr(...copyText.msgWidthsByDevice)" class="devices">
       <button type="button" v-for="[key, icon, ko, en] in options" :key="key" :aria-pressed="device===key" @click="device=key">
         <i class="bi" :class="'bi-'+icon"></i> {{ tr(ko,en) }}
       </button>
@@ -35,19 +36,19 @@ function transfer(i, delta) {
     </div>
     <div v-for="(w,i) in sizes" :key="row.widgets[i].id" class="size-line">
       <span class="text-truncate">{{ i+1 }}. {{ row.widgets[i].title || row.widgets[i].kind }}</span>
-      <button type="button" :aria-label="(i+1)+tr('번 너비 줄이기',' narrower')" @click="transfer(i,-1)" :disabled="w<=1 || desktop && sizes.length===1">−</button>
+      <button type="button" :aria-label="(i+1)+tr(...copyText.msgNarrower)" @click="transfer(i,-1)" :disabled="w<=1 || desktop && sizes.length===1">−</button>
       <strong>{{ w }}/12</strong>
-      <button type="button" :aria-label="(i+1)+tr('번 너비 늘리기',' wider')" @click="transfer(i,1)" :disabled="w===12 || desktop && w>=13-sizes.length">+</button>
+      <button type="button" :aria-label="(i+1)+tr(...copyText.msgWider)" @click="transfer(i,1)" :disabled="w===12 || desktop && w>=13-sizes.length">+</button>
     </div>
     <div class="shortcuts">
-      <button v-if="desktop" @click="set(distribute(sizes.length))">{{ tr('균등 분할','Equal widths') }}</button>
+      <button v-if="desktop" @click="set(distribute(sizes.length))">{{ tr(...copyText.msgEqualWidths) }}</button>
       <template v-else>
-        <button @click="set(sizes.map(()=>12))">{{ tr('한 줄에 1개','One per row') }}</button>
-        <button @click="set(sizes.map(()=>6))">{{ tr('한 줄에 2개','Two per row') }}</button>
-        <button @click="set(null)">{{ tr('자동','Auto') }}</button>
+        <button @click="set(sizes.map(()=>12))">{{ tr(...copyText.msgOnePerRow) }}</button>
+        <button @click="set(sizes.map(()=>6))">{{ tr(...copyText.msgTwoPerRow) }}</button>
+        <button @click="set(null)">{{ tr(...copyText.msgAuto) }}</button>
       </template>
     </div>
-    <small class="text-secondary">{{ desktop ? tr('992px 이상에서 적용','992px and wider') : device==='tablet' ? '768–991px' : tr('768px 미만에서 적용','Below 768px') }}</small>
+    <small class="text-secondary">{{ desktop ? tr(...copyText.msg992pxAndWider) : device==='tablet' ? '768–991px' : tr(...copyText.msgBelow768px) }}</small>
   </div>
 </template>
 <style scoped>

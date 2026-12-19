@@ -1,4 +1,5 @@
 <script setup>
+import copyText from '../../locales/ui/ClientOptions.js';
 import { computed } from 'vue';
 import { useUiFlagsStore } from '../../stores/uiFlags';
 import { locale } from '../../composables/useI18n';
@@ -7,8 +8,8 @@ const emit=defineEmits(['change']);
 const enterprise=computed(()=>useUiFlagsStore().enterpriseActive);
 const tr=(ko,en)=>locale.value==='ko'?ko:en;
 const groups=computed(()=>[
-  {key:'clientFramework',label:tr('클라이언트','Client'),items:[['vue','Vue 3'],['react','React']]},
-  {key:'apiTransport',label:tr('API 전송','API transport'),items:enterprise.value?[['http','HTTP(S)'],['bxp','BXP']]:[['http','HTTP(S)']]},
+  {key:'clientFramework',label:tr(...copyText.msgClient),items:[['vue','Vue 3'],['react','React']]},
+  {key:'apiTransport',label:tr(...copyText.msgAPITransport),items:enterprise.value?[['http','HTTP(S)'],['bxp','BXP']]:[['http','HTTP(S)']]},
 ]);
 </script>
 <template>
@@ -24,7 +25,7 @@ const groups=computed(()=>[
       </div>
     </div>
     <small v-if="options.apiTransport==='bxp' && enterprise">
-      {{ tr('서버에서 허용한 업무 API만 BXP로 호출하세요. 로그인과 파일 전송은 HTTPS를 사용합니다.','Enable BXP for permitted APIs. Login and uploads use HTTPS.') }}
+      {{ tr(...copyText.msgEnableBXPForPermittedAPIsLoginAndUploads) }}
     </small>
   </div>
 </template>

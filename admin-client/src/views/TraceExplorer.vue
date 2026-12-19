@@ -258,9 +258,9 @@ async function loadUsers() {
    ③ 카드 높이를 고정하고 그 안에서만 스크롤한다 — 화면이 끝없이 길어지지 않게
    ④ 아래에 닿으면 다음 쪽을 이어 붙인다 (끊김 없이 과거로) */
 const ACTIVITY_KINDS = [
-  { value: 'business', label: t('designer.trc_ctrlReq'), hint: '업무 API (/api/*)' },
-  { value: 'system',   label: '시스템 접근',   hint: '관리 API (/api/admin/*)' },
-  { value: 'all',      label: '전체',          hint: '둘 다' },
+  { value: 'business', label: t('designer.trc_ctrlReq'), hint: t('requestsUi.business') },
+  { value: 'system',   label: t('requestsUi.system'),   hint: t('requestsUi.admin') },
+  { value: 'all',      label: t('requestsUi.all'),          hint: t('requestsUi.both') },
 ];
 const activityKind = ref('business');
 const activityUser = ref(null);
@@ -287,7 +287,7 @@ async function loadActivity(username, { append = false } = {}) {
       activity.value = { ...d, loaded };
     }
   } catch (e) {
-    notifyError('행적 조회 실패', e);
+    notifyError(t('requestsUi.lookupFail'), e);
   } finally {
     loading.value = false; activityLoadingMore.value = false;
   }
@@ -443,7 +443,7 @@ onMounted(() => {
     <!-- ★ 사람 모드: 점도표 — 점 하나가 요청 하나다 -->
     <div v-if="mode === 'who' && activity" class="card mb-3">
       <div class="card-header d-flex align-items-center flex-wrap gap-2">
-        <i class="bi bi-graph-up me-1"></i>{{ activity.username }} 님의 요청 분포
+        <i class="bi bi-graph-up me-1"></i>{{ t('requestsUi.requestsFor', {name:activity.username}) }}
         <div class="ms-auto btn-group btn-group-sm">
           <button class="btn" :class="plotMode==='path' ? 'btn-primary' : 'btn-outline-secondary'"
                   @click="plotMode='path'">{{ t('traceUi.plotWhat') }}</button>
@@ -568,7 +568,7 @@ onMounted(() => {
                   <span class="spinner-border spinner-border-sm me-2"></span>{{ t('common.loading') }}
                 </td></tr>
                 <tr v-else-if="!rows.length"><td colspan="5" class="text-center text-secondary py-4">
-                  {{ searched ? '조건에 맞는 요청이 없습니다.' : '위에서 조건을 골라 조회하세요.' }}
+                  {{ searched ? t('requestsUi.nothing') : t('requestsUi.choose') }}
                 </td></tr>
                 <tr v-for="r in (listLoading ? [] : rows)" :key="r.request_id"
                     style="cursor: pointer"
@@ -579,7 +579,7 @@ onMounted(() => {
                     <div><span class="badge bg-light text-dark border me-1">{{ r.method }}</span>
                       <span class="font-monospace" style="font-size:.8rem">{{ r.path }}</span></div>
                     <div class="cell-sub">
-                      <i class="bi bi-person me-1"></i>{{ r.username || '익명' }}
+                      <i class="bi bi-person me-1"></i>{{ r.username || t('requestsUi.anonymous') }}
                       · <span class="font-monospace">{{ r.request_id }}</span>
                     </div>
                   </td>
@@ -683,7 +683,7 @@ onMounted(() => {
                 </div>
                 <div class="wf-ms num">{{ b.ms != null ? b.ms + 'ms' : '—' }}</div>
               </div>
-              <div class="cell-sub mt-2">막대의 위치는 요청 시작 기준, 길이는 소요 시간입니다. 총 {{ fmtDur(detail.durationMs) }}.</div>
+              <div class="cell-sub mt-2">{{ t('requestsUi.bars', {time:fmtDur(detail.durationMs)}) }}</div>
             </div>
 
             <!-- 원자료 -->

@@ -127,7 +127,7 @@ const KIND_STYLE = {
   error: { color: '#e03131', icon: 'bi-exclamation-octagon', label: t('designer.trc_error') },
   note: { color: '#94a3b8', icon: 'bi-sticky', label: t('designer.trc_note') },
 };
-const styleOf = (k) => KIND_STYLE[String(k || '').toLowerCase()] || { color: '#94a3b8', icon: 'bi-dot', label: k || '단계' };
+const styleOf = (k) => KIND_STYLE[String(k || '').toLowerCase()] || { color: '#94a3b8', icon: 'bi-dot', label: k || t('requestsUi.stage') };
 const fmtMs = (n) => (n == null ? '—' : `${Math.round(Number(n))}ms`);
 </script>
 
@@ -135,13 +135,13 @@ const fmtMs = (n) => (n == null ? '—' : `${Math.round(Number(n))}ms`);
   <div class="ts-backdrop" @mousedown.self="$emit('close')">
     <div class="ts-dialog">
       <div class="d-flex align-items-center gap-2 mb-2">
-        <h6 class="mb-0"><i class="bi bi-diagram-3 me-2"></i>처리 과정</h6>
+        <h6 class="mb-0"><i class="bi bi-diagram-3 me-2"></i>{{ t('requestsUi.steps') }}</h6>
         <code class="small">{{ requestId }}</code>
         <button type="button" class="btn-close ms-auto" @click="$emit('close')"></button>
       </div>
 
       <div v-if="loading" class="text-secondary small py-4">
-        <span class="spinner-border spinner-border-sm me-2"></span>불러오는 중…
+        <span class="spinner-border spinner-border-sm me-2"></span>{{ t('requestsUi.loading') }}
       </div>
       <div v-else-if="error" class="alert alert-warning py-2 px-3 small mb-0">{{ error }}</div>
 
@@ -151,13 +151,13 @@ const fmtMs = (n) => (n == null ? '—' : `${Math.round(Number(n))}ms`);
           <span><span class="badge text-bg-light border">{{ data.method }}</span>
                 <code class="ms-1">{{ data.path }}</code></span>
           <span :class="data.status >= 400 ? 'text-danger fw-semibold' : 'text-success'">{{ data.status }}</span>
-          <span class="text-secondary">전체 {{ fmtMs(data.durationMs) }}</span>
+          <span class="text-secondary">{{ t('requestsUi.total') }} {{ fmtMs(data.durationMs) }}</span>
           <span v-if="data.username" class="text-secondary"><i class="bi bi-person me-1"></i>{{ data.username }}</span>
           <span class="text-secondary ms-auto">{{ String(data.ts || '').replace('T', ' ').slice(0, 19) }}</span>
         </div>
 
         <div v-if="!bars.length" class="text-secondary small py-3">
-          단계 기록이 없습니다 — 이 요청은 컨트롤러 안에서 바로 끝났거나, 단계 기록이 꺼져 있었습니다.
+          {{ t('requestsUi.noSteps') }}
         </div>
 
         <!-- 폭포수: 언제 시작해 얼마나 걸렸는지 -->
@@ -175,7 +175,7 @@ const fmtMs = (n) => (n == null ? '—' : `${Math.round(Number(n))}ms`);
             </div>
             <div class="ts-track">
               <div class="ts-bar" :style="{ left: s.left + '%', width: s.width + '%', background: styleOf(s.kind).color }"
-                   :title="`${fmtMs(s.ms)} · 전체의 ${s.pct}% · 시작 +${s.start}ms`"></div>
+                   :title="t('requestsUi.tooltip', {time:fmtMs(s.ms), percent:s.pct, start:s.start})"></div>
             </div>
             <!-- 걸린 시간. 시간이 없는 단계(표시용 메모 등)는 시작 지점만 알려 준다 -->
             <div class="ts-ms">
@@ -187,14 +187,14 @@ const fmtMs = (n) => (n == null ? '—' : `${Math.round(Number(n))}ms`);
 
         <!-- 자세한 내용 (SQL 문 등)은 접어 둔다 — 필요할 때만 편다 -->
         <details v-if="bars.length" class="mt-3 small">
-          <summary class="text-secondary">단계별 자세히 ({{ bars.length }})</summary>
+          <summary class="text-secondary">{{ t('requestsUi.more') }} ({{ bars.length }})</summary>
           <div v-for="(s, i) in bars" :key="'d' + i" class="mt-2 p-2 rounded ts-detail">
             <div class="fw-semibold">
               <span :style="{ color: styleOf(s.kind).color }">{{ styleOf(s.kind).label }}</span>
               <span class="ms-2">{{ s.name }}</span>
-              <span class="text-secondary ms-2">{{ s.ms > 0 ? fmtMs(s.ms) : '시작 +' + s.start + 'ms' }}</span>
+              <span class="text-secondary ms-2">{{ s.ms > 0 ? fmtMs(s.ms) : t('requestsUi.start') + s.start + 'ms' }}</span>
               <span v-if="s.rows != null" class="text-secondary ms-2" :title="t('traceSteps.rowsHint')">{{ t('traceSteps.rows', { n: s.rows }) }}</span>
-              <span v-if="s.ok === false" class="badge text-bg-danger ms-2">실패</span>
+              <span v-if="s.ok === false" class="badge text-bg-danger ms-2">{{ t('requestsUi.failure') }}</span>
             </div>
             <pre v-if="s.detail" class="ts-pre mb-0">{{ s.detail }}</pre>
           </div>

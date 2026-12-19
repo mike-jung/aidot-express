@@ -1,4 +1,5 @@
 <script setup>
+import copyText from '../../locales/ui/CompositeBuilder.js';
 /**
  * CompositeBuilder (Phase 5-c) — 선택 기반 Canvas.
  *
@@ -189,15 +190,15 @@ function sourceBadge(widget) {
           <i class="bi" :class="'bi-'+icon"></i> {{ tr(ko,en) }}
         </button>
       </div>
-      <span class="ms-auto text-secondary small">{{ spec.rows.length }}{{ tr('행',' rows') }} · {{ totalWidgets }}{{ tr('개 위젯',' widgets') }}</span>
+      <span class="ms-auto text-secondary small">{{ spec.rows.length }}{{ tr(...copyText.msgRows) }} · {{ totalWidgets }}{{ tr(...copyText.msgWidgets) }}</span>
     </div>
     <div class="move-tools" v-if="selection?.kind==='widget' && spec.rows.some(r=>r.id===selection.rowId)">
       <button type="button" @click="duplicate(spec.rows.find(r=>r.id===selection.rowId),selection.widgetId)">
-        <i class="bi bi-copy"></i> {{ tr('위젯 복제','Duplicate widget') }}
+        <i class="bi bi-copy"></i> {{ tr(...copyText.msgDuplicateWidget) }}
       </button>
-      <select v-if="spec.rows.length>1" class="form-select form-select-sm" :aria-label="tr('다른 행으로 이동','Move to row')" :value="''" @change="move(selection.widgetId,$event.target.value); $event.target.value=''">
-        <option value="" disabled>{{ tr('다른 행으로 이동','Move to row') }}</option>
-        <option v-for="(row,idx) in spec.rows" :key="row.id" :value="row.id" :disabled="row.id===selection.rowId || row.widgets.length>=12">{{ idx+1 }}{{ tr('행','') }} · {{ row.widgets[0]?.title || row.widgets[0]?.kind }}</option>
+      <select v-if="spec.rows.length>1" class="form-select form-select-sm" :aria-label="tr(...copyText.msgMoveToRow)" :value="''" @change="move(selection.widgetId,$event.target.value); $event.target.value=''">
+        <option value="" disabled>{{ tr(...copyText.msgMoveToRow) }}</option>
+        <option v-for="(row,idx) in spec.rows" :key="row.id" :value="row.id" :disabled="row.id===selection.rowId || row.widgets.length>=12">{{ idx+1 }}{{ tr(...copyText.msg) }} · {{ row.widgets[0]?.title || row.widgets[0]?.kind }}</option>
       </select>
     </div>
 
@@ -221,9 +222,9 @@ function sourceBadge(widget) {
         <!-- Row 핸들 (번호 + 분할 정보만 표시) -->
         <div class="row-handle">
           <button type="button" class="row-name" @click.stop="selectRow(row.id, $event)">
-            <i class="bi bi-layout-split"></i> {{ rowIdx+1 }}{{ tr('행','') }} · {{ row.widgets.map((_,i)=>spanFor(row,i,device)).join(' / ') }}
+            <i class="bi bi-layout-split"></i> {{ rowIdx+1 }}{{ tr(...copyText.msg) }} · {{ row.widgets.map((_,i)=>spanFor(row,i,device)).join(' / ') }}
           </button>
-          <button type="button" class="copy-row ms-auto" @click.stop="duplicate(row)"><i class="bi bi-copy"></i> {{ tr('행 복제','Duplicate row') }}</button>
+          <button type="button" class="copy-row ms-auto" @click.stop="duplicate(row)"><i class="bi bi-copy"></i> {{ tr(...copyText.msgDuplicateRow) }}</button>
         </div>
 
         <!-- Widgets (flex: widths) -->
@@ -243,7 +244,7 @@ function sourceBadge(widget) {
                  :class="{ selected: isWidgetSelected(w.id) }"
                  :style="widgetCardStyle(w)">
 
-              <button type="button" class="grip" :title="tr('끌어서 이동하거나 선택해 행을 바꾸세요','Drag to move or select to change row')" draggable="true"
+              <button type="button" class="grip" :title="tr(...copyText.msgDragToMoveOrSelectToChangeRow)" draggable="true"
                       @dragstart.stop="start($event,w.id)" @dragend="dragging=dropAt=''">
                 <i class="bi bi-grip-vertical"></i>
               </button>

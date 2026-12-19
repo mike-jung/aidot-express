@@ -1,3 +1,4 @@
+import copyText from '../locales/ui/useApiWorkspace.js';
 import {computed, reactive, ref, nextTick, onBeforeUnmount, watch} from 'vue';
 import {useAuthStore} from '../stores/auth';
 import {locale} from './useI18n';
@@ -33,17 +34,17 @@ export function useApiWorkspace(controllers,record,fetchParams) {
   }
   function fail(e) {
     const msg = {
-      path:tr('경로는 /api/로 시작해야 합니다. 쿼리는 아래에서 입력하세요.','Start with /api/ and use the query editor for parameters.'),
-      secret:tr('민감한 값은 저장하지 않습니다. {{token}} 같은 변수를 사용하세요.','Use variables such as {{token}} for credentials and custom headers.'),
-      json:tr('저장하려면 JSON과 필드 값을 확인하세요.','Check JSON and field values before saving.'),
-      rule:tr('HTTP 상태, 응답 경로와 변수 이름을 확인하세요.','Check status, response path and variable name.'),
-      quota:tr('브라우저 저장 공간을 확인하세요.','Browser storage is unavailable or full.'),
-      duplicate:tr('같은 이름의 컬렉션이 있습니다. 다른 이름을 입력하세요.','This collection name is already in use.'),
-      stale:tr('컬렉션이 변경됐습니다. 다시 확인해 주세요.','The collection changed. Please review it again.'),
-      limit:tr('열린 요청 중 하나를 먼저 닫아 주세요.','Close a tab first.'),
-      file:tr('Aidot 컬렉션 JSON 파일을 선택하세요. 최대 1 MB입니다.','Select an Aidot collection JSON file up to 1 MB.')
+      path:tr(...copyText.msgStartWithApiAndUseTheQueryEditor),
+      secret:tr(...copyText.msgUseVariablesSuchAsTokenForCredentialsAnd),
+      json:tr(...copyText.msgCheckJSONAndFieldValuesBeforeSaving),
+      rule:tr(...copyText.msgCheckStatusResponsePathAndVariableName),
+      quota:tr(...copyText.msgBrowserStorageIsUnavailableOrFull),
+      duplicate:tr(...copyText.msgThisCollectionNameIsAlreadyInUse),
+      stale:tr(...copyText.msgTheCollectionChangedPleaseReviewItAgain),
+      limit:tr(...copyText.msgCloseATabFirst),
+      file:tr(...copyText.msgSelectAnAidotCollectionJSONFileUpTo)
     };
-    problem.value=Object.hasOwn(msg,e.message)?msg[e.message]:tr('이름과 요청 형식을 확인하세요. 컬렉션당 최대 50건입니다.','Check the name and request format. Maximum 50 requests per collection.');
+    problem.value=Object.hasOwn(msg,e.message)?msg[e.message]:tr(...copyText.msgCheckTheNameAndRequestFormatMaximum50);
   }
   function guarded(fn){return async(...args)=>{try{problem.value='';await fn(...args)}catch(e){fail(e)}}}
   function restore() {
@@ -51,7 +52,7 @@ export function useApiWorkspace(controllers,record,fetchParams) {
     try {
       const saved=JSON.parse(localStorage.getItem(key.value)||'[]');
       groups.value=saved.map(safeGroup);
-    } catch {problem.value=tr('저장한 컬렉션을 읽을 수 없습니다.','Cannot read saved collections.')}
+    } catch {problem.value=tr(...copyText.msgCannotReadSavedCollections)}
   }
   restore();
   watch(key,()=>{session++;cancelRun();tabs.value=[];current.value='';vars.value=[];pane.value='';run.value=null;review.value=null;target.value='';info();restore()},{flush:'sync'});
@@ -85,14 +86,14 @@ export function useApiWorkspace(controllers,record,fetchParams) {
   function manual(){
     const fullPath=url.value.trim();
     if(!isTestPath(fullPath)){fail(Error('path'));return}
-    open({method:method.value,fullPath,controllerName:tr('직접 입력','Custom'),handler:fullPath},{useAdminToken:false});
+    open({method:method.value,fullPath,controllerName:tr(...copyText.msgCustom),handler:fullPath},{useAdminToken:false});
   }
   function duplicate(t){
-    open(t.route,forms.get(t.id).getDraft(),{name:t.name+tr(' 복사',' copy'),rule:t.rule,group:t.group});
+    open(t.route,forms.get(t.id).getDraft(),{name:t.name+tr(...copyText.msgCopy),rule:t.rule,group:t.group});
   }
   async function close(t) {
     if(forms.get(t.id)?.sending || t.baseline!==snapshot(t)){
-      const ok=await confirmDialog({title:tr('요청을 닫을까요?','Close this request?'),message:tr('저장하지 않은 변경 내용은 사라집니다.','Unsaved changes will be lost.'),detail:t.name,confirmText:tr('닫기','Close')});
+      const ok=await confirmDialog({title:tr(...copyText.msgCloseThisRequest),message:tr(...copyText.msgUnsavedChangesWillBeLost),detail:t.name,confirmText:tr(...copyText.msgClose)});
       if(!ok)return;
     }
     const i=tabs.value.indexOf(t); if(i<0)return;
@@ -104,7 +105,7 @@ export function useApiWorkspace(controllers,record,fetchParams) {
     pane.value=pane.value===name?'':name;
     if(pane.value==='save'){
       label.value=active.value.name;
-      folder.value=active.value.group || groups.value[0]?.name || tr('내 요청','My requests');
+      folder.value=active.value.group || groups.value[0]?.name || tr(...copyText.msgMyRequests);
     }
     if(pane.value==='vars'&&!vars.value.length)vars.value.push({key:'',value:''});
   }
@@ -116,9 +117,9 @@ export function useApiWorkspace(controllers,record,fetchParams) {
   function updateVars(){
     const valid=vars.value.filter(v=>v.value||v.key);
     if(valid.some(v=>!varName(v.key)) || new Set(valid.map(v=>v.key)).size!==valid.length){
-      problem.value=tr('영문으로 시작하는 서로 다른 변수 이름을 입력하세요.','Use unique variable names starting with a letter.');return;
+      problem.value=tr(...copyText.msgUseUniqueVariableNamesStartingWithALetter);return;
     }
-    vars.value=valid;pane.value='';info(tr('변수를 적용했습니다.','Variables applied.'));
+    vars.value=valid;pane.value='';info(tr(...copyText.msgVariablesApplied));
   }
   function afterCall(t,call) {
     if(disposed || !tabs.value.includes(t))return;
@@ -154,7 +155,7 @@ export function useApiWorkspace(controllers,record,fetchParams) {
     if(!g){g={format:FORMAT,name:group,requests:[]};list.push(g)}
     const i=g.requests.findIndex(r=>r.name===entry.name);
     if(i!==-1){
-      if(!await confirmDialog({title:tr('저장한 요청을 바꿀까요?','Replace saved request?'),message:group+' / '+entry.name,confirmText:tr('덮어쓰기','Replace')}))return;
+      if(!await confirmDialog({title:tr(...copyText.msgReplaceSavedRequest),message:group+' / '+entry.name,confirmText:tr(...copyText.msgReplace)}))return;
       if(expired(start))return;
       g.requests[i]=entry;
     }else g.requests.push(entry);
@@ -162,11 +163,11 @@ export function useApiWorkspace(controllers,record,fetchParams) {
     for(const other of tabs.value)if(other!==t && other.saved && other.group===group && other.name===entry.name)detach(other);
     t.group=group;t.name=entry.name;t.baseline=snapshot(t);
     t.key=JSON.stringify([group,entry]);t.saved=true;
-    pane.value='';info(tr('저장했습니다. 컬렉션에서 다시 열 수 있습니다.','Saved. Open it from Collections.'));
+    pane.value='';info(tr(...copyText.msgSavedOpenItFromCollections));
   });
   const remove=guarded(async(g,i)=>{
     const start=session;
-    if(!await confirmDialog({title:tr('저장한 요청 삭제','Delete request'),message:g.requests[i].name,confirmText:tr('삭제','Delete'),variant:'danger'}))return;
+    if(!await confirmDialog({title:tr(...copyText.msgDeleteRequest),message:g.requests[i].name,confirmText:tr(...copyText.msgDelete),variant:'danger'}))return;
     if(expired(start))return;
     const list=copy(groups.value);list.find(x=>x.name===g.name).requests.splice(i,1);
     persist(list.filter(x=>x.requests.length));
@@ -180,7 +181,7 @@ export function useApiWorkspace(controllers,record,fetchParams) {
   function addGroup(g){
     const label=g.name.slice(0,52);let index=1;
     while(groups.value.some(x=>x.name===g.name)) g.name=label+' ('+(++index)+')';
-    persist([...groups.value,g]);info(tr('컬렉션을 추가했습니다.','Collection added.'));
+    persist([...groups.value,g]);info(tr(...copyText.msgCollectionAdded));
   }
   const example=guarded(async()=>{
     if(busy.value)return;
@@ -228,22 +229,22 @@ export function useApiWorkspace(controllers,record,fetchParams) {
         else detach(t);
       }
     }
-    pane.value='';info(tr('컬렉션 이름을 변경했습니다.','Collection renamed.'));
+    pane.value='';info(tr(...copyText.msgCollectionRenamed));
   });
   const deleteGroup=guarded(async()=>{
     if(busy.value)return;
     const start=session,old=target.value,list=groups.value;
     const group=list.find(g=>g.name===old);
     if(!group)return;
-    if(!await confirmDialog({title:tr('컬렉션을 삭제할까요?','Delete this collection?'),
-      message:old+' · '+group.requests.length+tr('개 요청',' requests'),
-      detail:tr('이 브라우저에 저장한 요청 묶음만 삭제합니다. 서버 데이터는 유지됩니다.','Removes this saved collection in the browser. Server data is kept.'),
-      variant:'danger',confirmText:tr('삭제','Delete')}))return;
+    if(!await confirmDialog({title:tr(...copyText.msgDeleteThisCollection),
+      message:old+' · '+group.requests.length+tr(...copyText.msgRequests),
+      detail:tr(...copyText.msgRemovesThisSavedCollectionInTheBrowserServer),
+      variant:'danger',confirmText:tr(...copyText.msgDelete)}))return;
     if(expired(start)||busy.value)return;
     if(groups.value!==list)throw Error('stale');
     persist(list.filter(g=>g.name!==old));
     for(const t of tabs.value)if(t.group===old)detach(t);
-    pane.value='';info(tr('컬렉션을 삭제했습니다.','Collection deleted.'));
+    pane.value='';info(tr(...copyText.msgCollectionDeleted));
   });
   function showBuilder(name=''){
     if(busy.value)return;
@@ -286,17 +287,17 @@ export function useApiWorkspace(controllers,record,fetchParams) {
       review.value={group:g,steps,blocked};pane.value='review';
       if(!executeNow)return;
       if(blocked){
-        problem.value=tr('입력 또는 저장이 필요한 요청이 있습니다. 전송한 요청은 없습니다.','Check flagged requests. Nothing was sent.');
+        problem.value=tr(...copyText.msgCheckFlaggedRequestsNothingWasSent);
         return;
       }
       const writes=g.requests.some(r=>!['GET','HEAD','OPTIONS'].includes(r.method));
-      const consent=await confirmDialog({title:g.name+' · '+tr('순서대로 실행','Run collection'),icon:'bi-play-circle',
-        message:tr('저장한 값으로 실행합니다. 실패하면 멈추며 앞서 처리한 변경은 유지됩니다.','Runs saved values. Stops on failure without rolling back earlier changes.'),
+      const consent=await confirmDialog({title:g.name+' · '+tr(...copyText.msgRunCollection),icon:'bi-play-circle',
+        message:tr(...copyText.msgRunsSavedValuesStopsOnFailureWithoutRolling),
         detail:[location.origin,...steps.map(({entry:r,negative},i)=>[
           (i+1)+'. '+r.method+' '+r.fullPath,entrySummary(r),
-          negative?tr('오류 응답 시험 ','Error test ')+r.rule.status:''
+          negative?tr(...copyText.msgErrorTest)+r.rule.status:''
         ].filter(Boolean).join(' · '))].join('\n'),
-        confirmText:writes?tr('데이터 변경 포함 실행','Run with writes'):tr('실행','Run'),variant:writes?'danger':'primary'});
+        confirmText:writes?tr(...copyText.msgRunWithWrites):tr(...copyText.msgRun),variant:writes?'danger':'primary'});
       if(!consent||expired(start))return;
       if(original!==groups.value || g.requests.some(r=>dirty(g,r)))throw Error('stale');
       return {start,g,contracts,local};
