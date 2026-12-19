@@ -52,7 +52,7 @@ const tab = ref('account');
 const SECTIONS = [
   { key: 'account',   icon: 'bi-person-circle',    titleKey: 'set2.myAccount',   words: '계정 내 정보 비밀번호 password account 이메일 역할' },
   { key: 'display',   icon: 'bi-palette',          titleKey: 'set2.appearance',  words: '화면 테마 다크 라이트 밀도 언어 사이드바 theme dark density language' },
-  { key:'features',icon:'bi-toggles', titleKey:'set2.features',words:'AI 작업실 기능 관리 Ollama Gemma 연동 EAI MCI 백업 암호화 이중화 BXP 원격 로그 modules AI Studio',admin:true },
+  { key:'features',icon:'bi-toggles', titleKey:'set2.features',words:'AI 작업실 기능 관리 Ollama Gemma 연동 EAI 백업 암호화 이중화 BXP 원격 로그 modules AI Studio',admin:true },
   { key:'license',icon:'bi-key',titleKey:'productPermit.title',words:'제품 라이선스 갱신 등록 키 만료 전환 공개판 public enterprise license renewal',admin:true },
   { key: 'workspace', icon: 'bi-folder2-open',     titleKey: 'set2.workspace',   words: '작업 폴더 저장 위치 컨트롤러 서비스 SQL 시나리오 workspace folder 스키마 테이블 DB schema table' },
   { key: 'https', icon: 'bi-shield-lock', titleKey: 'httpsSettings.title', words: 'HTTPS TLS SSL certificate security', admin: true },

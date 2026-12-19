@@ -8,7 +8,7 @@ Write controllers and services in JavaScript or TypeScript, test live APIs in th
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Node](https://img.shields.io/badge/node-24.24.0%20LTS-brightgreen)
-![Version](https://img.shields.io/badge/version-1.51.3-orange)
+![Version](https://img.shields.io/badge/version-1.51.4-orange)
 
 </div>
 

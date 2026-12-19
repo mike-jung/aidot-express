@@ -116,7 +116,7 @@ function requirement(hint) {
 function originLabel(hint) {
   if (hint.source === 'developer') return t('apiCallForm.developer');
   if (hint.source === 'controller') return t('apiCallForm.controller');
-  if (hint.source === 'mci') return 'MCI';
+  if (hint.source === 'mci') return 'EAI';
   if (hint.source === 'sql') return 'SQL';
   return '';
 }

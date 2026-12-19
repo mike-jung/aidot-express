@@ -99,7 +99,7 @@ async function send(){
       </button>
       <span v-else>{{ model }}</span>
       <div class="actions">
-        <RouterLink v-if="flags.mciLabEnabled && isAdmin" to="/controllers/integration-assistant" class="lab">{{tr('MCI 실습 도구','MCI lab')}} <i class="bi bi-arrow-up-right"/></RouterLink>
+        <RouterLink v-if="flags.mciLabEnabled && isAdmin" to="/controllers/integration-assistant" class="lab">{{tr('EAI 실습 도구','EAI Lab')}} <i class="bi bi-arrow-up-right"/></RouterLink>
         <button class="renew" :disabled="pending" @click="reset"><i class="bi bi-pencil-square"></i> {{tr('새 대화','New chat')}}</button>
       </div>
     </header>

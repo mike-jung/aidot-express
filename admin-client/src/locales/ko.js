@@ -1043,6 +1043,9 @@ export default {
   controller: {
     nameLabel: '컨트롤러 이름', typeLabel: '유형', basePath: '기본 요청 경로',
     baseService: '기본 Service',
+    eaiWizardTitle: 'EAI 컨트롤러는 전용 마법사로 만드세요',
+    eaiDisabled: 'EAI 생성기가 꺼져 있습니다',
+    eaiEnableHint: '관리자에게 설정에서 EAI 연동을 켜 달라고 요청하세요.',
     mciNotice: '이 컨트롤러는 EAI 유형 — 일부 기능만 편집 가능',
     mciGoto: 'EAI 컨트롤러 생성 화면으로 이동', mciUseEditMode: '메뉴의 편집 모드를 사용하세요.',
     authAll: '전체 인증 필요', authOff: 'OFF — 개별 라우트에서 설정 가능',
@@ -1559,7 +1562,7 @@ export default {
     wdReportHint: '재기동 직전에 멈춘 프로세스의 인스펙터를 켜서 JS 스택을 꺼내고(이벤트 루프가 막혀 있어도 됩니다) process.report 를 log/hang-report.*.json 으로 남깁니다.',
     wdNoStack: '스택을 꺼내지 못했습니다',
     wdReportSaved: 'log/hang-report.*.json 저장됨',
-    // ★ v1.11.0 — EAI(MCI) 서버 연결
+    // ★ v1.11.0 — EAI 서버 연결
     mciTitle: 'EAI 서버 연결',
     mciDisabled: 'EAI 비활성 (EAI_ENABLED=false)',
     mciIdle: '아직 EAI 호출이 없었습니다',
@@ -1597,6 +1600,7 @@ export default {
 
   /* 화면 디자이너 위젯 카탈로그 (id 로 조회) */
   widget: {
+    calendar: { label: '달력', desc: '날짜별 월간 일정' },
     stat:       { label: 'Stat',          desc: '숫자 하나 큼직하게 (label + value)' },
     list:       { label: 'List',          desc: '작은 테이블 (rows 배열 렌더)' },
     listPaged:  { label: 'List (Paged)',  desc: '페이지네이션 있는 테이블 (맨앞/이전/숫자/다음/맨뒤)' },
@@ -1980,7 +1984,7 @@ export default {
   },
 
   notes: {
-    secureDisabled: '.env 에 SECURE_ENABLED=true 를 설정하고 재기동하세요. (정책은 지금도 저장할 수 있고, 활성화하면 적용됩니다.)',
+    secureDisabled: '암호화가 꺼져 있습니다. 등록된 테이블의 쓰기 작업이 차단될 수 있습니다. 추천 정책을 저장하려면 키를 연결하고 암호화를 먼저 켜세요.',
     secureSizing: '암호화 컬럼은 길이가 늘어납니다 → VARCHAR(512) 권장. 색인 컬럼(_ai)은 VARCHAR(64) + 인덱스로 미리 추가하세요. 정확 일치(=) 검색만 색인으로 가능합니다.',
     kmsManaged: '키는 aidot-kms가 관리합니다. 아래 로컬 마스터 키(SECURE_LOCAL_MASTER)는 폴백일 뿐입니다. kms만 사용한다면 여기서 키를 따로 설정할 필요가 없습니다.',
     localKeyScope: '여기서 다루는 키는 .env 의 SECURE_LOCAL_MASTER 에 넣을 로컬 마스터 키입니다. aidot-kms를 사용하는 경우에는 해당되지 않습니다 (그때는 kms가 키를 관리합니다).',

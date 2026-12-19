@@ -1,4 +1,5 @@
 <script setup>
+import { useFormat } from '../composables/useFormat';
 import {computed,ref,onMounted} from 'vue';
 import {useI18n} from '../composables/useI18n';
 import {useUiFlagsStore} from '../stores/uiFlags';
@@ -18,7 +19,8 @@ const active=computed(()=>record.value?.state==='active');
 const awaiting=computed(()=>record.value && !full.value && record.value.mode!=='public' && active.value);
 const external=computed(()=>record.value?.installedEdition==='public' && !record.value.sidecar);
 const api='/api/admin/product-license/';
-const date=value=>value?new Intl.DateTimeFormat(locale.value==='ko'?'ko-KR':'en-US',
+const {localeTag}=useFormat();
+const date=value=>value?new Intl.DateTimeFormat(localeTag.value,
   {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false,timeZoneName:'short'}).format(new Date(value)):tr('perpetual');
 function type(l){return tr(l.type)+(l.months?' · '+l.months+tr('months'):'')}
 const explanation=computed(()=>{
