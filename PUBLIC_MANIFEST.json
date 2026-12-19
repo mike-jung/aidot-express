@@ -100,7 +100,7 @@
     },
     {
       "path": "admin-client/src/components/ApiCallForm.vue",
-      "sha256": "0381cc51f3d7eb52841fc04bbc27abc568f1a67ed53142791e2e1ac7cf0cd835"
+      "sha256": "f7a8770184a3ba693a9236dae68d8755e25fc9395faa144143528bee72d85047"
     },
     {
       "path": "admin-client/src/components/ApiTester.vue",
@@ -148,7 +148,7 @@
     },
     {
       "path": "admin-client/src/components/FeatureSettings.vue",
-      "sha256": "ee988157e4af35222f2c1b6d88b0c6d7c0063f46abf38ce823444493d093ee67"
+      "sha256": "daa942ff7f88e7ee6519444dd6462a1c724da9c33dc59476cfa2fd5c92635cba"
     },
     {
       "path": "admin-client/src/components/HttpsSettings.vue",
@@ -192,7 +192,7 @@
     },
     {
       "path": "admin-client/src/components/SettingsDialog.vue",
-      "sha256": "4ceb5a26726a8b11607a432c96986375428a9e51fbefa6920c3e143c8c3f4106"
+      "sha256": "04f9bb202b4c6435dd7ecc965636c680857cdb99d56e83bad73fefb8685e820a"
     },
     {
       "path": "admin-client/src/components/SqlStepsEditor.vue",
@@ -380,11 +380,11 @@
     },
     {
       "path": "admin-client/src/generator/screens/compositeGen.js",
-      "sha256": "d67a0ee73ff22c1ed893e92f1280b0189f788717fac7541c8f3f1706d3540082"
+      "sha256": "de67b814a70a90e4631484fafb8404c32dc2deae3b363030f579da6e123115fd"
     },
     {
       "path": "admin-client/src/generator/screens/compositePreviewBuilder.js",
-      "sha256": "a3b3aeec154163bedb17723a9d2dcc4d2fad80c4fd1ae85d854e21d54e42699b"
+      "sha256": "3e8922783316aa4cf051cbfdbbbbf356815c603af507eba8605f24d57c75d3fe"
     },
     {
       "path": "admin-client/src/generator/screens/compositeSchema.js",
@@ -452,7 +452,7 @@
     },
     {
       "path": "admin-client/src/generator/screens/wholeAppPreviewBuilder.js",
-      "sha256": "a9cfead989a7f9e0ce97f8efcb6bf294f44d2bcfa8e8d387ac47f15af6fc39fb"
+      "sha256": "3565cb0d0641a5a8f26ee7c418af210148992c7e9b04a3e41ad9167f5ddb66de"
     },
     {
       "path": "admin-client/src/generator/widget-templates/fileTransfer.js",
@@ -472,7 +472,7 @@
     },
     {
       "path": "admin-client/src/layouts/MainLayout.vue",
-      "sha256": "84585a7e533dd35004d552b3d3d4ddb3654185d4718335b0c941332e78275605"
+      "sha256": "b7ee93bd598fed4f1883f5940f723687a52c4818eac6e76482bdb4b22c0717f4"
     },
     {
       "path": "admin-client/src/locales/en.js",
@@ -480,11 +480,11 @@
     },
     {
       "path": "admin-client/src/locales/enterprise/integration-assistant-en.js",
-      "sha256": "3d94d4de2580ae6b4467816a186b4474ac3d13c612e0ee0bb823b1017d566799"
+      "sha256": "450f0af4f4c1ecc4c7180f2e364c8a59bfed69dd350fb6b47bce8641c2a37786"
     },
     {
       "path": "admin-client/src/locales/enterprise/integration-assistant-ko.js",
-      "sha256": "3d94d4de2580ae6b4467816a186b4474ac3d13c612e0ee0bb823b1017d566799"
+      "sha256": "450f0af4f4c1ecc4c7180f2e364c8a59bfed69dd350fb6b47bce8641c2a37786"
     },
     {
       "path": "admin-client/src/locales/ko.js",
@@ -496,7 +496,7 @@
     },
     {
       "path": "admin-client/src/router/index.js",
-      "sha256": "184899ade2c26e3a3428917cc4f164b50f323d4db827997d9a704f42649b437f"
+      "sha256": "6e56b2aeafdcc98ef5237042e4f37fe7c3663006014e313c3f94017567dcfd82"
     },
     {
       "path": "admin-client/src/stores/auth.js",
@@ -516,7 +516,7 @@
     },
     {
       "path": "admin-client/src/stores/uiFlags.js",
-      "sha256": "18c37b277c477081f35996f4d8b4c03412136124b92bdbe3e92ee74c5c0a423b"
+      "sha256": "09273a55cdd8813659984f327ef01daa0b3f5cb5c95ecd90a6d843901bd3f2d4"
     },
     {
       "path": "admin-client/src/utils/apiCollections.js",
@@ -580,7 +580,7 @@
     },
     {
       "path": "admin-client/src/views/ApiTesterPage.vue",
-      "sha256": "e292b2573ef0f771138123a64db3d8aadf5667e73c51ebfdaea4c99d84101649"
+      "sha256": "bbd39db830b88db835017306590771e0d9f83f6e8bec7d113222398730dc9dad"
     },
     {
       "path": "admin-client/src/views/ApiUserList.vue",
@@ -640,7 +640,7 @@
     },
     {
       "path": "admin-client/src/views/SecurityConsole.vue",
-      "sha256": "6f0f079d8c873e4861badfcf83841a410f2dbf5b5144af937e0fa27ef9190afb"
+      "sha256": "8e777c2531094627c49c775ac945ff6e41b19f62c9507bbca8459e4b924b1564"
     },
     {
       "path": "admin-client/src/views/ServiceEditor.vue",
@@ -688,7 +688,7 @@
     },
     {
       "path": "admin-client/vite.public.js",
-      "sha256": "f211393e9724d149d175ebcbcb00e9eb66c978ab01ce903fb58324fc8b8f6b54"
+      "sha256": "d775148a9d27b3da2ea0d46adf9742beac08ae3e857c32e0e0d0bc77d16e2d8b"
     },
     {
       "path": "docs/ARCHITECTURE.md",
@@ -820,7 +820,7 @@
     },
     {
       "path": "lib/admin/controller/AdminAuthController.js",
-      "sha256": "4171bf20522539c04697dc77ba6f0d82c69f5c75a9623136a30786e6969294b7"
+      "sha256": "40021c65d4771826fbe0d1149e53fc498ab98d6064279b8bf06b37aaf60d88ab"
     },
     {
       "path": "lib/admin/controller/AdminUserController.js",
@@ -868,7 +868,7 @@
     },
     {
       "path": "lib/admin/controller/ProductLicenseController.js",
-      "sha256": "5946d81cfe4d02b2668ee56977a0ed2e789afb0cf38a0971daa1956a1b3c4833"
+      "sha256": "876116b17a964e8d5071b34bd5ab6fd176a4b3775da03708c666d871f8dce2ab"
     },
     {
       "path": "lib/admin/controller/RouteCatalogController.js",
@@ -900,7 +900,7 @@
     },
     {
       "path": "lib/admin/controller/SystemInfoController.js",
-      "sha256": "b149d7842afbfea7bb98bf5e51996e623a653cc121d07c4414e92280dc34f735"
+      "sha256": "de7674642552b827a024136a52ba28d986947abb6560e6b3f1c6cf48d0857e60"
     },
     {
       "path": "lib/admin/controller/TraceController.js",
@@ -1076,11 +1076,11 @@
     },
     {
       "path": "lib/admin/service/AdminAuthService.js",
-      "sha256": "4609df7b9cc52555ad120e0c3b11d5e02228ce5e2d803fad19b1c71e8b72b371"
+      "sha256": "ba188f35d1a74569a39b719bb53be4096c5d513bc2a878de63d8ab4e45a038c5"
     },
     {
       "path": "lib/admin/service/AdminBootstrap.js",
-      "sha256": "e3d11947346dc5b7d04831cb05c134662de71bb5712455e286e2ed8b84d9208f"
+      "sha256": "3d0e97325a9b4a891f084a9f33b70b749f72a058c120f7cd2d957910bf7e0956"
     },
     {
       "path": "lib/admin/service/AdminUserService.js",
@@ -1100,7 +1100,7 @@
     },
     {
       "path": "lib/admin/service/ConfigService.js",
-      "sha256": "e1e521d6d737bff07033325f9d796406360e8b3e3b80deb7e209bab89356c0a2"
+      "sha256": "20510050519ece00e728e823a2f6441bf8e103100d4c5f0e02b451eda94e2738"
     },
     {
       "path": "lib/admin/service/ControllerMetaService.js",
@@ -1168,7 +1168,7 @@
     },
     {
       "path": "lib/admin/service/ollamaEndpoint.mjs",
-      "sha256": "76bfc9d4f81495e216ce433d1e583806ab5723eaf17987db43489b4f412e6f12"
+      "sha256": "84ffbf250df0bdde69e2b58cf1ecce2909e5c7349faee8b58c122b86fa5893e7"
     },
     {
       "path": "lib/admin/service/routeParameters.js",
@@ -1184,7 +1184,7 @@
     },
     {
       "path": "lib/admin/service/studioChat.mjs",
-      "sha256": "f4e7953cf4e3ca0b647af13c91821f84c568ee0ec663e4d82afa99e12939c5a2"
+      "sha256": "08689be963b44618a94dfbf213944de8060e8b0c50d8dbc934a52d409f3e9704"
     },
     {
       "path": "package-lock.json",
@@ -1352,11 +1352,11 @@
     },
     {
       "path": "scripts/server/setup-db.ps1",
-      "sha256": "4a0f7f2640b6fa15cb81ec26a08d354dfaf90a73a29b39089ad6f1e1d6ec10e7"
+      "sha256": "71e38cb412afba4f9ff30629d68becb4dd1d13f88ae791cf363ba8c5c80dd9b8"
     },
     {
       "path": "scripts/server/start-db-setup.cmd",
-      "sha256": "167e2b77b574c40e912cf9d9904f5047fad2f87b556f9143bb3815622212bb51"
+      "sha256": "1841a1c055e014042108d5fe43c69ed8bda9420199710bac92d6558e5dcc39a5"
     },
     {
       "path": "scripts/server/start.cmd",
@@ -1712,7 +1712,7 @@
     },
     {
       "path": "src/core/tokens.js",
-      "sha256": "847e8ce1f4a6280622edf5eccf75fd0197fdfa5f174beca5007a29cc6fbba821"
+      "sha256": "162562297a087f5e42bfd71cd6a29b138b1f11d3381c6a0e9015b3b49a62926a"
     },
     {
       "path": "src/core/traceStore.js",
@@ -1744,7 +1744,7 @@
     },
     {
       "path": "src/database/db.js",
-      "sha256": "ea6d65de7426f0a1e16b604eb2e19d3b73e680b4b79e9e682b9b48f92e14f761"
+      "sha256": "37da99b7af9941e9ab21fb856585a1ad744e2edadb22b8eec0a6f1bb2f9abc41"
     },
     {
       "path": "src/database/insertInputs.js",
@@ -1952,7 +1952,7 @@
     },
     {
       "path": "src/security/operations.js",
-      "sha256": "43e5519220f0566dc30823cebc974c42b728fec9fdb0d91320515c9a93f4d498"
+      "sha256": "a67574bef75f788f09880e0a58d865643932cb51e30e651960eb90d6db544922"
     },
     {
       "path": "src/security/passkeys.js",
@@ -2632,11 +2632,11 @@
     },
     {
       "path": "stubs/admin-client/src/locales/enterprise/integration-assistant-en.js",
-      "sha256": "3d94d4de2580ae6b4467816a186b4474ac3d13c612e0ee0bb823b1017d566799"
+      "sha256": "450f0af4f4c1ecc4c7180f2e364c8a59bfed69dd350fb6b47bce8641c2a37786"
     },
     {
       "path": "stubs/admin-client/src/locales/enterprise/integration-assistant-ko.js",
-      "sha256": "3d94d4de2580ae6b4467816a186b4474ac3d13c612e0ee0bb823b1017d566799"
+      "sha256": "450f0af4f4c1ecc4c7180f2e364c8a59bfed69dd350fb6b47bce8641c2a37786"
     },
     {
       "path": "stubs/docs/BUILD_AND_RELEASE.md",
