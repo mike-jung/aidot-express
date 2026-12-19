@@ -1,7 +1,7 @@
 /** Vue 3 teaching scaffold: preserve the WT-frontend directories and entry points. */
 import { pascal } from '../screens/helpers.js';
 import { routePathFor, viewName } from '../screens/compositeGen.js';
-import { needsBxpSdk, transportEnv, transportProxy, transportReadme } from '../screens/transportGen.js';
+import { defaultProxyTarget, transportEnv, transportProxy, transportReadme } from '../screens/transportGen.js';
 import { transferProxy, transferHelp } from '../widget-templates/fileTransfer.js';
 
 // npm latest stable, checked 2026-09-17. Exact versions keep classroom installs consistent.
@@ -46,7 +46,7 @@ import vue from '@vitejs/plugin-vue';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'VITE_');
-  const target = env.VITE_API_PROXY_TARGET || '${needsBxpSdk(project) ? 'https://127.0.0.1:7901' : 'http://localhost:7901'}';
+  const target = env.VITE_API_PROXY_TARGET || '${defaultProxyTarget(project)}';
   const apiBase = env.VITE_API_BASE_URL || '/api';
   const proxyPath = apiBase.startsWith('/') && !apiBase.startsWith('//') ? apiBase : '/api';
   return {
@@ -159,7 +159,7 @@ main, .composite-view, .row > * { min-width: 0; }
 }
 
 function environment(project) {
-  let target = needsBxpSdk(project) ? 'https://127.0.0.1:7901' : 'http://localhost:7901';
+  let target = defaultProxyTarget(project);
   let base = '/api';
   const configured = String(project.config?.apiBaseUrl || '').trim();
   if (configured) {

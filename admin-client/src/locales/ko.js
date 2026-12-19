@@ -854,6 +854,9 @@ export default {
     k17: '바인딩된 SQL 이 DB 드라이버를 통해 실행되고 rows / rowsAffected 등이 반환됩니다.',
   },
   mciControllerNew: {
+    confirmCreate: '{name}을 저장할까요?',
+    saveLocation: '{path}에 저장하고 서버를 다시 시작하지 않고 바로 등록합니다.',
+    checkConnection: '실행 중인 가상 서버의 주소와 포트가 .env의 MCI_HOST, MCI_PORT와 일치하는지 확인하세요.',
     k1: '편집 모드에서는 저장된 매핑이 자동으로 로드됩니다. 필드 구조 자체를 바꿔야 할 때만 엑셀을 다시 업로드하세요.',
     k2: '재업로드 시 기존',
     k3: '인터페이스 정의서 엑셀 (시트: 시스템인터페이스정의서(TO)/(FROM))을 선택하세요. 업로드 즉시 자동 분석됩니다.',
@@ -1111,7 +1114,7 @@ export default {
 
   mci: {
     reset: '초기화', controllerList: '컨트롤러 목록',
-    uploadExcel: '엑셀 파일 업로드 (.xls)',
+    uploadExcel: '엑셀 파일 업로드 (.xls, .xlsx)',
     optionalOnlyStructure: '선택 사항 — 구조를 바꿀 때만',
     dropHere: '엑셀 파일을 여기에 끌어다 놓거나', clickToPick: '클릭해서 선택',
     supported: '지원 형식: .xls, .xlsx', pickAgain: '다시 선택',

@@ -856,9 +856,12 @@ export default {
     k17: 'The bound SQL runs through the DB driver and returns rows / rowsAffected.',
   },
   mciControllerNew: {
+    confirmCreate: 'Save {name}?',
+    saveLocation: 'Save to {path} and register the route without restarting the server.',
+    checkConnection: 'Check that MCI_HOST and MCI_PORT in .env match your running mock server.',
     k1: 'In edit mode the saved mapping loads automatically. Re-upload the Excel only when the field structure itself changes.',
     k2: 'On re-upload, the existing',
-    k3: 'Pick the interface definition Excel (sheets: 시스템인터페이스정의서(TO)/(FROM)).',
+    k3: 'Select an Excel interface definition with a TO sheet. The FROM sheet is optional.',
     k4: 'The client sends',
     k5: 'as an array',
     k6: 'Variable name (e.g.',
@@ -1113,7 +1116,7 @@ export default {
 
   mci: {
     reset: 'Reset', controllerList: 'Controllers',
-    uploadExcel: 'Upload Excel (.xls)',
+    uploadExcel: 'Upload Excel (.xls, .xlsx)',
     optionalOnlyStructure: 'Optional — only when the structure changes',
     dropHere: 'Drop an Excel file here, or', clickToPick: 'click to choose',
     supported: 'Supported: .xls, .xlsx', pickAgain: 'Choose again',

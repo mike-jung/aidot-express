@@ -652,14 +652,14 @@ function widgetMarkup(widget, binding, fallbackPrefix, refreshAfterSave, fieldsN
     state: ` :error="${binding.error}" :loading="${binding.loading}"`,
   });
   if (visual) return visual;
+  const rtAttr = binding.realtime
+    ? ` :realtime="true" :realtime-connected="${binding.realtimeConnectedExpr}"`
+    : '';
   switch (widget.kind) {
     case 'search': return searchInput(widget);
     case 'stat':
       return `<StatWidget label="${title}" :value="${binding.primary}" format="${escapeAttr(cfg.format || 'number')}" color="${escapeAttr(cfg.color || 'primary')}" />`;
     case 'list': {
-      const rtAttr = binding.realtime
-        ? ` :realtime="true" :realtime-connected="${binding.realtimeConnectedExpr}"`
-        : '';
       return `<ListWidget title="${title}" :rows="${binding.rowsExpr}" :loading="${binding.loading}" :error="${binding.error}" :max-rows="${Number(cfg.maxRows) || 5}"${rtAttr}${rowClickAttrs(widget)} />`;
     }
     case 'listPaged': {
@@ -676,7 +676,7 @@ function widgetMarkup(widget, binding, fallbackPrefix, refreshAfterSave, fieldsN
         : null;
       const storePrefix = binding.storePrefix || fromRows || fallbackPrefix;
       if (!storePrefix) return `<ListPagedWidget title="${title}" :rows="${binding.rowsExpr}" :default-per-page="${perPage}" />`;
-      return `<ListPagedWidget title="${title}" :rows="${binding.rowsExpr}" :loading="${binding.loading}" :error="${binding.error}" :page="${storePrefix}Page" :per-page="${storePrefix}PerPage" :total-pages="${storePrefix}TotalPages" :total="${storePrefix}Total" :default-per-page="${perPage}" @change-page="(p) => ${storePrefix}Store.fetchList({ page: p, perPage: ${storePrefix}PerPage })"${rowClickAttrs(widget)} />`;
+      return `<ListPagedWidget title="${title}" :rows="${binding.rowsExpr}" :loading="${binding.loading}" :error="${binding.error}" :page="${storePrefix}Page" :per-page="${storePrefix}PerPage" :total-pages="${storePrefix}TotalPages" :total="${storePrefix}Total" :default-per-page="${perPage}" @change-page="(p) => ${storePrefix}Store.fetchList({ page: p, perPage: ${storePrefix}PerPage })"${rtAttr}${rowClickAttrs(widget)} />`;
     }
     case 'detail':
       return `<DetailWidget title="${title}" :record="${binding.primary}" :loading="${binding.loading}" :error="${binding.error}" />`;
