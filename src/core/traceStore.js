@@ -136,7 +136,7 @@ const ROUTE_WORDS = [
   [/^\/api\/admin\/metrics/, '모니터링'],
   [/^\/api\/admin\/access/, '접속 통계'],
   [/^\/api\/admin\/logs/, '로그'],
-  [/^\/api\/admin\/mci/, 'MCI 설정'],
+  [/^\/api\/admin\/mci/, 'EAI 설정'],
   [/^\/api\/auth\/login$/, '로그인'],
 ];
 
@@ -175,7 +175,7 @@ export function josa(word, pair = '을/를') {
 const RESOURCE_WORDS = {
   books: '책', book: '책', snacks: '간식', snack: '간식', supplies: '준비물', guestbook: '방명록', students: '학생', student: '학생',
   persons: '사람', person: '사람', users: '사용자', user: '사용자', weights: '체중 기록', weight: '체중 기록',
-  bp: '혈압 기록', bloodsugar: '혈당 기록', files: '파일', uploads: '파일', events: '알림', mci: 'MCI 조회',
+  bp: '혈압 기록', bloodsugar: '혈당 기록', files: '파일', uploads: '파일', events: '알림', mci: 'EAI 조회',
 };
 function subjectOf(path) {
   for (const [re, word] of ROUTE_WORDS) if (re.test(path)) return word;
@@ -211,7 +211,7 @@ const SUBJECT_EN = {
   persons: 'a person', person: 'a person', users: 'a user', user: 'a user',
   weights: 'a weight record', weight: 'a weight record',
   bp: 'a blood-pressure record', bloodsugar: 'a blood-sugar record',
-  files: 'a file', uploads: 'a file', events: 'a notification', mci: 'an MCI query',
+  files: 'a file', uploads: 'a file', events: 'a notification', mci: 'an EAI query',
 };
 const AREA_EN = [
   [/^\/api\/admin\/auth\/login$/, 'the admin console'],
@@ -226,7 +226,7 @@ const AREA_EN = [
   [/^\/api\/admin\/metrics/, 'monitoring'],
   [/^\/api\/admin\/access/, 'access stats'],
   [/^\/api\/admin\/logs/, 'logs'],
-  [/^\/api\/admin\/mci/, 'MCI settings'],
+  [/^\/api\/admin\/mci/, 'EAI settings'],
   [/^\/api\/auth\/login$/, 'sign-in'],
 ];
 const VERB_EN = {

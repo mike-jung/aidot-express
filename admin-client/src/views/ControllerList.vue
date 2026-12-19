@@ -104,7 +104,7 @@ function splitType(row) {
   const raw = (row?.controller_type || 'DB').toString().trim();
   const old = /\s+OLD$/i.test(raw);
   const main = old ? raw.replace(/\s+OLD$/i, '').trim() || 'DB' : raw;
-  return { main, old };
+  return { main, old, label: main.toUpperCase() === 'MCI' ? 'EAI' : main };
 }
 
 /**
@@ -128,7 +128,7 @@ function openEdit(row) {
   // EAI 컨트롤러는 전용 편집 페이지로 이동 (분석 메타 기반으로 모든 매핑 재편집)
   if (row.controller_type === 'MCI') {
     if (!mciGeneratorEnabled.value) {
-      notifyWarning('EAI 생성기가 꺼져 있습니다', '서버 .env 에 MCI_GENERATOR_ENABLED=true 를 설정한 뒤 다시 시작하세요.');
+      notifyWarning(t('controller.eaiDisabled'), t('controller.eaiEnableHint'));
       return;
     }
     router.push({ name: 'mci-controller-edit', params: { id: row.id } });
@@ -313,7 +313,7 @@ onMounted(() => { refreshBlocked(); load(); });
                      DB → 연파랑, MCI → 초록 계열. -->
                 <span class="badge" :class="badgeClassForType(splitType(r).main)">
                   <i v-if="splitType(r).main === 'MCI'" class="bi bi-plug-fill me-1" style="font-size:9px"></i>
-                  {{ splitType(r).main }}
+                  {{ splitType(r).label }}
                 </span>
                 <span v-if="splitType(r).old" class="badge badge-ctrl-old ms-1"
                       :title="t('controllerList.k6')">OLD</span>

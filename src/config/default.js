@@ -399,8 +399,8 @@ export default {
       idempotentInterfacePattern: '_l\\d+$',
     },
     /**
-     * MCI 코드 생성기 도구 활성화 여부.
-     *  - UI: "MCI 컨트롤러 생성" / "MCI 템플릿 편집" 메뉴 및 페이지
+     * EAI 코드 생성기 도구 활성화 여부.
+     *  - UI: "EAI 컨트롤러 생성" / "EAI 템플릿 편집" 메뉴 및 페이지
      *  - API: /api/admin/mci/* 엔드포인트 전체
      *  보안상 운영 환경에서는 false 유지. 개발/스테이징에서만 .env 로 활성화 권장.
      *  .env 의 EAI_ENABLED=true (옛 이름 MCI_GENERATOR_ENABLED 도 가능) 로 켤 수 있음.

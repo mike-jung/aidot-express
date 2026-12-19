@@ -104,7 +104,7 @@ onMounted(() => { if (routes.value.length > 0) selectedIdx.value = 0; });
           {{ t('designer.api_title') }} — <code class="text-dark">{{ controller.name }}</code>
           <!-- Phase 37 (patch-16): EAI 컨트롤러임을 헤더에서도 표시 -->
           <span v-if="mciPrefill" class="badge bg-warning text-dark ms-2" style="font-size:10px">
-            <i class="bi bi-plug-fill me-1"></i>MCI
+            <i class="bi bi-plug-fill me-1"></i>EAI
           </span>
         </h5>
         <button type="button" class="btn-close" @click="$emit('close')"></button>

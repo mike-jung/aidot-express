@@ -1045,6 +1045,9 @@ export default {
   controller: {
     nameLabel: 'Controller name', typeLabel: 'Type', basePath: 'Base path',
     baseService: 'Default service',
+    eaiWizardTitle: 'Use the wizard to create EAI controllers',
+    eaiDisabled: 'The EAI generator is off',
+    eaiEnableHint: 'Ask an administrator to turn on EAI integration in Settings.',
     mciNotice: 'This is an EAI controller — only some fields are editable',
     mciGoto: 'Open the EAI controller screen', mciUseEditMode: 'Use edit mode from the menu.',
     authAll: 'Require auth for all', authOff: 'OFF — set per route',
@@ -1985,7 +1988,7 @@ export default {
   },
 
   notes: {
-    secureDisabled: 'Set SECURE_ENABLED=true in .env and restart. (You can save the policy now; it applies once enabled.)',
+    secureDisabled: 'Encryption is off. The server may block writes to registered tables. Connect a key and turn on encryption before saving the suggested policy.',
     secureSizing: 'Encrypted columns get longer — VARCHAR(512) recommended. Add the index column (_ai) as VARCHAR(64) with an index up front. Only exact-match (=) search works through the index.',
     kmsManaged: 'Keys are managed by aidot-kms. The local master key (SECURE_LOCAL_MASTER) below is only a fallback. If you use kms alone, you do not need to set a key here.',
     localKeyScope: 'The key handled here is the local master key for SECURE_LOCAL_MASTER in .env. It does not apply when you use aidot-kms (kms manages the key then).',

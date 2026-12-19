@@ -21,9 +21,11 @@ import Pagination from '../components/Pagination.vue';
 import ResourcePicker from '../components/ResourcePicker.vue';
 import { useDraggable } from '../composables/useDraggable';
 import { useRouter } from 'vue-router';
+import { useUiFlagsStore } from '../stores/uiFlags';
 
 const { modalRef, headerRef } = useDraggable();
 const router = useRouter();
+const uiFlags = useUiFlagsStore();
 const commonRoles = ['admin', 'manager', 'user', 'editor', 'viewer', 'operator'];
 
 const { t } = useI18n();
@@ -557,8 +559,8 @@ function routeTypeLabel(type){return routeTypes.value.find(r=>r.type===type)?.de
                 <option value="DB">DB</option>
                 <option value="DB OLD">DB OLD</option>
                 <!-- 값(MCI)은 저장 형식이라 그대로 두고 보이는 말만 EAI 로 -->
-                <option value="MCI">EAI</option>
-                <option value="MCI OLD">{{ t('controllerEditor.k1') }}</option>
+                <option v-if="uiFlags.enterpriseActive || isMciType" value="MCI">EAI</option>
+                <option v-if="uiFlags.enterpriseActive || isMciType" value="MCI OLD">{{ t('controllerEditor.k1') }}</option>
               </select>
             </div>
             <div class="col-md-4"><label class="form-label small">{{ t('controller.basePath') }} <span class="text-danger">*</span></label><input v-model="meta.basePath" type="text" class="form-control form-control-sm" :disabled="isMciType && !isEdit" /></div>
@@ -593,7 +595,7 @@ function routeTypeLabel(type){return routeTypes.value.find(r=>r.type===type)?.de
           <div v-if="isMciType && !isEdit" class="alert alert-info d-flex align-items-start mb-3">
             <i class="bi bi-info-circle-fill me-2 fs-5"></i>
             <div class="flex-grow-1">
-              <strong>{{ meta.controllerType }} 컨트롤러는 전용 마법사로 만드세요</strong>
+              <strong>{{ t('controller.eaiWizardTitle') }}</strong>
               <div class="small mt-1">{{ t('notes.mciUseWizard') }}</div>
               <button class="btn btn-primary btn-sm mt-2" @click="goToMciWizard">
                 <i class="bi bi-arrow-right"></i> {{ t('controller.mciGoto') }}

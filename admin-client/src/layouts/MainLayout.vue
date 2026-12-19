@@ -129,8 +129,8 @@ const menuGroups = computed(() => ([
     { name: 'services',    path: '/services',    label: t('menu.service'),   icon: 'bi-gear' },
     { name: 'sqls',        path: '/sqls',        label: t('menu.sql'),     icon: 'bi-database' },
   ]},
-  { group: 'MCI Channel', items: [
-    { name:'integration-assistant', path:'/controllers/integration-assistant', label:tr('MCI 실습 도구','MCI lab'), icon:'bi-bezier2', requiresFlag:'mciLabEnabled', requiresRole:'admin' },
+  { group: 'EAI Channel', items: [
+    { name:'integration-assistant', path:'/controllers/integration-assistant', label:tr('EAI 실습 도구','EAI Lab'), icon:'bi-bezier2', requiresFlag:'mciLabEnabled', requiresRole:'admin' },
     { name: 'mci-controller-new', path: '/controllers/mci/new', label: t('menu.mciController'), icon: 'bi-plug-fill',
       requiresFlag: 'mciGeneratorEnabled' },
     { name: 'mci-templates', path: '/controllers/mci/templates', label: t('menu.mciTemplate'), icon: 'bi-file-earmark-code',
@@ -468,7 +468,7 @@ onMounted(() => {
                     class="badge bg-warning text-dark ms-auto">{{ t('mainLayout.k2') }}</span>
             </button>
             <button v-if="canSetupAi" class="user-menu-item" role="menuitem" @click="closeUserMenu(); setupRef?.open()">
-              <i class="bi bi-cpu me-2"></i>{{ tr('MCI 모델 설정','MCI model settings') }}
+              <i class="bi bi-cpu me-2"></i>{{ tr('EAI 모델 설정','EAI model settings') }}
             </button>
             <button v-if="auth.user?.role === 'admin'" class="user-menu-item" role="menuitem" @click="openFeatures('license')" ><i class="bi bi-key me-2"></i>{{t('productPermit.title')}}</button>
             <div class="user-menu-sep"></div>

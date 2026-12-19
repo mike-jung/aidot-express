@@ -15,7 +15,7 @@ const bxpPolicy=ref(null);
 let bxpEditor;
 function setBxpEditor(editor) { bxpEditor=editor; }
 const dirty=computed(()=>JSON.stringify([connection.value.url,connection.value.model])!==original.value);
-const editableKeys={aiAssistantEnabled:'AI Studio',trace:'Request tracing',traceSampleGet:'Record anonymous GETs',logScanWorker:'Log search worker',logAdmin:'Admin logs',logSql:'SQL file logs',logInternal:'Diagnostic logs',backup:'Backup and restore',secureColumns:'Column encryption',ha:'High availability',mciGenerator:'EAI integration',mciSandbox:'MCI lab',remoteSupport:'Remote support',bxp:'BXP transport',autoInstall:'Install dependencies',autoBuild:'Build console',watchdog:'Watchdog',restartOnExit:'Restart on exit'};
+const editableKeys={aiAssistantEnabled:'AI Studio',trace:'Request tracing',traceSampleGet:'Record anonymous GETs',logScanWorker:'Log search worker',logAdmin:'Admin logs',logSql:'SQL file logs',logInternal:'Diagnostic logs',backup:'Backup and restore',secureColumns:'Column encryption',ha:'High availability',mciGenerator:'EAI integration',mciSandbox:'EAI Lab',remoteSupport:'Remote support',bxp:'BXP transport',autoInstall:'Install dependencies',autoBuild:'Build console',watchdog:'Watchdog',restartOnExit:'Restart on exit'};
 const groups=computed(()=>[
   {title:tr('AI 작업실','AI Studio'),items:toggles.value.filter(v=>v.key==='aiAssistantEnabled')},
   {title:'Enterprise',items:toggles.value.filter(v=>v.scope==='enterprise')},
@@ -129,7 +129,7 @@ onMounted(init);
             <button type="button" data-action="save-model" class="btn btn-primary btn-sm" :disabled="!!busy || !dirty" @click="ollama(true)">{{tr('저장','Save')}}</button>
             <span class="reply" role="status">{{feedback}}</span>
           </div>
-          <button v-if="flags.aiSetupAvailable" class="btn btn-sm btn-link p-0 mt-2" @click="emit('ai-tools')">{{tr('MCI 실습 도구 설정','MCI lab settings')}} <i class="bi bi-chevron-right"></i></button>
+          <button v-if="flags.aiSetupAvailable" class="btn btn-sm btn-link p-0 mt-2" @click="emit('ai-tools')">{{tr('EAI 실습 도구 설정','EAI Lab settings')}} <i class="bi bi-chevron-right"></i></button>
         </div>
         <BxpScopeEditor v-if="item.key==='bxp'" :ref="setBxpEditor" :saved="bxpPolicy"
                         :enabled="item.enabled" :busy="!!busy" :pending="pending.includes(item.key)"

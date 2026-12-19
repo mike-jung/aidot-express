@@ -78,7 +78,7 @@ export function summarizeMci() {
   if (!enterpriseEnabled() || !config.mci?.enabled) return { enabled: false };
   if (!container.has('MciService')) return { enabled: true, state: 'not-loaded' };
   const st = container.resolve('MciService').stats?.();
-  if (!st) return { enabled: true, state: 'idle', note: '아직 MCI 호출이 없었습니다' };
+  if (!st) return { enabled: true, state: 'idle', note: '아직 EAI 호출이 없었습니다' };
   return {
     enabled: true,
     host: st.host, port: st.port,
