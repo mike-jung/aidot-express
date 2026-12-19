@@ -18,7 +18,7 @@
  *  서버는 CLI 와 **같은 규칙**을 쓴다(LogsService.queryLogs). 규칙이 갈리면
  *  같은 조건인데 화면과 터미널의 결과가 달라져 어느 쪽을 믿을지 알 수 없게 된다.
  */
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 // ★ v1.10.5 — 다국어
 import { useI18n } from '../composables/useI18n';
@@ -111,7 +111,11 @@ function openTrace(id) {
   router.push({ name: 'trace', query: { id } });
 }
 
+// Keep a slow initial/quick query from overwriting a later search.
+let searchVersion = 0;
+onBeforeUnmount(() => { searchVersion++; });
 async function search() {
+  const version = ++searchVersion;
   loading.value = true;
   try {
     const s = sel.value;
@@ -125,6 +129,7 @@ async function search() {
     if (s.sinceMs) params.sinceMs = s.sinceMs;
 
     const r = await http.get('/api/admin/logs/query', { params });
+    if (version !== searchVersion) return;
     const d = r.data?.data || {};
     rows.value = d.rows || [];
     total.value = d.total || 0;
@@ -132,9 +137,14 @@ async function search() {
     partial.value = !!d.partial;
     note.value = d.note || '';
   } catch (e) {
+    if (version !== searchVersion) return;
+    rows.value = [];
+    total.value = scanned.value = 0;
+    partial.value = false;
+    note.value = '';
     notifyError('로그 조회 실패', e);
   } finally {
-    loading.value = false;
+    if (version === searchVersion) loading.value = false;
   }
 }
 
@@ -199,7 +209,7 @@ onMounted(async () => {
   if (rq) sel.value = { ...sel.value, requestId: rq };
   else if (q0) sel.value = { ...sel.value, q: q0 };
   await loadFacets();
-  await search();
+  if (searchVersion === 0) await search();
 });
 </script>
 

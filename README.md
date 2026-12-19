@@ -10,15 +10,25 @@ and hot-reload that means you almost never restart.
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Node](https://img.shields.io/badge/node-24.24.0%20LTS-brightgreen)
-![Version](https://img.shields.io/badge/version-1.50.0-orange)
+![Version](https://img.shields.io/badge/version-1.51.3-orange)
 
 </div>
 
 ---
 
-## What's new in 1.50.0
+## What's new in 1.51.1
 
-[Public downloads](https://github.com/mike-jung/aidot-express/releases/tag/v1.50.0) · [Quick start](#quick-start) · [AI Studio](#ai-studio) · [Enterprise HA](#enterprise-high-availability) · [Upgrade guide](docs/UPGRADE.md)
+The Public source archive now follows the server edition rules for TCP gateway, software L4 and monitoring modules. Public and Enterprise each have a separate training guide.
+
+## What's new in 1.51.0
+
+- On first launch, the database wizard offers to reuse an existing schema and reviews pending upgrades. When default ports are occupied, interactive setup can suggest free ports.
+- The console now hides the backup shortcut when it cannot confirm Enterprise access. Generated Vue and React projects include localized file transfer instructions.
+- Enterprise Full adds supervised TCP gateways (`aidot-gateway`), a shared software L4 service (`aidot-l4`) using either two Node.js workers or Linux HAProxy and a separate monitoring console (`aidot-monitor`). It compares service reports with client-side probes and identifies failing dependencies and security events.
+
+## Features introduced in 1.50.0
+
+[Public downloads for 1.50.0](https://github.com/mike-jung/aidot-express/releases/tag/v1.50.0) · [Quick start](#quick-start) · [AI Studio](#ai-studio) · [Enterprise HA](#enterprise-high-availability) · [Upgrade guide](docs/UPGRADE.md)
 
 **Public includes AI Studio for general chat.** Point it at an Ollama instance with an installed model. Enterprise Full adds middleware (미들웨어) integration tools, application failover and database recovery options.
 
@@ -342,6 +352,10 @@ Enterprise Full adds remote support, column encryption, application backup and r
 A middleware server connects the application to another business system. Define a request and response template, map the fields and test the exchange against the simulator. A connection pool lets the application reuse established connections. For example, a department lookup can send a department code and display the returned name. Validate the mapping with synthetic records before connecting to a live system.
 
 ### Enterprise high availability
+
+The Full deployment kit includes **aidot-gateway**, a monitored TCP gateway for each application host. A separate software L4 can also serve a shared address using two workers or HAProxy. Clients should reconnect after a failure and check whether a write was committed before submitting it again. A single shared host still needs protection against host failure.
+
+**Aidot Monitor** runs on an operator's PC. Its console and wallboard compare node reports with independent HTTPS checks from the client network. They show application and gateway health, database connectivity and replication status, middleware checks and security signals. Email and SMS delivery are opt-in.
 
 A two-node site runs an application and a MariaDB instance on **each** computer. A witness coordinates automatic takeover and prevents conflicting ownership. Use a manual takeover procedure when there is no witness. Keep backups independent from both nodes.
 

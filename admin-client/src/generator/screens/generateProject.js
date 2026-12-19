@@ -14,7 +14,7 @@
  *   7. 각 composite 이 사용한 resource 들의 store 파일
  */
 import { genScaffold, genRouterIndex } from '../layouts/scaffoldGen.js';
-import { hasFileTransfer, transferModule, transferVue } from '../widget-templates/fileTransfer.js';
+import { hasFileTransfer, withTransferLabels, transferModuleFor, transferVueFor } from '../widget-templates/fileTransfer.js';
 import { genLayout } from '../layouts/layoutGen.js';
 import { genWidgetSfcs } from '../widget-templates/widgetSfcTemplates.js';
 import { themeCss } from './themeCss.js';
@@ -36,6 +36,7 @@ export function generateProject(project, lang) {
     return files.map(file=>file.path==='src/assets/main.css'?{...file,content:file.content+css}:file);
   }
   if (project.config?.clientFramework === 'react') return applyTheme(generateReactProject(project, lang));
+  project = withTransferLabels(project, lang);
   const files = [];
   const resourceCollector = new Map();   // composite 이 참조하는 resource 들을 수집
 
@@ -48,8 +49,8 @@ export function generateProject(project, lang) {
   // 3) widget SFC
   files.push(...genWidgetSfcs(lang));
   if(hasFileTransfer(project))files.push(
-    {path:'src/api/imageTransfer.js',content:transferModule,source:'common'},
-    {path:'src/components/widgets/FileTransferWidget.vue',content:transferVue,source:'widget'},
+    {path:'src/api/imageTransfer.js',content:transferModuleFor(lang),source:'common'},
+    {path:'src/components/widgets/FileTransferWidget.vue',content:transferVueFor(lang),source:'widget'},
   );
 
   // 4) common

@@ -188,7 +188,7 @@ export async function startPairedEnterprise({dataDir,env,prepareOnly=false}) {
     throw Error('[PROTECTED_PROFILE] HA 또는 DB 암호화 보호 설정이 있습니다. 기존 추가 설치본을 복구하세요. '+result.reason);
   }
   if (!result.available) {
-    if (result.reason!=='PUBLIC') console.warn('[bootstrap] Public 모드로 시작합니다. Enterprise 확인 결과: '+result.reason);
+    if (result.reason!=='PUBLIC') console.warn('[bootstrap] Starting in Public mode. Enterprise check: '+result.reason);
     return false;
   }
   process.env.AIDOT_ENTERPRISE_SIDECAR='1';

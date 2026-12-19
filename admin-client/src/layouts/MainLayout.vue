@@ -40,7 +40,7 @@ const versionTitle = computed(() => {
      받아 쓰는 사람이 "이 소프트웨어를 어떤 조건으로 쓸 수 있는지" 를
      설치본 안에서 바로 확인할 수 있어야 한다. */
   return `aidot-express v${v.version} (${v.channel || 'dev'})\n빌드: ${when}`
-    + '\n' + editionLabel.value;
+    + '\n' + editionLabel.value + (enterpriseEdition.value ? '' : ' · Apache-2.0');
 });
 onMounted(async () => {
   try {

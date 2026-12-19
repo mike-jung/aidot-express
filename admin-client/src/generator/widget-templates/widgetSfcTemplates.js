@@ -619,7 +619,7 @@ async function doSubmit() {
     }
     // emit()은 비동기 결과를 반환하지 않으므로 전달받은 저장 함수를 직접 기다린다.
     if (!props.submitAction) {
-      throw new Error('API 연결을 설정해 주세요.');
+      throw new Error('${S.configureApi}');
     }
 
     await props.submitAction(out);

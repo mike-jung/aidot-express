@@ -29,7 +29,7 @@ async function send(slot, values, signal) {
   if (!/^(GET|HEAD|POST|PUT|PATCH|DELETE)$/.test(method)) throw new Error('Invalid HTTP method');
   const payload = /^(POST|PUT|PATCH)$/.test(method) ? { data: params } : { params };
   const response = await api.request({ url: safePath(url), method, ...payload, signal });
-  return unwrapResponse(response);
+  return unwrapResponse(response, { paged: !!slot.perPage });
 }
 
 function dataState(body, slot, query) {

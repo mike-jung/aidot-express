@@ -16,7 +16,7 @@ import { ref, reactive, computed, watch, onMounted, nextTick } from 'vue';
 // ★ v1.10.0 — 다국어
 import { useI18n } from '../composables/useI18n';
 import { useFormat } from '../composables/useFormat';
-import http from '../api/http';
+import http, { getSessionVersion } from '../api/http';
 import HttpsSettings from './HttpsSettings.vue';
 import {useRouter} from 'vue-router';
 const reviewRouter=useRouter();
@@ -99,7 +99,10 @@ const pwd = reactive({
   saving: false, error: null, message: null, show: false,
 });
 
+let pwdTimer;
 function resetPwd() {
+  if (pwd.saving) return;
+  clearTimeout(pwdTimer);
   pwd.open = false; pwd.current = ''; pwd.next = ''; pwd.confirm = '';
   pwd.saving = false; pwd.error = null; pwd.message = null; pwd.show = false;
 }
@@ -117,22 +120,39 @@ const pwdRule = computed(() => {
 const pwdOk = computed(() => Object.values(pwdRule.value).every(Boolean) && pwd.current.length > 0);
 
 async function savePwd() {
+  if (pwd.saving || !pwdOk.value || !auth.user) return;
+  const { username } = auth.user;
+  const session = getSessionVersion();
+  const { current: currentPassword, next: newPassword } = pwd;
+  clearTimeout(pwdTimer);
   pwd.error = null; pwd.message = null;
-  if (pwd.next !== pwd.confirm) { pwd.error = '새 비밀번호가 서로 다릅니다.'; return; }
   pwd.saving = true;
+  let changed = false;
   try {
-    await http.put('/api/admin/users/me/password', {
-      currentPassword: pwd.current,
-      newPassword: pwd.next,
-    });
-    // 비밀번호 변경은 이전 토큰을 폐기하므로 새 비밀번호로 세션을 갱신한다.
-    await auth.login({ username: auth.user.username, password: pwd.next });
+    await http.put('/api/admin/users/me/password', { currentPassword, newPassword });
+    changed = true;
+    pwd.current = ''; pwd.next = ''; pwd.confirm = ''; pwd.show = false;
+    // Never sign a user back in after a logout or account switch.
+    if (getSessionVersion() !== session) throw new Error('Session changed');
+    const result = await auth.login({ username, password: newPassword });
+    if (!result?.data?.accessToken || !auth.isLoggedIn) throw new Error('Sign-in required');
+    if (auth.user?.username !== username) return;
     pwd.message= t('settingsLabel.k7');
-    pwd.current = ''; pwd.next = ''; pwd.confirm = '';
-    if (auth.user) auth.user.mustChangePassword = false;
-    setTimeout(() => { pwd.open = false; pwd.message = null; }, 1200);
+    auth.user.mustChangePassword = false;
+    pwdTimer = setTimeout(resetPwd, 1200);
   } catch (e) {
-    pwd.error = e?.response?.data?.message || e.message || '변경에 실패했습니다.';
+    // Revoking the old token can expire the session before the PUT or MFA response arrives.
+    // An explicit logout or account switch clears sessionExpired and must take precedence.
+    if (getSessionVersion() !== session && !(changed && auth.sessionExpired)) return;
+    if (!changed) {
+      pwd.error = e?.response?.data?.message || e.message || '변경에 실패했습니다.';
+      return;
+    }
+    // App.vue redirects immediately on clearLocal. Its login view has no toast container.
+    auth.clearLocal();
+    window.alert(locale.value === 'ko'
+      ? '비밀번호를 변경했습니다. 새 비밀번호로 다시 로그인하세요.'
+      : 'Your password was changed. Sign in again with your new password.');
   } finally {
     pwd.saving = false;
   }
@@ -302,7 +322,7 @@ function close() { emit('close'); }
                 </button>
               </div>
 
-              <div v-else class="border rounded p-3 bg-light-subtle">
+              <fieldset v-else class="border rounded p-3 bg-light-subtle" :disabled="pwd.saving">
                 <div class="fw-semibold small mb-2"><i class="bi bi-key-fill me-1"></i>{{ t('set2.changePassword') }}</div>
 
                 <div v-if="pwd.error" class="alert alert-danger py-2 px-3 small">{{ pwd.error }}</div>
@@ -357,7 +377,7 @@ function close() { emit('close'); }
                     {{ t('set2.cancel') }}
                   </button>
                 </div>
-              </div>
+              </fieldset>
             </div>
 
             <!-- ── 화면 ── -->

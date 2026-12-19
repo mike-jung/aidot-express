@@ -12,6 +12,7 @@
  *  fetch 는 same-origin cookie 로 인증 (admin-client 와 동일 세션).
  */
 
+import { PAGE_ROWS_CODE } from '../pageRows.js';
 import { visualPreview } from './visualWidgets.js';
 
 export const WIDGET_PREVIEW_CODE = `
@@ -32,6 +33,7 @@ function previewRows(rows) {
 }
 // ============================ 공용 유틸 ============================
 
+${PAGE_ROWS_CODE}
 // envelope 벗김: { code, message, data } → data
 function unwrapEnvelope(body) {
   if (body && typeof body === 'object' && 'code' in body && 'data' in body) return body.data;
@@ -97,7 +99,7 @@ function resolveParam(name, rowContext, queryParams) {
   if (fromQuery != null && fromQuery !== '') return fromQuery;
   return null;
 }
-async function fetchEndpoint(endpoint, queryParams, rowContext) {
+async function fetchEndpoint(endpoint, queryParams, rowContext, { paged = false } = {}) {
   const method = (endpoint.method || 'GET').toUpperCase();
   let url = endpoint.path;
   if (!url?.startsWith('/') || url.includes('//') || url.includes('\\\\') || /[\\s#]/.test(url)) {
@@ -152,7 +154,8 @@ async function fetchEndpoint(endpoint, queryParams, rowContext) {
     const msg = (body && (body.message || body.error)) || 'HTTP ' + res.status;
     throw new Error(msg);
   }
-  return unwrapEnvelope(body);
+  const data = unwrapEnvelope(body);
+  return paged ? pageRows(data, body?.header) : data;
 }
 
 // row-level 공유 state 를 widget 들이 쓰도록 provide/inject 로 연결.
@@ -292,7 +295,7 @@ const ListWidget = {
           qp.page = p || page.value;
           qp.perPage = perPage.value;
         }
-        const data = await fetchEndpoint(props.endpoint, qp, rowCtx);
+        const data = await fetchEndpoint(props.endpoint, qp, rowCtx, { paged: props.paginated });
         const packed = resolveRows(data, props.resultKey);
         rowsRef.value = packed.rows;
         total.value = packed.total;
@@ -546,7 +549,7 @@ const ListPagedWidget = {
           page: p || page.value,
           perPage: effectivePerPage.value,
         };
-        const data = await fetchEndpoint(props.endpoint, qp, context);
+        const data = await fetchEndpoint(props.endpoint, qp, context, { paged: true });
         const packed = resolveRows(data, props.resultKey);
         rows.value = packed.rows;
         total.value = packed.total;

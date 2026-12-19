@@ -85,6 +85,11 @@ function openEdit(row) {
   editor.open = true;
 }
 
+function closeEditor() {
+  editor.form.password = '';
+  editor.open = false;
+}
+
 async function save() {
   editor.saving = true;
   editor.error = null;
@@ -107,7 +112,7 @@ async function save() {
       await http.put(`/api/admin/api-users/${editor.id}/orgs`, { orgIds });
       notifySuccess(t('apiUsers.updated'));
     }
-    editor.open = false;
+    closeEditor();
     await load();
   } catch (e) {
     editor.error = e?.response?.data?.message || e.message;
@@ -122,12 +127,17 @@ function openPasswordReset(row) {
   Object.assign(pwdReset, { open: true, id: row.id, username: row.username, newPassword: '', error: null });
 }
 
+function closePasswordReset() {
+  pwdReset.newPassword = '';
+  pwdReset.open = false;
+}
+
 async function submitPasswordReset() {
   pwdReset.saving = true;
   pwdReset.error = null;
   try {
     await http.put(`/api/admin/api-users/${pwdReset.id}/password`, { newPassword: pwdReset.newPassword });
-    pwdReset.open = false;
+    closePasswordReset();
     notifySuccess(t('apiUsers.passwordReset'));
     await load();
   } catch (e) {
@@ -235,7 +245,7 @@ const statusClass = s => ({ active: 'bg-success', locked: 'bg-warning text-dark'
         <div class="modal-content">
           <div class="modal-header">
             <h6 class="modal-title">{{ t(editor.mode === 'create' ? 'apiUsers.create' : 'apiUsers.edit') }}</h6>
-            <button class="btn-close" :aria-label="t('common.close')" @click="editor.open = false"></button>
+            <button class="btn-close" :aria-label="t('common.close')" @click="closeEditor()"></button>
           </div>
           <div class="modal-body">
             <div v-if="editor.error" class="alert alert-danger py-2">{{ editor.error }}</div>
@@ -252,7 +262,7 @@ const statusClass = s => ({ active: 'bg-success', locked: 'bg-warning text-dark'
 
             <template v-if="editor.mode === 'create'">
               <label class="form-label small">{{ t('login.password') }} <span class="text-muted">{{ t('apiUsers.passwordPolicy') }}</span></label>
-              <input v-model="editor.form.password" type="text" class="form-control form-control-sm mb-2"
+              <input v-model="editor.form.password" type="password" autocomplete="new-password" class="form-control form-control-sm mb-2"
                      :placeholder="t('apiUsers.passwordDelivery')">
             </template>
 
@@ -269,7 +279,7 @@ const statusClass = s => ({ active: 'bg-success', locked: 'bg-warning text-dark'
             </div>
           </div>
           <div class="modal-footer">
-            <button class="btn btn-secondary btn-sm" @click="editor.open = false">{{ t('common.cancel') }}</button>
+            <button class="btn btn-secondary btn-sm" @click="closeEditor()">{{ t('common.cancel') }}</button>
             <button class="btn btn-primary btn-sm" :disabled="editor.saving" @click="save">
               {{ t(editor.saving ? 'apiUsers.saving' : 'common.save') }}
             </button>
@@ -284,16 +294,16 @@ const statusClass = s => ({ active: 'bg-success', locked: 'bg-warning text-dark'
         <div class="modal-content">
           <div class="modal-header">
             <h6 class="modal-title">{{ t('apiUsers.resetPasswordTitle', { username: pwdReset.username }) }}</h6>
-            <button class="btn-close" :aria-label="t('common.close')" @click="pwdReset.open = false"></button>
+            <button class="btn-close" :aria-label="t('common.close')" @click="closePasswordReset()"></button>
           </div>
           <div class="modal-body">
             <div v-if="pwdReset.error" class="alert alert-danger py-2">{{ pwdReset.error }}</div>
-            <input v-model="pwdReset.newPassword" type="text" class="form-control form-control-sm"
+            <input v-model="pwdReset.newPassword" type="password" autocomplete="new-password" class="form-control form-control-sm"
                    :placeholder="t('apiUsers.newPasswordPlaceholder')">
             <div class="form-text">{{ t('apiUsers.resetPasswordHelp') }}</div>
           </div>
           <div class="modal-footer">
-            <button class="btn btn-secondary btn-sm" @click="pwdReset.open = false">{{ t('common.cancel') }}</button>
+            <button class="btn btn-secondary btn-sm" @click="closePasswordReset()">{{ t('common.cancel') }}</button>
             <button class="btn btn-primary btn-sm" :disabled="pwdReset.saving" @click="submitPasswordReset">
               {{ t(pwdReset.saving ? 'apiUsers.saving' : 'common.save') }}
             </button>

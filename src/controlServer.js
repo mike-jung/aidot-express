@@ -87,8 +87,7 @@ export function createControlApp(sup) {
   // 시작
   app.post('/api/control/start', authMiddleware, async (req, res) => {
     try {
-      sup.watchdog?.resetAfterManualStart();
-      const result = await sup.start();
+      const result = await sup.start({ manual: true });
       logger.info(`[control] START by ${req.user?.username || '(unknown)'} → pid=${result.pid}`);
       res.json({ data: result });
     } catch (e) {
@@ -112,7 +111,6 @@ export function createControlApp(sup) {
   // 재시작
   app.post('/api/control/restart', authMiddleware, async (req, res) => {
     try {
-      sup.watchdog?.resetAfterManualStart();
       const result = await sup.restart();
       logger.info(`[control] RESTART by ${req.user?.username || '(unknown)'} → pid=${result.pid}`);
       res.json({ data: result });

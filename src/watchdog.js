@@ -92,8 +92,8 @@ export function decide(s, ev, cfg, now = Date.now()) {
   if (c.maxRestartsPerHour > 0 && s.restartsLastHour >= c.maxRestartsPerHour) {
     return { action: 'halt', reason };
   }
-  if (s.lastRestartAt && now - s.lastRestartAt < c.minRestartIntervalMs) {
-    // 너무 잦다 — 이번엔 넘어간다 (다음 확인에서 다시 판단)
+  if (s.lastRestartAt != null && now - s.lastRestartAt < c.minRestartIntervalMs) {
+    // A dead worker cannot be probed again. The exit path schedules a retry.
     return { action: 'none', reason: 'too-soon' };
   }
   return { action: 'restart', reason };
@@ -136,6 +136,11 @@ export class Watchdog {
     this.totalAutoRestarts = 0;      // 이번 supervisor 수명 + 파일에서 읽은 것
     this._timer = null;
     this._inflight = false;
+    this._stopped = false;
+    this._generation = 0;
+    this._pendingExit = null;
+    this._retryTimer = null;
+    this._restartTimes = []; // independent of the dashboard's bounded history
 
     this._loadHistory();
   }
@@ -147,7 +152,9 @@ export class Watchdog {
       this.logger.info('[watchdog] liveness watch off (SUPERVISOR_WATCHDOG=false)');
       return;
     }
-    this.stop();
+    // An early child exit may already have queued a retry during bootstrap.
+    if (this._timer) clearInterval(this._timer);
+    this._stopped = false;
     this._timer = setInterval(() => { this._tick().catch(() => {}); }, Math.max(1_000, this.cfg.intervalMs));
     this._timer.unref?.();
     this.logger.info(`[watchdog] watching — every ${Math.round(this.cfg.intervalMs / 1000)}s on /health/live, ` +
@@ -156,10 +163,20 @@ export class Watchdog {
 
   stop() {
     if (this._timer) { clearInterval(this._timer); this._timer = null; }
+    this._stopped = true;
+    this.cancelRecovery();
+  }
+
+  cancelRecovery() {
+    this._generation++;
+    this._pendingExit = null;
+    if (this._retryTimer) clearTimeout(this._retryTimer);
+    this._retryTimer = null;
   }
 
   /** 사람이 start/restart 를 눌렀다 — 멈춤(halt) 해제, 카운터 초기화 */
   resetAfterManualStart() {
+    this.cancelRecovery();
     if (this.halted) this._record({ kind: 'resume', reason: 'manual-start', detail: '사람이 시작해 감시를 다시 켭니다' });
     this.halted = false;
     this.haltedAt = null;
@@ -168,10 +185,38 @@ export class Watchdog {
   }
 
   /** supervisor 의 child 'exit' 에서 부른다 */
-  async onChildExit({ code, signal, expected }) {
-    const d = decide(this._state(), { type: 'exit', code, signal, expected }, this.cfg);
+  async onChildExit({ code, signal, expected, child = this.sup.child }) {
+    if (expected || this._stopped || this.sup.shuttingDown || child !== this.sup.child) return;
+    if (this._pendingExit && this._pendingExit.child === child) return;
+    // A replacement can exit before its startup probe completes. In that case
+    // evaluate this exit after the current attempt is charged to the budget.
+    this._pendingExit = { code, signal, child };
+    await this._drainExit();
+  }
+
+  async _drainExit() {
+    if (!this._pendingExit || this.restarting || this._retryTimer) return;
+    const { code, signal, child } = this._pendingExit;
+    if (this._stopped || this.sup.shuttingDown || this.sup.expectedExit ||
+        child !== this.sup.child || this.sup.getStatus().running) {
+      this._pendingExit = null;
+      return;
+    }
+    const d = decide(this._state(), { type: 'exit' }, this.cfg);
+    if (d.reason === 'too-soon') {
+      const wait = this.cfg.minRestartIntervalMs - (Date.now() - this.lastRestartAt);
+      this._pendingExit.retryAt = Date.now() + Math.max(1, wait);
+      this._retryTimer = setTimeout(() => {
+        this._retryTimer = null;
+        this._drainExit().catch(error => this.logger.error('[watchdog] retry failed: ' + error.message));
+      }, Math.max(1, wait));
+      this._retryTimer.unref?.();
+      this._record({ kind: 'retry', reason: 'exit', detail: `code=${code} signal=${signal}`, retryAt: this._pendingExit.retryAt });
+      return;
+    }
+    this._pendingExit = null;
     if (d.action === 'none') {
-      if (!expected) this._record({ kind: 'exit', reason: 'exit', detail: `code=${code} signal=${signal} — 재기동 안 함 (${d.reason || 'restartOnExit=false'})`, restarted: false });
+      this._record({ kind: 'exit', reason: 'exit', detail: `code=${code} signal=${signal} — 재기동 안 함`, restarted: false });
       return;
     }
     if (d.action === 'halt') return this._halt(`메인 서버가 종료됨 (code=${code} signal=${signal})`);
@@ -182,7 +227,6 @@ export class Watchdog {
 
   status() {
     const now = Date.now();
-    const autoEvents = this.history.filter((h) => h.kind === 'restart');
     return {
       enabled: this.cfg.enabled,
       intervalMs: this.cfg.intervalMs,
@@ -197,11 +241,12 @@ export class Watchdog {
       halted: this.halted,
       haltedAt: this.haltedAt,
       restarting: this.restarting,
+      retryAt: this._pendingExit?.retryAt ?? null,
       autoRestarts: {
         total: this.totalAutoRestarts,
-        lastHour: autoEvents.filter((h) => now - h.at < 3_600_000).length,
-        last24h: autoEvents.filter((h) => now - h.at < 86_400_000).length,
-        last: autoEvents[0] || null,
+        lastHour: this._restartTimes.filter(at => now - at < 3_600_000).length,
+        last24h: this._restartTimes.filter(at => now - at < 86_400_000).length,
+        last: this.history.find(h => h.kind === 'restart') || null,
       },
       history: this.history.slice(0, this.cfg.historyLimit),
     };
@@ -212,7 +257,7 @@ export class Watchdog {
     return {
       consecutiveFailures: this.consecutiveFailures,
       lastRestartAt: this.lastRestartAt,
-      restartsLastHour: this.history.filter((h) => h.kind === 'restart' && now - h.at < 3_600_000).length,
+      restartsLastHour: this._restartTimes.filter(at => now - at < 3_600_000).length,
       halted: this.halted,
     };
   }
@@ -220,13 +265,18 @@ export class Watchdog {
   /* ───────────── 확인 ───────────── */
 
   async _tick() {
-    if (this._inflight || this.restarting || this.halted) return;
+    if (this._inflight || this.restarting || this.halted || this._stopped || this.sup.shuttingDown) return;
     const st = this.sup.getStatus();
     if (!st.running) return;                       // 죽은 것은 onChildExit 가 다룬다
-    if (this.sup.stoppingPromise) return;          // 사람이 멈추는 중
+    if (this.sup.stoppingPromise || this.sup.starting || this.sup.expectedExit) return;
+    const child = this.sup.child;
+    const generation = this._generation;
     this._inflight = true;
     try {
       const r = await this._probe();
+      if (generation !== this._generation || this.sup.child !== child ||
+          this.sup.shuttingDown || this.sup.expectedExit || this.sup.stoppingPromise ||
+          this.restarting || !this.sup.getStatus().running) return;
       this.lastCheckAt = Date.now();
       if (r.ok) {
         if (this.consecutiveFailures > 0) {
@@ -279,8 +329,10 @@ export class Watchdog {
   /* ───────────── 재기동 ───────────── */
 
   async _restart(reason, detail) {
-    if (this.restarting) return;
+    if (this.restarting || this._stopped || this.sup.shuttingDown) return;
     this.restarting = true;
+    const generation = this._generation;
+    const child = this.sup.child;
     const startedAt = Date.now();
     const pid = this.sup.child?.pid ?? null;
     const mem = readProcMemory(pid);
@@ -303,7 +355,11 @@ export class Watchdog {
           this.logger.warn(`[watchdog] could not capture the stack — ${dump.error} (the process may be fully frozen, or the inspector could not be openedtate)`);
         }
       }
-      await this.sup.restart({ auto: true, stopTimeoutMs: reason === 'unresponsive' ? this.cfg.hangStopTimeoutMs : undefined });
+      // Dumping a blocked worker takes time. A stop, replacement or exit wins.
+      if (generation !== this._generation || child !== this.sup.child || this.sup.shuttingDown ||
+          (reason === 'unresponsive' && !this.sup.getStatus().running)) return;
+      const result = await this.sup.restart({ auto: true, stopTimeoutMs: reason === 'unresponsive' ? this.cfg.hangStopTimeoutMs : undefined });
+      if (result === false || generation !== this._generation) return;
       const st = this.sup.getStatus();
       const ok = !!st.running && this.sup.healthy !== false;
       this.lastRestartAt = Date.now();
@@ -319,12 +375,14 @@ export class Watchdog {
       });
       this.logger.warn(`[watchdog] auto-restart #${no} ${ok ? 'done' : 'attempted, still no response'} — new pid=${st.pid} (${Date.now() - startedAt}ms)`);
     } catch (e) {
+      if (generation !== this._generation) return;
       this.lastRestartAt = Date.now();
       this.totalAutoRestarts = no;
       this._record({ kind: 'restart', reason, detail: `${detail} — 재기동 실패: ${e.message}`, restarted: true, ok: false, pid, durationMs: Date.now() - startedAt });
       this.logger.error(`[watchdog] auto-restart #${no} failed: ${e.message}`);
     } finally {
       this.restarting = false;
+      await this._drainExit();
     }
   }
 
@@ -341,6 +399,10 @@ export class Watchdog {
 
   _record(ev) {
     const rec = { at: Date.now(), ...ev };
+    if (rec.kind === 'restart') {
+      this._restartTimes = this._restartTimes.filter(at => rec.at - at < 86_400_000);
+      this._restartTimes.push(rec.at);
+    }
     this.history.unshift(rec);
     if (this.history.length > this.cfg.historyLimit) this.history.length = this.cfg.historyLimit;
     if (this.eventsFile) {
@@ -356,17 +418,22 @@ export class Watchdog {
     try {
       if (!fs.existsSync(this.eventsFile)) return;
       const lines = fs.readFileSync(this.eventsFile, 'utf8').split('\n').filter(Boolean);
-      const recs = [];
-      for (const l of lines.slice(-this.cfg.historyLimit)) {
-        try { recs.push(JSON.parse(l)); } catch { /* 깨진 줄 무시 */ }
+      const now = Date.now();
+      for (const line of lines) {
+        try {
+          const event = JSON.parse(line);
+          if (!Number.isFinite(event?.at)) continue;
+          this.history.push(event);
+          if (this.history.length > this.cfg.historyLimit) this.history.shift();
+          if (event.kind !== 'restart') continue;
+          this.totalAutoRestarts++;
+          // A clock correction must not postpone retries for days.
+          const at = Math.min(now, event.at);
+          this.lastRestartAt = at;
+          if (now - at < 86_400_000) this._restartTimes.push(at);
+        } catch { /* 깨진 줄 무시 */ }
       }
-      this.history = recs.reverse();
-      // 파일 전체에서 자동 재기동 횟수를 센다 (마지막 historyLimit 줄만 읽었으므로 근사치가 아니라 정확히 세려면 전체를 본다)
-      let total = 0;
-      for (const l of lines) if (l.includes('"kind":"restart"')) total++;
-      this.totalAutoRestarts = total;
-      const last = this.history.find((h) => h.kind === 'restart');
-      if (last) this.lastRestartAt = last.at;
+      this.history.reverse();
     } catch { /* noop */ }
   }
 }

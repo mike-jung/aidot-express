@@ -21,6 +21,7 @@ const KO = {
   no: '아니오',
   done: '완료되었습니다.',
   confirmProceed: '계속 진행할까요?',
+  configureApi: 'API 연결을 설정해 주세요.',
 
   /* 실시간 배지 */
   live: '실시간',
@@ -53,6 +54,7 @@ const EN = {
   no: 'No',
   done: 'Done.',
   confirmProceed: 'Go ahead?',
+  configureApi: 'Configure the API connection.',
 
   live: 'Live',
   disconnected: 'Disconnected',

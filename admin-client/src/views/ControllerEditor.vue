@@ -118,6 +118,7 @@ const injectedServiceDetails = computed(() => {
 
 /* ──── type 자동 추론 ──── */
 function inferRouteType(r) {
+  if (r.type === 'updateName') return 'update';
   if (r.type && r.type !== 'custom') return r.type;
   if (Array.isArray(r.sqlSteps) && r.sqlSteps.length > 0) return 'multiSql';
   const m = (r.method || 'get').toLowerCase(), p = r.path || '/', h = (r.handlerName || r.handler || '').toLowerCase();

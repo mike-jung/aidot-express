@@ -81,7 +81,7 @@ const sections = computed(() => [
       },
       { path: '/openapi', icon: 'bi-file-code', title: t('menu.openapi'), desc: t('home.openapiDesc') },
       /* ★ v1.25.0 — 엔터프라이즈 카드는 서버가 켜 줬을 때만 (사이드바와 같은 기준) */
-      ...(flags.backupEnabled && auth.user?.role === 'admin'
+      ...(flags.enterpriseActive && flags.backupEnabled && auth.user?.role === 'admin'
         ? [{ path: '/backup', icon: 'bi-archive', title: t('menu.backup'), desc: t('home.backupDesc') }]
         : []),
     ],

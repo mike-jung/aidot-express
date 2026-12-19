@@ -122,6 +122,7 @@ export function getFeatureSettings() {
   const saved = dotenv.parse(readFile());
   const items = catalog().map(f => ({
     key:f.key, env:f.env, scope:f.scope, label:f.label, description:f.description,
+    ...(f.key==='mciGenerator'?{noteKey:'set_eaiHint'}:{}),
     restart:f.restart, enabled:desired(f,saved), effective:!!f.read(),
   }));
   const current = Object.fromEntries(items.map(f=>[f.key,f.enabled]));

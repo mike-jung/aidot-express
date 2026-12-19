@@ -13,6 +13,7 @@ import { uploadHeaders } from './core/uploadHeaders.js';
 import { configureUploads } from './core/uploads.js';
 import rateLimit from 'express-rate-limit';
 import { installRateLimits } from './core/httpLimits.js';
+import securityTelemetry from './core/securityTelemetry.cjs';
 import cookieParser from 'cookie-parser';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -101,6 +102,8 @@ export async function createServer({includeApplicationRoutes=true}={}) {
 
   // 리버스 프록시 뒤에 있을 때만 실제 client IP 를 신뢰 (.env TRUST_PROXY). 기본 false — 위조 X-Forwarded-For 차단.
   app.set('trust proxy', config.server.trustProxy ?? false);
+  // Include guard and limiter rejections that never reach the route handlers.
+  securityTelemetry.install(app);
   if (config.ha?.enabled && config.ha.nodeId) {
     const node=encodeURIComponent(config.ha.nodeId);
     app.use((_req,res,next)=>{ res.setHeader('X-Aidot-Node',node); next(); });
@@ -766,5 +769,43 @@ export async function createServer({includeApplicationRoutes=true}={}) {
     });
   });
 
+  // Use this application's own pool and identity, even on a read-only standby.
+  // One outstanding read at a time. Never include SQL errors or connection strings in IPC.
+  if (process.env.AIDOT_SUPERVISED === '1' && process.env.AIDOT_MONITOR_DB === '1' && process.send) {
+    let pending=false;
+    const probe=async()=>{
+      if(pending||readiness.draining||!process.connected)return;
+      pending=true;
+      const start=performance.now();
+      const publish=reason=>{
+        if(!process.connected)return;
+        // The app can still query the active writer while its own replica is offline.
+        let local;
+        try{
+          const ha=getHaAgent().status();
+          if(ha.topology==='independent'){
+            const peer=ha.controllers?.find(c=>c.nodeId===ha.nodeId);
+            const stats=peer?.db;
+            local=!peer?.reachable||!stats||!Number.isFinite(peer.dbAgeMs)||peer.dbAgeMs>12000?'CONTROLLER':
+              !stats.reachable?'LOCALDB':stats.replicationConfigured&&
+              (!stats.replicationLinkUp||!stats.sqlRunning||stats.replicationError||stats.lagSec>(ha.timings?.maxReplicaLagSec??30))?
+              'REPLICATION':'OK';
+          }
+        }catch{}
+        try{process.send({type:'aidot:db-probe',reason,local,ms:Math.round(performance.now()-start)},()=>{});}catch{}
+      };
+      let late=false;
+      const timer=setTimeout(()=>{late=true;publish('TIMEOUT');},2000);
+      try{
+        const adapter=db.currentAdapter();
+        if(db.isDbUnavailable()||!adapter||adapter==='mock')throw Error('unavailable');
+        const {rows}=await db.rawExecute(adapter==='oracle'?'SELECT 1 AS ok FROM DUAL':'SELECT 1 AS ok');
+        if(!late)publish(Number(rows?.[0]?.ok??rows?.[0]?.OK)===1?'OK':'DB');
+      }catch{if(!late)publish('DB');}
+      finally{clearTimeout(timer);pending=false;}
+    };
+    const timer=setInterval(probe,5000);timer.unref();probe();
+    process.once('disconnect',()=>clearInterval(timer));
+  }
   return app;
 }
