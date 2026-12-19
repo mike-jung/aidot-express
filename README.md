@@ -2,11 +2,9 @@
 
 # aidot-express
 
-**Write a Spring Boot–style backend in JavaScript — and watch it appear while the server is still running.**
+**Bring the familiar structure of Spring Boot to Node.js and Express.**
 
-Annotations you already know (`@Controller`, `@Service`, `@Autowired`, `@Sql`),
-a browser console that writes the boilerplate for you,
-and hot-reload that means you almost never restart.
+Write controllers and services in JavaScript or TypeScript, test live APIs in the browser, and export working Vue or React screens.
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Node](https://img.shields.io/badge/node-24.24.0%20LTS-brightgreen)
@@ -14,114 +12,67 @@ and hot-reload that means you almost never restart.
 
 </div>
 
----
+[Quick start](#quick-start) · [Build a snack catalog](#build-a-snack-catalog) · [Compare editions](#public-and-enterprise) · [Enterprise HA](#enterprise-high-availability) · [Public downloads](https://github.com/mike-jung/aidot-express/releases)
 
-## What's new in 1.51.1
+## Why aidot-express?
 
-The Public source archive now follows the server edition rules for TCP gateway, software L4 and monitoring modules. Public and Enterprise each have a separate training guide.
+A device log viewer, a hospital supply tracker and a nurse call dashboard look quite different. Yet each team starts by deciding where SQL belongs, how to connect a route to a service and how to test the result. That repeated work in hospital software led to aidot-express.
 
-## What's new in 1.51.0
+If you have moved from Spring Boot to Node.js, you may have asked **“Where is my `@Service`?”** Here it lives in `workspace/service/`. Express handles HTTP, decorators connect your classes, and named queries stay in `.sql` files. You can work in your editor or generate the files in the browser console. Both use the same workspace.
 
-- On first launch, the database wizard offers to reuse an existing schema and reviews pending upgrades. When default ports are occupied, interactive setup can suggest free ports.
-- The console now hides the backup shortcut when it cannot confirm Enterprise access. Generated Vue and React projects include localized file transfer instructions.
-- Enterprise Full adds supervised TCP gateways (`aidot-gateway`), a shared software L4 service (`aidot-l4`) using either two Node.js workers or Linux HAProxy and a separate monitoring console (`aidot-monitor`). It compares service reports with client-side probes and identifies failing dependencies and security events.
+### A familiar starting point for Spring developers
 
-## Features introduced in 1.50.0
+Teams around the world use Spring's controller and service layers as a shared vocabulary. With aidot-express, a developer joining a Node.js project can follow the same path from an HTTP request to a database query on day one.
 
-[Public downloads for 1.50.0](https://github.com/mike-jung/aidot-express/releases/tag/v1.50.0) · [Quick start](#quick-start) · [AI Studio](#ai-studio) · [Enterprise HA](#enterprise-high-availability) · [Upgrade guide](docs/UPGRADE.md)
-
-**Public includes AI Studio for general chat.** Point it at an Ollama instance with an installed model. Enterprise Full adds middleware (미들웨어) integration tools, application failover and database recovery options.
-
-| Task | Public | Enterprise Full |
+| Familiar Spring concept | In aidot-express | Where to look |
 |---|---|---|
-| Develop and test APIs | Controllers, services, named SQL, request tracing and reusable API collections | All Public capabilities |
-| Generate a client | Vue 3 or React projects from screens and supported test scenarios | Also supports BXP transport for compatible clients |
-| Ask AI for help | AI Studio with configurable Ollama server and model | Also includes guided middleware exercises and AI-assisted message design |
-| Configure administrator access | Initial password rotation and optional passkeys with the required identity profile | Also plan a stable HTTPS origin across HA nodes |
-| Keep serving during a node failure | Single-server deployment | Active/Standby or Active/Active applications, optional L4 and controlled database failback |
+| Request mapping | `@Controller` and `@GetMapping` connect a URL to a method | `workspace/controller/` |
+| Service layer | `@Service` names the class that implements business rules | `workspace/service/` |
+| Dependency injection | `@Autowired('SnackService')` supplies the registered service | The controller's class fields |
+| Data access | `@Sql('snack')` gives the service access to named queries | `workspace/sql/snack.sql` |
 
-Use the release for your edition. Back up the database, active `.env`, `workspace/` and certificates before upgrading. Restore a compatible set together if you roll back.
+The decorators run in Node.js on top of Express. The shared concepts make the code easy to navigate across teams, even when one application runs on the JVM and another runs on Node.js.
 
-## Why another Node framework?
+### What a controller looks like
 
-Most Node backends start the same way: pick a router, pick a DB client, wire them
-together, then re-invent the same folder layout every project. Teams coming from
-Java ask the same question every time — *"where is my `@Service`?"*
-
-**aidot-express** is that missing layer. It keeps Express underneath, adds the
-Spring-style structure on top, and puts a console in front of it so you can create
-an endpoint without opening an editor.
+Consider a snack catalog. A user opens the list, the browser asks for `GET /api/snack`, and the page displays the prices stored in MariaDB. Here is the controller, with logging omitted for clarity.
 
 ```js
+import { Controller, GetMapping, Autowired } from '@aidot/core/decorators.js'
+
 @Controller('/api/snack')
 export default class SnackController {
-  @Autowired('SnackService') snackService;
-  @Log log;
+  @Autowired('SnackService') snackService
 
   @GetMapping('/')
-  async list() { return { data: await this.snackService.listAll() }; }
+  async list() {
+    return this.snackService.list()
+  }
 }
 ```
 
-With a registered `SnackService` exposing `listAll()`, this controller serves `GET /api/snack/`. The framework registers the route and injects the service.
+The framework registers the route and injects `SnackService`. Change the query order, save it and send the request again while the server keeps running. Open the request trace to see which service and SQL statement ran and where the time went.
 
----
+## From a database table to a working screen
 
-## What you get
-
-| | |
+| What you want to do | How aidot-express helps |
 |---|---|
-| **Spring-style annotations** | `@Controller` `@Service` `@Autowired` `@Sql` `@Log` `@Roles` `@Auth` — in plain `.js` or `.ts`, no build step required |
-| **Named SQL** | Write SQL in `.sql` files with `:param` binding. Start locally with SQLite or configure the database adapter for your deployment. |
-| **Hot reload that holds** | Save a controller and the route is live. Add a file by hand and the console offers to load it — no restart |
-| **A console, not just a framework** | Create controllers, services and SQL from the browser. Test endpoints. Watch load, logs and per-request traces |
-| **Screen designer** | Connect list, detail and form screens. Export a Vue 3 or React project with its own build instructions. |
-| **Request tracing** | Follow one request from route to service to SQL, with timings — then find who made it |
-| **Runs offline** | Offline server kits include a runtime and production packages. AI models and external services are provisioned separately. |
+| Build the backend | Generate SQL, service methods and controller routes from a table. Edit the resulting JavaScript or TypeScript in the console or your own editor. |
+| Review the SQL | Name a query with `-- @name: findById` and bind values such as `:id`. Keep business logic in services and SQL in files your database team can review. |
+| Change a running API | Reload controllers and services individually. If a controller reload fails, the previous router keeps serving requests. [Loading behavior and limits](docs/CODE_LOADING.md) |
+| Reproduce a bug | Save a sequence of API calls, carry values between requests, check the responses and inspect the trace for the failing step. |
+| Build the client | Connect list, detail and edit screens in the screen designer. Export a Vue 3 or React project with source code and build instructions. |
+| Run on a restricted network | Install a server kit with the runtime and production dependencies included. Provision external services, AI models and frontend build dependencies separately. |
 
----
+## Public and Enterprise
 
-## Public features in 1.50.0
+**Public** includes the application framework, console, API tester, request tracing, screen designer, Vue and React export, and [AI Studio](#ai-studio) for chat with a configured Ollama model. You can build the catalog below with Public.
 
-### API collections and scenario clients
-
-Use **API Test** to keep related requests together. A collection saves the steps and checks you want to repeat. For example, when testing a catalog:
-
-1. Save a create request, expect the status your endpoint returns and capture the new record ID from its response.
-2. Use the captured ID in a detail request. Set a response check for the expected name or price.
-3. Send an update for one field and read the record again. Verify that the other fields kept their values.
-4. Open **Client code** on a supported scenario. Choose Vue 3 or React, review the preview and download the project ZIP. Supply the server address, inputs and credentials in your own environment. The download leaves out runtime values and credentials.
-
-The request editor separates route parameters from other inputs. It reports missing required fields when the API exposes that information. Partial updates apply to supported generated CRUD statements. Omitted fields keep their values. A missing record key or an empty change set needs correction before the operation runs.
-
-### Screen designer
-
-Select **Resource screens** for a controller with a collection GET route. Choose a stable row identifier, then connect a list selection to its detail or edit screen. Use the form, theme and responsive layout controls to adjust what the user sees. Export the result as a Vue 3 or React project. The screen export creates a user interface. The scenario export above reproduces a sequence of API calls.
-
-### AI Studio
-
-AI Studio (**AI 작업실**) is available in **both editions**. The feature is enabled by default when `FEATURE_AI_ASSISTANT` is unset. A working chat also needs an Ollama server and a model installed on that server.
-
-1. An administrator opens **Settings → Features → AI Studio** (설정 → 기능 관리 → AI 작업실).
-2. Set the Ollama base URL and model. The defaults are `http://127.0.0.1:11434` and `gemma4:e2b`. The loopback address refers to the computer running Aidot Express. Select an installed model and use a trusted HTTPS endpoint for a remote service.
-3. Check the connection, confirm model availability and save. Open **Channel → AI Studio** with an eligible console account. An ordinary API account cannot open the workspace. Operations-only accounts are restricted to security screens.
-4. Try “Suggest an HTTP method and path for listing books.” A possible answer is `GET /books`. General chat returns text. It does not create a controller or change database records.
-
-If the menu is missing, check your role and the feature switch. Set `FEATURE_AI_ASSISTANT=false` to disable the menu and chat API. If the menu opens but chat fails, check the server address, TLS trust and model availability. Prompts go to the configured model server. Use synthetic examples and keep credentials and patient data out of prompts.
-
-**Enterprise Full · 미들웨어** — Use the simulator to practice exchanging messages with another system. The assistant can help you prepare message fields and examples. Access requires an Enterprise license, an authorized administrator and a development environment or approved sandbox. Enable the simulated middleware endpoint and test APIs separately.
-
-### Database and administrator setup
-
-On a new installation choose SQLite for a local exercise, an existing MariaDB server or the Docker workflow where supported. See [server installation](docs/SERVER_INSTALL.md) for the prerequisites. Keep existing database settings when upgrading.
-
-For passkeys, first configure the mandatory identity profile, MFA enrollment and a trusted HTTPS origin. Register a passkey using a compatible device and test recovery before enforcing access for operators. A passkey is bound to the relying party. Changing the client-facing hostname during failover can prevent sign-in.
-
-The license verifier supports ML-DSA-65 and policies for migrating existing Ed25519 licenses. Updating the program does not issue a new license, replace your trust keys or enroll an authenticator.
+**Enterprise Full** adds external middleware integration, AI-assisted message design, BXP transport, attended remote support, column encryption, application backup and restore, and [two-node operation](#enterprise-high-availability). Applications can run in Active/Standby or Active/Active mode with a single MariaDB writer. Operators can compare what the servers report with what clients can actually reach.
 
 ## Quick start
 
-The source builds were checked with Node.js **24.24.0** and npm **11.21.3**. See `engines.node` in `package.json` for supported Node.js ranges. The first dependency installation requires network access.
+The source builds were tested with Node.js **24.24.0** and npm **11.21.3**. See `engines.node` in `package.json` for supported Node.js ranges. The first dependency installation requires network access.
 
 For the public edition, clone the repository and enter its directory.
 
@@ -162,23 +113,145 @@ Use the address and data directory printed at startup if you changed the default
 
 For a standalone server distribution, use `start.cmd` on Windows or `bash ./start.sh` on Linux. Offline packages include their runtime and installed dependencies. See [server installation](docs/SERVER_INSTALL.md) for persistent paths, database selection and service registration.
 
-### Your first endpoint, in about a minute
+## Build a snack catalog
 
-1. Console → **SQL** → *New SQL file* → name it `snack`, table `snack`
-   Five queries are generated for you.
-2. Console → **Service** → *New service* → pick `snack.sql`
-   The methods are wired to the queries.
-3. Console → **Controller** → *New controller* → base path `/api/snack`
-   Routes appear immediately — no restart.
-4. Console → **API Test** → call `GET /api/snack/` and see the rows.
+Use a dedicated practice database. This example assumes MariaDB and a connection with access to the `aidot-app` business schema. For a new installation, the startup wizard can connect to an existing MariaDB server and review pending schema changes. See [server installation](docs/SERVER_INSTALL.md) for database options. Keep the host and port printed at startup.
 
-Prefer your own editor? Drop the files into `workspace/controller`,
-`workspace/service` and `workspace/sql`. The console lists them with a
-**Not loaded** badge and a one-click button to load each one.
+### 1. Create the table and API
+
+Run this in the practice schema if the table does not already exist.
+
+```sql
+CREATE TABLE `aidot-app`.snack (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  name VARCHAR(80) NOT NULL,
+  price INT NOT NULL,
+  memo VARCHAR(128)
+);
+```
+
+1. In **SQL**, select the `snack` table in `aidot-app` and generate `snack.sql`. Look for the named queries `findAll` and `findById`.
+2. In **Service**, name the service `SnackService`, choose `snack` as the SQL file and generate the five methods. The list method calls `this.snackSql.get('findAll')` and returns the rows.
+3. In **Controller**, connect `SnackService` to `SnackController` with the base path `/api/snack`. Save it and open **API Test**.
+
+### 2. Create an item and read it back
+
+Select `POST /api/snack`. Add the suggested body fields and enter `Milk` for `name`, the number `1200` for `price` and `Morning` for `memo`. Set the optional `requestCode` to `1001`. The generated create handler returns it in `header.requestCode` so you can match the response to this request.
+
+Send the request and check for **201 Created**. Copy `data.insertId` into the `id` field of `GET /api/snack/:id`. The response should contain `Milk` and `1200`. The database assigns the row ID. The request code is a separate value and does not prevent duplicate submissions.
+
+To repeat the test with a fresh ID each time, save both requests in your own collection with the create request first.
+
+1. Open the POST request's **Validation** tab and select the example for extracting a new ID. Set the expected status to `201`, the extraction path to `data.insertId` and the variable name to `snackId`. Enter the name without braces.
+2. Send the POST once. Check **Variables** for `snackId` and compare it with the new `insertId` in the response.
+3. Open the GET request. In **Path parameters**, clear the number in `id` and type `{{snackId}}`, including both pairs of braces. Send it and compare `data.id` with the saved variable.
+4. Save each edited request back to the collection, then run the collection in order. Each run creates a row, so use a test database.
+
+**Client code** can export supported scenarios as a runnable client without embedding your credentials.
+
+### 3. Display the same data in a browser
+
+In **Screen designer**, create a Vue 3 project using HTTP(S). Add a list screen at `/snack-list`, set the data source to the `list` route of `SnackController` and export the project. Follow the exported README to configure the API address and start Vite.
+
+| Open this file or folder | What to look for |
+|---|---|
+| `src/views/` | Opening the list calls `snackStore.fetchList()` from `onMounted`. |
+| `src/stores/snackStore.js` | The store requests the list and updates `rows`. |
+| `src/api/` | The HTTP client sends the request and handles the response. |
+| `src/components/widgets/ListWidget.vue` | The widget renders the rows in a table. |
+
+Open the browser's **Network** tab and reload the list. Find the `GET` request for `/api/snack` and compare the name and price in the **200** response with the row on screen. If the request fails, check the [proxy and CORS settings](#cors-for-vue-and-other-browser-clients).
+
+## AI Studio
+
+AI Studio (**AI 작업실**) is available in **both editions**. The feature is enabled by default when `FEATURE_AI_ASSISTANT` is unset. A working chat also needs an Ollama server and a model installed on that server.
+
+1. An administrator opens **Settings → Features → AI Studio** (설정 → 기능 관리 → AI 작업실).
+2. Set the Ollama base URL and model. The defaults are `http://127.0.0.1:11434` and `gemma4:e2b`. The loopback address refers to the computer running Aidot Express. Select an installed model and use a trusted HTTPS endpoint for a remote service.
+3. Check the connection, confirm model availability and save. Open **Channel → AI Studio** with an eligible console account. An ordinary API account cannot open the workspace. Operations-only accounts are restricted to security screens.
+4. Try “Suggest an HTTP method and path for listing books.” A possible answer is `GET /books`. General chat returns text. It does not create a controller or change database records.
+
+If the menu is missing, check your role and the feature switch. Set `FEATURE_AI_ASSISTANT=false` to disable the menu and chat API. If the menu opens but chat fails, check the server address, TLS trust and model availability. Prompts go to the configured model server. Use synthetic examples and keep credentials and patient data out of prompts.
+
+**Enterprise Full · 미들웨어** — Use the simulator to practice exchanging messages with another system. The assistant can help you prepare message fields and examples. Access requires an Enterprise license, an authorized administrator and a development environment or approved sandbox. Enable the simulated middleware endpoint and test APIs separately.
+
+## Database and administrator setup
+
+On a new installation choose SQLite for a local exercise, an existing MariaDB server or the Docker workflow where supported. See [server installation](docs/SERVER_INSTALL.md) for the prerequisites. Keep existing database settings when upgrading.
+
+For passkeys, first configure the mandatory identity profile, MFA enrollment and a trusted HTTPS origin. Register a passkey using a compatible device and test recovery before enforcing access for operators. A passkey is bound to the relying party. Changing the client-facing hostname during failover can prevent sign-in.
+
+The license verifier supports ML-DSA-65 and policies for migrating existing Ed25519 licenses. Updating the program does not issue a new license, replace your trust keys or enroll an authenticator.
+
+## Enterprise edition
+
+Enterprise Full adds remote support, column encryption, application backup and restore, and high availability. Test database backups separately from exported application files.
+
+### Middleware (미들웨어)
+
+A middleware server connects the application to another business system. Define a request and response template, map the fields and test the exchange against the simulator. A connection pool lets the application reuse established connections. For example, a department lookup can send a department code and display the returned name. Validate the mapping with synthetic records before connecting to a live system.
+
+### Enterprise high availability
+
+The Full deployment kit includes **aidot-gateway**, a monitored TCP gateway for each application host. The **aidot-l4** software load balancer can serve a shared address using two Node.js workers or HAProxy on Linux. Clients should reconnect after a failure and check whether a write was committed before submitting it again. A single shared host still needs protection against host failure.
+
+**Aidot Monitor** (`aidot-monitor`) runs on an operator's PC. Its console and wallboard compare node reports with independent HTTPS checks from the client network. They show application and gateway health, database connectivity and replication status, middleware checks and security signals. Email and SMS delivery are opt-in.
+
+A two-node site runs an application and a MariaDB instance on **each** computer. A witness coordinates automatic takeover and prevents conflicting ownership. Use a manual takeover procedure when there is no witness. Keep backups independent from both nodes.
+
+| Application mode | Which application accepts new work? | Which database accepts writes? |
+|---|---|---|
+| `active-standby` (default) | One ready application. The second waits to take over. | One writer. The second database follows its changes. |
+| `active-active` | Both ready applications can serve requests. One leader handles singleton work such as queue consumption. | Both applications use the same writer. Replication continues to the other database. |
+
+**Choose a client connection path**
+
+```mermaid
+flowchart LR
+    C[Client] -->|With L4| L[Shared service address]
+    C -->|Without L4| F1[TCP gateway on A]
+    C -->|Without L4| F2[TCP gateway on B]
+    L --> A[App A]
+    L --> B[App B]
+    F1 --> A
+    F1 --> B
+    F2 --> A
+    F2 --> B
+    A --> W[(Current writer)]
+    B --> W
+    W -->|Replication| R[(Read-only replica)]
+```
+
+The arrows show possible paths. Readiness and the selected application mode determine which paths accept new connections.
+
+- **With L4**, clients keep a single service address. Send new connections only to applications that return HTTP 200 from `GET /health/ready`. An open TCP port alone cannot confirm the active role.
+- **Without L4**, run one `aidot-gateway` process per computer. Each TCP gateway checks both apps. Configure a failover-aware client with both gateway addresses and a shared TLS service name. Bound the connection attempts and the total wait. If the first entry point fails, open a new connection to the other. The Full workbook includes a Node.js client and a browser example with a local bridge.
+- **During a switch**, existing TCP or WebSocket sessions must reconnect. If a write times out, look up its business identifier before retrying. Blindly repeating a POST can create duplicates.
+
+**How A catches up after B takes over**
+
+An application failure alone can leave the current database writer in place. If the writer also fails, confirm exclusive ownership before promoting B. Bring A's database back read-only. In a managed return mode, A follows B and replays the transactions it missed using MariaDB transaction IDs (GTIDs). An operator normally does not have to copy individual rows.
+
+| `returnMode` | When does A resume the writer role? |
+|---|---|
+| `manual` (default) | An operator verifies replication, sets the direction and approves the planned switch. |
+| `automatic` | After A is ready and caught up, B stops accepting writes. A applies the last transactions, becomes the writer and B follows A. |
+| `on-stop` | B stays active while A catches up. Once readiness and replication are confirmed, gracefully stop the B application. Keep its database monitor running to coordinate the final handoff. |
+
+If both nodes have independent writes, the last GTIDs conflict or a replication thread has stopped, pause and investigate. Do not force a writable role or discard one side's changes. Recovery depends on available replication logs and a consistent history. A successful health check alone cannot guarantee zero data loss.
+
+The optional hybrid TLS link protects a separate replication transport. Verify its negotiated key exchange in each direction before relying on it. Ordinary database TLS and the web console's HTTPS settings do not establish that the replication link uses a hybrid group.
+
+**Full documentation** · Open `docs/실습-2PC-20261218/README.md` for the two-node lab, `ha-return-guide.md` in the same directory for return checks, and `docs/ADMIN-PASSKEY-20261218.md` for MFA. The integrated Korean workbook also includes the first sign-in, client examples and two-PC exercises.
+
+**Contact** · mike.jung.global@gmail.com
 
 ---
 
 ## CORS for Vue and other browser clients
+
+<details>
+<summary>Configure trusted origins, Vite proxy behavior and preflight checks</summary>
 
 The examples below use local HTTP development addresses. For HTTPS, use your configured scheme, host and port in both the browser and the server configuration.
 
@@ -204,7 +277,7 @@ CORS_ORIGIN=http://localhost:5173,http://127.0.0.1:5173
 ```
 
 Use the **frontend origin**: scheme, hostname and port. Do not put the API
-server address or a path such as `/api/game` in this setting. `localhost` and
+server address or a path such as `/api/snack` in this setting. `localhost` and
 `127.0.0.1` are distinct origins, as are HTTP and HTTPS. For production, list
 the exact trusted frontend origins, for example `https://app.example.com`.
 
@@ -219,9 +292,6 @@ has the following result:
 | `http://127.0.0.1:5173` only | Rejected; this does not match `localhost` |
 | `http://localhost:5173` | Allowed; normal routing and authentication still apply |
 
-Exact-origin checks were introduced in 1.43.0. Since 1.44.1, legacy `*`
-settings let the server start but do not grant access to arbitrary origins.
-
 **Check which configuration is active, then restart.** A `.env` file is not
 required if `CORS_ORIGIN` is supplied through the process environment. However,
 this project's `.env` loader overrides an existing environment variable when
@@ -232,8 +302,8 @@ Restart the complete server, supervisor, Electron app or service after changing
 the setting. Controller/service hot reload does not reload the CORS allowlist.
 
 **Vue / Vite proxy behavior.** To use a Vite `/api` proxy, call relative URLs
-such as `axios.get('/api/game')`. A call to
-`http://localhost:7901/api/game` goes directly to the backend and bypasses that
+such as `axios.get('/api/snack')`. A call to
+`http://localhost:7901/api/snack` goes directly to the backend and bypasses that
 proxy. Also, `changeOrigin: true` changes the upstream Host header; it does not
 by itself rewrite the HTTP Origin header. The supplied sample/generated proxy
 configuration can therefore pass a GET without Origin while a POST carrying
@@ -247,8 +317,8 @@ its own reverse proxy or an explicitly allowed frontend origin.
 request (on Windows PowerShell, use `curl.exe` instead of `curl`):
 
 ```bash
-curl -i "http://localhost:7901/api/game" -H "Origin: http://localhost:5173"
-curl -i -X OPTIONS "http://localhost:7901/api/game" -H "Origin: http://localhost:5173" -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: content-type,authorization"
+curl -i "http://localhost:7901/api/snack" -H "Origin: http://localhost:5173"
+curl -i -X OPTIONS "http://localhost:7901/api/snack" -H "Origin: http://localhost:5173" -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: content-type,authorization"
 ```
 
 An allowed preflight normally returns `204` with these headers:
@@ -265,11 +335,11 @@ cookie-based cross-origin authentication, also enable `withCredentials: true`
 in Axios or `credentials: 'include'` in fetch and configure the cookie settings
 for the deployment. See [Security operations](docs/SECURITY_OPERATIONS.md).
 
----
+</details>
 
 ## Controller and service loading failures
 
-From 1.45.11, failed controller/service loads leave unrelated APIs running. A failed
+Failed controller/service loads leave unrelated APIs running. A failed
 controller reload keeps its previous router; failed service imports discard staged
 DI registrations. Replacements of already-used services validate their constructors
 before switching. Console edits also restore the previous source and metadata when
@@ -302,7 +372,7 @@ admin-client/         the console (Vue 3)
 docs/                 operation, upgrade and licensing guides
 ```
 
-The source includes a sample workspace. Keep your existing `workspace/` and active `.env` when upgrading. Review the sample data separately before applying changes.
+The source includes a sample workspace. Keep your existing `workspace/` and active `.env` when upgrading. Review the sample data separately before applying changes. Back up the database, active configuration, workspace and certificates together. See the [upgrade guide](docs/UPGRADE.md).
 
 ---
 
@@ -343,77 +413,6 @@ does not replace browser, database or installer testing. See
 
 ---
 
-## Enterprise edition
-
-Enterprise Full adds remote support, column encryption, application backup and restore, and high availability. Test database backups separately from exported application files.
-
-### Middleware (미들웨어)
-
-A middleware server connects the application to another business system. Define a request and response template, map the fields and test the exchange against the simulator. A connection pool lets the application reuse established connections. For example, a department lookup can send a department code and display the returned name. Validate the mapping with synthetic records before connecting to a live system.
-
-### Enterprise high availability
-
-The Full deployment kit includes **aidot-gateway**, a monitored TCP gateway for each application host. A separate software L4 can also serve a shared address using two workers or HAProxy. Clients should reconnect after a failure and check whether a write was committed before submitting it again. A single shared host still needs protection against host failure.
-
-**Aidot Monitor** runs on an operator's PC. Its console and wallboard compare node reports with independent HTTPS checks from the client network. They show application and gateway health, database connectivity and replication status, middleware checks and security signals. Email and SMS delivery are opt-in.
-
-A two-node site runs an application and a MariaDB instance on **each** computer. A witness coordinates automatic takeover and prevents conflicting ownership. Use a manual takeover procedure when there is no witness. Keep backups independent from both nodes.
-
-| Application mode | Which application accepts new work? | Which database accepts writes? |
-|---|---|---|
-| `active-standby` (default) | One ready application. The second waits to take over. | One writer. The second database follows its changes. |
-| `active-active` | Both ready applications can serve requests. One leader handles singleton work such as queue consumption. | Both applications use the same writer. Replication continues to the other database. |
-
-**Choose a client connection path**
-
-```mermaid
-flowchart LR
-    C[Client] -->|With L4| L[Shared service address]
-    C -->|Without L4| F1[Front end on A]
-    C -->|Without L4| F2[Front end on B]
-    L --> A[App A]
-    L --> B[App B]
-    F1 --> A
-    F1 --> B
-    F2 --> A
-    F2 --> B
-    A --> W[(Current writer)]
-    B --> W
-    W -->|Replication| R[(Read-only replica)]
-```
-
-The arrows show possible paths. Readiness and the selected application mode determine which paths accept new connections.
-
-- **With L4**, clients keep a single service address. Send new connections only to applications that return HTTP 200 from `GET /health/ready`. An open TCP port alone cannot confirm the active role.
-- **Without L4**, run one front-end process per computer. Each front end checks both apps. Configure a failover-aware client with both front-end addresses and a shared TLS service name. Bound the connection attempts and the total wait. If the first entry point fails, open a new connection to the other. The Full workbook includes a Node.js client and a browser example with a local bridge.
-- **During a switch**, existing TCP or WebSocket sessions must reconnect. If a write times out, look up its business identifier before retrying. Blindly repeating a POST can create duplicates.
-
-**Example: A fails, B accepts changes, then A returns**
-
-An application failure alone can leave the current database writer in place. If the writer also fails, confirm exclusive ownership before promoting B. Bring A's database back read-only. In a managed return mode, A follows B and replays the transactions it missed using MariaDB transaction IDs (GTIDs). An operator normally does not have to copy individual rows.
-
-| `returnMode` | When does A resume the writer role? |
-|---|---|
-| `manual` (default) | An operator verifies replication, sets the direction and approves the planned switch. |
-| `automatic` | After A is ready and caught up, B stops accepting writes. A applies the last transactions, becomes the writer and B follows A. |
-| `on-stop` | B stays active while A catches up. Once readiness and replication are confirmed, gracefully stop the B application. Keep its database monitor running to coordinate the final handoff. |
-
-If both nodes have independent writes, the last GTIDs conflict or a replication thread has stopped, pause and investigate. Do not force a writable role or discard one side's changes. Recovery depends on available replication logs and a consistent history. A successful health check alone cannot guarantee zero data loss.
-
-The optional hybrid TLS link protects a separate replication transport. Verify its negotiated key exchange in each direction before relying on it. Ordinary database TLS and the web console's HTTPS settings do not establish that the replication link uses a hybrid group.
-
-**Full documentation** · Open `docs/실습-2PC-20261218/README.md` for the two-node lab, `ha-return-guide.md` in the same directory for return checks, and `docs/ADMIN-PASSKEY-20261218.md` for MFA. The integrated Korean workbook covers first login on pages 41–42 and the two-PC lab on pages 439–452.
-
-**Contact** · mike.jung.global@gmail.com
-
----
-
-## License
-
-See [LICENSE](LICENSE), [NOTICE](NOTICE) and the [licensing guide](docs/LICENSING.md) for the Apache 2.0 terms, notices and trademark information.
-
-© 2026 Aidot Link Co., Ltd.
-
 ## HTTPS
 
 Configure HTTPS from **Settings > HTTPS / Certificates** or generate a private certificate with `npm run https:cert -- --hosts localhost,127.0.0.1,::1 --apply`. Restart the complete app/service and trust the CA in browser clients. See [HTTPS setup and operations](docs/HTTPS.md).
@@ -422,3 +421,8 @@ Configure HTTPS from **Settings > HTTPS / Certificates** or generate a private c
 
 Build a standalone Node.js service with `npm run dist:server:win` or `npm run dist:server:linux`. See [server installation](docs/SERVER_INSTALL.md) for HTTPS, WinSW, standalone NSIS, systemd and upgrade procedures. Desktop commands remain available.
 
+## License
+
+See [LICENSE](LICENSE), [NOTICE](NOTICE) and the [licensing guide](docs/LICENSING.md) for the Apache 2.0 terms, notices and trademark information.
+
+© 2026 Aidot Link Co., Ltd.
