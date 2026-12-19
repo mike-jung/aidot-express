@@ -111,7 +111,7 @@ const effectiveColumns = computed(() => {
   const first = effectiveRows.value[0];
   if (!first || typeof first !== 'object') return [];
   return Object.keys(first)
-    .filter((k) => typeof first[k] !== 'object')
+    .filter((k) => first[k] == null || typeof first[k] !== 'object')
     .slice(0, 6)
     .map((k) => ({ name: k, label: k }));
 });
@@ -322,6 +322,8 @@ const props = defineProps({
   totalPages: { type: Number, default: 1 },
   total: { type: Number, default: 0 },
   defaultPerPage: { type: Number, default: 10 },
+  realtime: { type: Boolean, default: false },
+  realtimeConnected: { type: Boolean, default: false },
   loading: { type: Boolean, default: false },
   error: { type: String, default: '' },
   rowClickable: { type: Boolean, default: false },
@@ -333,7 +335,7 @@ const effectiveColumns = computed(() => {
   const first = (props.rows || [])[0];
   if (!first || typeof first !== 'object') return [];
   return Object.keys(first)
-    .filter((k) => typeof first[k] !== 'object')
+    .filter((k) => first[k] == null || typeof first[k] !== 'object')
     .slice(0, 6)
     .map((k) => ({ name: k, label: k }));
 });
@@ -384,9 +386,12 @@ const formatCell = (v) => {
 
 <template>
   <div class="card h-100">
-    <div v-if="title" class="card-header d-flex align-items-center">
+    <div v-if="title || realtime" class="card-header d-flex align-items-center flex-wrap">
       <h3 class="card-title fs-6 fw-bold mb-0">{{ title }}</h3>
-      <span v-if="total > 0" class="badge bg-secondary ms-2">${S.totalCount.replace("{n}", "")}{{ total }}</span>
+      <span v-if="!error && (!loading || total > 0)" class="badge bg-secondary ms-2">${S.totalCount.replace('{n}', '{{ total }}')}</span>
+      <span v-if="realtime" role="status" class="badge ms-2" :class="realtimeConnected ? 'bg-success' : 'bg-secondary'">
+        {{ realtimeConnected ? '${S.live}' : '${S.disconnected}' }}
+      </span>
       <span v-if="totalPages > 1" class="text-muted small ms-auto">{{ page }} / {{ totalPages }}</span>
     </div>
     <div class="card-body p-0">

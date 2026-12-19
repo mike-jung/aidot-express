@@ -7,7 +7,7 @@ import { camel, escapeAttr } from './helpers.js';
 import { deriveAutoVars } from './deriveAutoVars.js';
 import { columnClasses } from './responsiveLayout.js';
 import { genApiClient, genTransportFiles } from './commonGen.js';
-import { transportEnv, transportProxy, transportReadme } from './transportGen.js';
+import { defaultProxyTarget, transportEnv, transportProxy, transportReadme } from './transportGen.js';
 import { reactData, reactExpressions } from './reactData.js';
 import { reactComponents, reactForms } from './reactComponents.js';
 import { hasFileTransfer, withTransferLabels, transferProxy, transferHelp, transferModuleFor, transferReact } from '../widget-templates/fileTransfer.js';
@@ -150,7 +150,7 @@ export default function AppRoutes() {
 
 function environment(project) {
   const config = project.config || {};
-  let target = config.apiTransport === 'bxp' ? 'https://127.0.0.1:7901' : 'http://localhost:7901';
+  let target = defaultProxyTarget(project);
   let base = '/api';
   const url = String(config.apiBaseUrl || '').trim();
   if (url) {

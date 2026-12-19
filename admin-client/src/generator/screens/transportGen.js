@@ -124,3 +124,14 @@ CORS_ORIGIN=http://127.0.0.1:5173
    등록·수정 요청이 실패하면 서버의 저장 여부를 먼저 확인하세요.
 `);
 }
+
+// A local HTTPS console is also the API server. Carry its origin into the
+// downloaded project without copying credentials, paths or remote hosts.
+export function defaultProxyTarget(project) {
+  if (needsBxpSdk(project)) return 'https://127.0.0.1:7901';
+  const origin = globalThis.location?.origin;
+  if (typeof origin === 'string' && /^https:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(origin)) {
+    try { return new URL(origin).origin; } catch { /* use the standalone default */ }
+  }
+  return 'http://localhost:7901';
+}

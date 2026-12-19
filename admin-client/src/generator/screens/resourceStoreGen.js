@@ -92,8 +92,9 @@ export const use${pascal(key)}Store = defineStore('${storeKey}', () => {
     query.value = {
       ...query.value,
       ...options,
-      page: options.page ?? (changesFilter ? 1 : page.value),
-      perPage: options.perPage ?? perPage.value,
+      // 쪽을 바꾸는 도중에 알림이 와도 마지막으로 요청한 쪽을 유지한다.
+      page: options.page ?? (changesFilter ? 1 : query.value.page ?? page.value),
+      perPage: options.perPage ?? query.value.perPage ?? perPage.value,
     };
     lastRead = 'list';
 
@@ -118,15 +119,24 @@ export const use${pascal(key)}Store = defineStore('${storeKey}', () => {
 
       const meta = Array.isArray(data) ? body : data;
 
+      const count = Math.max(0, Number(meta?.total ?? list.length) || 0);
+      const size = Math.max(1, Number(meta?.perPage ?? query.value.perPage) || 10);
+      const pages = Math.max(1, Number(meta?.totalPages) || Math.ceil(count / size));
+      const requested = Math.max(1, Number(query.value.page) || 1);
+
+      // 마지막 쪽의 모든 행이 삭제됐다면 남아 있는 마지막 쪽을 다시 읽는다.
+      if (!list.length && count > 0 && requested > pages) {
+        return fetchList({ page: pages, perPage: size });
+      }
+
       rows.value = list;
       currentItem.value = list[0] ?? null;
-      total.value = Math.max(0, Number(meta?.total ?? list.length) || 0);
-      page.value = Math.max(1, Number(meta?.page ?? query.value.page) || 1);
-      perPage.value = Math.max(1, Number(meta?.perPage ?? query.value.perPage) || 10);
-      totalPages.value = Math.max(
-        1,
-        Number(meta?.totalPages) || Math.ceil(total.value / perPage.value),
-      );
+      total.value = count;
+      perPage.value = size;
+      totalPages.value = pages;
+      page.value = Math.min(pages, Math.max(1, Number(meta?.page) || requested));
+      query.value.page = page.value;
+      query.value.perPage = size;
 
       return list;
     } catch (cause) {
@@ -232,24 +242,36 @@ ${hasRealtime ? `
         withCredentials: true,
       });
 
-      eventSource.addEventListener('change', () => {
-        if (refreshTimer) {
+      const stream = eventSource;
+      let reconnecting = false;
+
+      function queueRefresh() {
+        if (eventSource !== stream || refreshTimer) {
           return;
         }
 
         // 짧은 시간에 여러 알림이 도착하면 한 번만 조회한다.
         refreshTimer = setTimeout(() => {
           refreshTimer = null;
-          refresh();
+          if (eventSource === stream) refresh();
         }, 250);
-      });
+      }
 
-      eventSource.onopen = () => {
+      stream.addEventListener('change', queueRefresh);
+      stream.onopen = () => {
+        if (eventSource !== stream) return;
         realtimeConnected.value = true;
+        // 최초 조회는 화면에서 한다. 재연결 때만 놓친 변경을 한 번 확인한다.
+        if (reconnecting) {
+          reconnecting = false;
+          queueRefresh();
+        }
       };
 
-      eventSource.onerror = () => {
+      stream.onerror = () => {
+        if (eventSource !== stream) return;
         realtimeConnected.value = false;
+        reconnecting = true;
       };
     } catch (cause) {
       error.value = errorMessage(cause);
