@@ -239,3 +239,21 @@ test('the one-command entry starts offline over verified HTTPS and applies core 
     assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'eicu_bed_event'").get(), undefined);
   } finally { db.close(); }
 });
+
+test('first local terminal proposes an available port pair only if the default is occupied',async t=>{
+  const {firstRunPorts}=await import('../scripts/server/run.mjs');
+  const dataDir=fs.mkdtempSync(path.join(os.tmpdir(),'aidot-port-'));
+  t.after(()=>fs.rmSync(dataDir,{recursive:true,force:true}));
+  const options={interactive:true,available:async port=>![7902,7903].includes(port),
+    confirm:async (main,ctrl)=>main===7905&&ctrl===7906};
+  assert.deepEqual(await firstRunPorts({},dataDir,options),{port:'7905','control-port':'7906'});
+  await assert.rejects(firstRunPorts({},dataDir,{...options,confirm:async()=>false}),/취소/);
+  assert.deepEqual(fs.readdirSync(dataDir),[]);
+  await assert.rejects(firstRunPorts({},dataDir,{...options,available:async()=>false}),/--control-port/);
+  assert.deepEqual(await firstRunPorts({},dataDir,{...options,available:async()=>true}),{});
+  for(const values of [{port:'8080'},{'control-port':'9011'},{'prepare-only':true},{bind:'0.0.0.0'},{'db-config':'config.json'}])
+    assert.deepEqual(await firstRunPorts(values,dataDir,options),{});
+  assert.deepEqual(await firstRunPorts({},dataDir,{...options,interactive:false}),{});
+  fs.writeFileSync(path.join(dataDir,'.env'),'PORT=7901');
+  assert.deepEqual(await firstRunPorts({},dataDir,options),{});
+});

@@ -74,7 +74,10 @@ export async function initializeJobs(){
    persistence=true;
    return;
   }
-  await db.execute('CREATE TABLE IF NOT EXISTS aidot_job_runs (run_id VARCHAR(64) PRIMARY KEY,job_id VARCHAR(100) NOT NULL,started_at VARCHAR(32) NOT NULL,status VARCHAR(32) NOT NULL,data TEXT NOT NULL)',{});
+  // Reusing a provisioned MariaDB schema should only require normal DML.
+  const provisioned=db.currentAdapter()==='mariadb' &&
+    (await db.execute("SELECT 1 AS present FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='aidot_job_runs' AND table_type='BASE TABLE'",{})).rows?.length;
+  if(!provisioned)await db.execute('CREATE TABLE IF NOT EXISTS aidot_job_runs (run_id VARCHAR(64) PRIMARY KEY,job_id VARCHAR(100) NOT NULL,started_at VARCHAR(32) NOT NULL,status VARCHAR(32) NOT NULL,data TEXT NOT NULL)',{});
   const old=await db.execute("SELECT run_id,data FROM aidot_job_runs WHERE status='RUNNING'",{});
   for(const row of old.rows||[]){try{const r=JSON.parse(row.data);r.status='INTERRUPTED';r.finishedAt=null;r.errorCode='PROCESS_RESTARTED';await db.execute('UPDATE aidot_job_runs SET status=:status,data=:data WHERE run_id=:id',{status:r.status,data:JSON.stringify(r),id:row.run_id});}catch{}}
   await db.execute('DELETE FROM aidot_job_runs WHERE started_at < :cutoff',{cutoff:new Date(Date.now()-3*86400000).toISOString()});

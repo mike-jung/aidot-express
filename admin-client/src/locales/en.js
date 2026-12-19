@@ -1641,7 +1641,7 @@ export default {
     oa_summary: '{routes} routes · {tags} tags',
     set_adminRole: 'Administrator',
     set_userRole: 'User',
-    set_eaiHint: 'Turning this on shows the EAI menus: create controller, edit templates and the abbreviation dictionary. Controllers you already created keep working regardless.',
+    set_eaiHint: 'Enable EAI controller generation, template editing, the abbreviation dictionary and the generator API. Turning this off leaves existing business controllers running.',
     ha_restartHint: 'Changes apply after a restart — the agent reads its settings when it starts.',
     api_calls: '{n} calls',
     api_favorites: '{n} favorites',

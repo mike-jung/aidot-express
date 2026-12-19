@@ -29,9 +29,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RUNNER = fs.readFileSync(path.join(ROOT, 'src/database/migrationRunner.js'), 'utf8');
 
 test('★ 기록이 있어도 테이블이 없으면 다시 적용한다', () => {
-  assert.match(RUNNER, /async function missingTablesOf\(absPath, adapter\)/);
+  assert.match(RUNNER, /async function missingTablesOf\(absPath, adapter, target\)/);
   // 건너뛰기 전에 확인해야 한다
-  assert.match(RUNNER, /const missing = await missingTablesOf\(absPath, adapter\);/);
+  assert.match(RUNNER, /const missing = await missingTablesOf\(absPath, adapter, target\);/);
   assert.match(RUNNER, /if \(!missing\.length\) \{ skipCount\+\+; continue; \}/);
 });
 

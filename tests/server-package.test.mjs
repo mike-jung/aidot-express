@@ -16,14 +16,35 @@ test('both server editions exclude desktop code, authoring assets, local state a
   for(const edition of JSON.parse(fs.readFileSync(path.join(root,'package.json'))).aidotEdition==='public'?['public']:['public','full']) {
     const files=selectFiles(root,edition);
     assert.ok(files.some(e=>e.destination==='scripts/server/run.mjs'));
+    assert.ok(files.some(e=>e.destination==='src/database/migrationCatalog.js'));
     assert.ok(files.some(e=>e.destination==='admin-client/dist/index.html'));
     assert.equal(files.some(e=>/^(electron|docs|tests)\//.test(e.destination)||/APPLY-PATCH|\.key$|\.env$/.test(e.destination)),false);
+    assert.deepEqual(files.filter(f => f.destination === 'build-info.json'),
+      edition === 'full' ? [{ source: 'build-info.json', destination: 'build-info.json' }] : []);
     if(edition==='public') {
       assert.equal(files.some(e=>/^mci-server\//.test(e.destination)),false);
       assert.ok(files.filter(e=>e.destination.startsWith('src/core/ha/')).every(e=>e.source.startsWith('stubs/')));
     }
   }
 });
+test('Full server packages reject missing or mismatched build metadata', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidot-build-info-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const assets = path.join(dir, 'admin-client/dist');
+  fs.mkdirSync(assets, { recursive: true });
+  const pkg = { name: 'aidot-fixture', version: '2.0.0' };
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify(pkg));
+  fs.writeFileSync(path.join(assets, 'aidot-edition.json'), JSON.stringify({ edition: 'full', version: pkg.version }));
+  const select = () => selectFiles(dir, 'full', 'win32');
+  assert.throws(select, /build-info\.json/);
+  const info = { channel: 'release', builtAt: new Date().toISOString(), artifact: 'aidot-fixture-2.0.0-full.zip' };
+  const write = version => fs.writeFileSync(path.join(dir, 'build-info.json'), JSON.stringify({ ...info, version }));
+  write('1.9.9');
+  assert.throws(select, /version:sync/);
+  write(pkg.version);
+  assert.equal(select().filter(f => f.destination === 'build-info.json').length, 1);
+});
+
 test('service initialization requires an isolated directory and preserves existing contents', async () => {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'aidot-service-config-'));
   try {

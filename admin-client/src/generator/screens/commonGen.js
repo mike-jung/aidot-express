@@ -1,3 +1,4 @@
+import { PAGE_ROWS_CODE } from '../pageRows.js';
 import { transportClient } from './transportGen.js';
 export { genTransportFiles, needsBxpSdk } from './transportGen.js';
 
@@ -76,9 +77,9 @@ ${transport.preventReplay}    const isAuthRequest = /(?:^|\/)auth(?:\/|$)/.test(
 );
 
 export default api;
-
+${PAGE_ROWS_CODE}
 // 응답 처리: aidot-express의 { code, data } 등을 벗기고 일반 응답은 그대로 돌려준다.
-export function unwrapResponse(response) {
+export function unwrapResponse(response, { paged = false } = {}) {
   const body = response.data;
 
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -89,7 +90,8 @@ export function unwrapResponse(response) {
     'code' in body || 'header' in body || 'message' in body || Object.keys(body).length === 1
   );
 
-  return isEnvelope ? body.data : body;
+  if (!isEnvelope) return body;
+  return paged ? pageRows(body.data, body.header) : body.data;
 }
 
 export function errorMessage(error) {

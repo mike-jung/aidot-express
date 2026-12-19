@@ -7,7 +7,7 @@ import BxpScopeEditor from './BxpScopeEditor.vue';
 const props=defineProps({focusKey:String});
 const emit=defineEmits(['saved','ai-tools']);
 const flags=useUiFlagsStore();
-const {locale}=useI18n();
+const {locale,t}=useI18n();
 const tr=(ko,en)=>locale.value==='ko'?ko:en;
 const toggles=ref([]), loading=ref(true), busy=ref(''), error=ref(''), feedback=ref('');
 const pending=ref([]), models=ref([]), connection=ref({url:'',model:''}), original=ref('');
@@ -98,6 +98,7 @@ onMounted(init);
             <small v-if="pending.includes(item.key)" class="waiting">{{tr('재시작 대기','Restart pending')}}</small>
             <small v-else-if="item.restart" class="on-restart">{{tr('재시작 필요','Restart needed')}}</small>
             <span v-if="item.key==='bxp'">{{tr('대상 API를 호출하려면 클라이언트에 BXP 어댑터가 필요합니다.','Calls to covered APIs require a BXP client adapter.')}}</span>
+            <span v-else-if="item.noteKey">{{t('designer.' + item.noteKey)}}</span>
             <span v-else>{{tr(item.description,item.env)}}</span>
           </label>
           <div class="form-check form-switch m-0">

@@ -10,7 +10,7 @@ import { genApiClient, genTransportFiles } from './commonGen.js';
 import { transportEnv, transportProxy, transportReadme } from './transportGen.js';
 import { reactData, reactExpressions } from './reactData.js';
 import { reactComponents, reactForms } from './reactComponents.js';
-import { hasFileTransfer, transferProxy, transferHelp, transferModule, transferReact } from '../widget-templates/fileTransfer.js';
+import { hasFileTransfer, withTransferLabels, transferProxy, transferHelp, transferModuleFor, transferReact } from '../widget-templates/fileTransfer.js';
 import { reactLayout, reactAuth, reactStyles } from './reactLayout.js';
 
 const file = (path, content, source = 'scaffold') => ({ path, content, source });
@@ -230,11 +230,12 @@ Custom calculations support read-only expressions, not arbitrary JavaScript.
 화면별 배치와 입력 항목은 src/views에 있다. src/hooks/useScreen.js가 조회와 저장을 담당한다.
 사용자 변수와 함수는 값 읽기, 산술·비교, 배열 필터·집계와 단일 return 식을 지원한다.
 임의의 JavaScript 실행은 허용하지 않는다. 복잡한 로직은 React 코드로 직접 작성한다.
-`) + transportReadme(project, lang) + transferHelp(project);
+`) + transportReadme(project, lang) + transferHelp(project, lang);
 }
 
 export function generateReactProject(project, lang = 'ko') {
   if (!project) throw new Error('프로젝트가 필요합니다.');
+  project = withTransferLabels(project, lang);
   const screens = screensOf(project);
   const resources = new Map();
   collectEndpointResources(screens, resources);
@@ -301,7 +302,7 @@ export const t = (ko, en) => ${english ? 'en' : 'ko'};
       : "const FileTransferWidget = null;\n") + reactComponents, 'widget'),
     ...(hasFileTransfer(project)?[
       file('src/components/FileTransferWidget.jsx',transferReact,'widget'),
-      file('src/api/imageTransfer.js',transferModule,'common'),
+      file('src/api/imageTransfer.js',transferModuleFor(lang),'common'),
     ]:[]),
     file('src/components/Fields.jsx', reactForms, 'widget'),
     file('src/hooks/useScreen.js', reactData, 'store'),

@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { databaseReadOnly, databaseTls, verifiedDatabaseTls } from '../../src/security/profile.js';
 import protection from '../../src/core/httpsConfig.cjs';
 import dotenv from 'dotenv';
+import {builtInDirs,migrationFiles,planMariaMigrations} from '../../src/database/migrationCatalog.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 export const BUSINESS_SCHEMA='aidot-app';
@@ -105,12 +106,39 @@ function readCa(file){
     return blocks.map(b=>new X509Certificate(b).toString()).join('\n');
   }catch{fail('CA 파일은 공개 인증서만 담은 PEM 파일을 선택하세요.');}
 }
+// Bind terminal consent to this in-memory plan. A JSON file cannot forge it.
+const approvals = new WeakMap();
+
 export async function probeDatabase(profile, connect, ca, {preview=false}={}) {
-  return checkServer(profile,connect,ca,null,preview);
+  return checkServer(profile,connect,ca,null,{preview});
 }
-async function checkServer(profile, connect, ca, setupLog, preview=false) {
+
+// This path is read-only, including when either schema does not yet exist.
+export async function inspectDatabase(input, connect) {
+  const p=normalizeDatabasePlan(input,{probeOnly:true});
+  if (p.mode!=='existing') fail('기존 MariaDB 또는 MySQL 연결 정보를 입력하세요.');
+  return checkServer(p,connect,p.caFile?readCa(p.caFile):undefined,null,{review:true});
+}
+
+async function migrationReview(db) {
+  const files=migrationFiles(builtInDirs,root,'mariadb','none');
+  if(!files.some(f=>f.fileName==='001_init_auth.sql')||!files.some(f=>f.fileName==='001_init_admin.sql'))
+    fail('기본 마이그레이션 파일을 찾을 수 없습니다. 설치 파일을 확인하세요.');
+  const rows=await db.query('SELECT file_name FROM schema_migrations');
+  const applied=new Set(rows.map(r=>r.file_name));
+  const plans=await planMariaMigrations(files,applied,sql=>db.query(sql));
+  const changes=[...plans.values()].filter(p=>p.pending).map(p=>({
+    file:p.fileName,recorded:p.recorded,missing:p.missing,
+    destructive:p.statements.some(sql=>/\bDROP\s+(COLUMN|INDEX)\b/i.test(sql)),
+    digest:createHash('sha256').update(JSON.stringify(p.statements)).digest('hex')
+  }));
+  return {total:files.length,changes};
+}
+
+async function checkServer(profile, connect, ca, setupLog, {preview=false,review=false,approval}={}) {
   let db;
   let target=profile.database;
+  const reviewing=review||!!approval;
   try {
     let tls;
     if(profile.ssl)tls=verifiedDatabaseTls({db:{host:profile.host,ssl:profile.caFile?{ca:ca||readCa(profile.caFile)}:true}});
@@ -122,57 +150,114 @@ async function checkServer(profile, connect, ca, setupLog, preview=false) {
     async function verify(name){
       const [info]=await db.query('SELECT DATABASE() AS selectedDb, VERSION() AS engine, @@global.read_only AS readOnly');
       if(!info||(name&&info.selectedDb!==name))fail('선택한 DB와 연결 결과가 다릅니다. 이름의 대소문자를 확인하세요.');
-      if(databaseReadOnly(info.readOnly))fail('읽기 전용 DB입니다. 쓰기가 가능한 서버 주소를 입력하세요.');
+      let readOnly;
+      try { readOnly=databaseReadOnly(info.readOnly); }
+      catch { fail('DB의 쓰기 가능 상태(read_only)를 확인하지 못했습니다. DB 버전과 서버 설정을 확인하세요.'); }
+      if(readOnly)fail('읽기 전용 DB입니다. 쓰기가 가능한 서버 주소를 입력하세요.');
       if(tls){
         const rows=await db.query("SHOW SESSION STATUS LIKE 'Ssl_cipher'");
         if(!rows[0]?.Value)fail('DB의 실제 TLS 연결을 확인하지 못했습니다.');
       }
       return info;
     }
-    // Only the first-run path has a setupLog, after normalizeDatabasePlan
-    // has checked agreement and the identifier. Read-only probes cannot write.
-    async function openSchema(name){
+    async function openSchema(name,createMissing=false){
       await close();
       target=name;
-      let created=false;
-      try { db=await create({...options,database:name}); }
-      catch(err){
-        if(err.code!=='ER_BAD_DB_ERROR'||(!setupLog&&!preview))throw err;
+      try {
+        db=await create({...options,database:name});
+        if(createMissing)fail('설정 중 DB가 생겼습니다. 다시 실행해 상태를 확인하세요.');
+      }catch(err){
+        if(err.code!=='ER_BAD_DB_ERROR'||(!setupLog&&!preview&&!reviewing))throw err;
         db=await create(options);
         await verify(null);
-        if(!setupLog)return null;
+        if(!createMissing)return null;
         const result=await db.query('CREATE DATABASE IF NOT EXISTS `'+name+'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-        created=Number(result.affectedRows)>0;
+        if(!Number(result.affectedRows))fail('설정 중 DB가 생겼습니다. 다시 실행해 상태를 확인하세요.');
         await close();
         db=await create({...options,database:name});
+        setupLog('[DB] '+name+' 생성 완료');
       }
-      const info=await verify(name);
-      if(setupLog)setupLog('[DB] '+name+(created?' 생성 완료':' 연결 확인'));
-      return info;
+      return verify(name);
     }
     const info=await openSchema(profile.database);
-    if(!info)return '서버 연결 확인 · DB는 승인 후 생성';
-    const [count]=await db.query("SELECT COUNT(*) AS n, SUM(CASE WHEN table_name='schema_migrations' THEN 1 ELSE 0 END) AS aidot FROM information_schema.tables WHERE table_schema=DATABASE()");
-    if(Number(count.n)>0&&!Number(count.aidot))fail('이미 다른 테이블이 있습니다. 비어 있거나 Aidot Express에서 사용한 전용 DB를 선택하세요.');
-    if(Number(count.n)>0){
-      const [cols]=await db.query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='schema_migrations' AND column_name IN ('file_name','source_path','applied_at','elapsed_ms')");
-      if(Number(cols.n)!==4)fail('다른 시스템의 마이그레이션 테이블입니다. 전용 DB를 선택하세요.');
-      const [known]=await db.query("SELECT COUNT(*) AS n FROM schema_migrations WHERE file_name IN ('001_init_auth.sql','002_fix_users_and_create_refresh.sql')");
-      if(!Number(known.n))fail('기존 Aidot Express 설치 기록을 확인하지 못했습니다. 비어 있는 전용 DB를 선택하세요.');
+    if(!info&&!setupLog&&!reviewing)return '서버 연결 확인 · DB는 승인 후 생성';
+    let system=info?'empty':'missing',migrations=null;
+    if(info){
+      const [count]=await db.query("SELECT COUNT(*) AS n, SUM(CASE WHEN table_name='schema_migrations' AND table_type='BASE TABLE' THEN 1 ELSE 0 END) AS aidot FROM information_schema.tables WHERE table_schema=DATABASE()");
+      if(Number(count.n)>0&&!Number(count.aidot))fail('이미 다른 테이블이 있습니다. 비어 있거나 Aidot Express에서 사용한 전용 DB를 선택하세요.');
+      if(Number(count.n)>0){
+        const [cols]=await db.query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='schema_migrations' AND column_name IN ('file_name','source_path','applied_at','elapsed_ms')");
+        if(Number(cols.n)!==4)fail('다른 시스템의 마이그레이션 테이블입니다. 전용 DB를 선택하세요.');
+        const [known]=await db.query("SELECT COUNT(*) AS n FROM schema_migrations WHERE file_name IN ('001_init_auth.sql','002_fix_users_and_create_refresh.sql')");
+        if(!Number(known.n))fail('기존 Aidot Express 설치 기록을 확인하지 못했습니다. 비어 있는 전용 DB를 선택하세요.');
+        system='aidot';
+        if(reviewing)migrations=await migrationReview(db);
+      }
     }
-    if(setupLog)await openSchema(BUSINESS_SCHEMA);
-    return String(info.engine).match(/^\d+\.\d+\.\d+(?:-MariaDB)?/i)?.[0]||'MariaDB/MySQL';
+    const business=(setupLog||reviewing)?await openSchema(BUSINESS_SCHEMA):null;
+    const summary={host:profile.host,port:profile.port,database:profile.database,system,business:!!business,migrations};
+    if(review)return summary;
+    if(approval&&JSON.stringify(summary)!==JSON.stringify(approval))
+      fail('확인 중 DB 또는 마이그레이션 상태가 변경됐습니다. 다시 시작해 변경 사항을 확인하세요.');
+    let engine=info?.engine;
+    if(setupLog){
+      if(!info){
+        const created=await openSchema(profile.database,true);
+        engine=created.engine;
+      }
+      if(!business)await openSchema(BUSINESS_SCHEMA,true);
+    }
+    return String(engine).match(/^\d+\.\d+\.\d+(?:-MariaDB)?/i)?.[0]||'MariaDB/MySQL';
   }catch(e){
     if(e instanceof DatabaseSetupError)throw e;
     if(e.code==='ER_BAD_DB_ERROR')fail('DB가 없습니다. 이름을 확인한 뒤 최초 설정에서 DB 생성을 승인하세요.');
-    if(['ER_DBACCESS_DENIED_ERROR','ER_SPECIFIC_ACCESS_DENIED_ERROR','ER_TABLEACCESS_DENIED_ERROR'].includes(e.code))
-      fail(target+' 접근 또는 생성 권한이 없습니다. DB 담당자에게 해당 DB 생성과 전용 계정 권한을 요청하세요.');
+    if(['ER_DBACCESS_DENIED_ERROR','ER_SPECIFIC_ACCESS_DENIED_ERROR','ER_TABLEACCESS_DENIED_ERROR','ER_COLUMNACCESS_DENIED_ERROR'].includes(e.code))
+      fail(target+' 접근 또는 생성 권한이 없습니다. 전달받은 DB 계정의 해당 스키마 권한을 확인하세요.');
     if(e.code==='ER_ACCESS_DENIED_ERROR')fail('계정과 비밀번호를 확인하세요.');
     if(profile.ssl&&/CERT|TLS|SSL|ENOENT|ISSUER|SELF_SIGNED|VERIFY/.test(String(e.code)))fail('TLS 인증서, CA 파일과 서버 주소를 확인하세요.');
-    fail('DB 연결 시험 실패. 서버 주소, 포트, 인증서와 전용 DB 접근 권한을 확인하세요.');
+    if(['ECONNREFUSED','ETIMEDOUT','ENOTFOUND','ER_CONNECTION_TIMEOUT'].includes(e.code))fail('DB 서버에 연결할 수 없습니다. 주소, 포트와 DB 서비스 실행 상태를 확인하세요.');
+    const errno=Number.isInteger(e.errno)?' (DB 오류 '+e.errno+')':'';
+    fail(target+' 연결 또는 스키마 확인 실패'+errno+'. DB 접근 권한과 설치 파일을 확인하세요.');
   }finally{if(db)try{await db.end();}catch{db.destroy?.();}}
 }
-export async function askDatabase(mode,defaults={},input=process.stdin,output=process.stdout) {
+
+async function approveExisting(plan,field,output,connect){
+  const state=await inspectDatabase(plan,connect);
+  const {database,system,business,migrations}=state;
+  const confirm=async label=>{
+    if(!/^(y|yes|예)$/i.test(await field(label+' [y/N]')))
+      fail('설정을 취소했습니다. DB와 설정 파일을 변경하지 않았습니다.');
+  };
+  const found=[...(system==='missing'?[]:[database+(system==='empty'?' (비어 있음)':' (Aidot Express)')]),...(business?[BUSINESS_SCHEMA]:[])];
+  if(found.length){
+    output.write('[DB] 기존 스키마가 있습니다. '+found.join(', ')+'\n');
+    await confirm('기존 스키마와 데이터를 그대로 사용할까요?');
+  }
+  const create=[...(system==='missing'?[database]:[]),...(business?[]:[BUSINESS_SCHEMA])];
+  if(create.length)output.write('[DB] 새로 만들 스키마 · '+create.join(', ')+'\n');
+  if(migrations){
+    const {total,changes}=migrations;
+    if(changes.length){
+      output.write('[DB] 기본 마이그레이션 '+total+'건 중 변경이 필요한 파일 '+changes.length+'개\n');
+      for(const c of changes){
+        output.write('  - '+c.file+' ('+(c.recorded?'누락된 구조 복구':'미적용')+')'+(c.missing.length?' · '+c.missing.join(', '):'')+'\n');
+        if(c.destructive)output.write('    주의 · 이전 버전의 열 또는 인덱스를 삭제하는 변경이 포함됩니다.\n');
+      }
+      await confirm('DB를 백업한 뒤 진행하세요. '+(create.length?'없는 스키마를 만들고 ':'')+'서버 기동 시 업그레이드할까요?');
+    }else{
+      output.write('[DB] 기본 마이그레이션 '+total+'건 확인 완료. 변경 사항이 없어 그대로 사용합니다.\n');
+      if(create.length)await confirm('없는 스키마를 만들까요?');
+    }
+  }else{
+    await confirm((create.length?'없는 스키마를 만들고 ':'')+database+'에 초기 테이블을 설치할까요?');
+  }
+  plan.allowMigration=true;
+  approvals.set(plan,state);
+  return plan;
+}
+
+
+export async function askDatabase(mode,defaults={},input=process.stdin,output=process.stdout,connect) {
   if(!input.isTTY||!output.isTTY)fail('대화형 터미널에서 실행하거나 --db-config 설정 파일을 지정하세요.');
   let hide=false;
   const sink=new Writable({write(chunk,enc,next){if(!hide)output.write(chunk);next();}});
@@ -200,9 +285,7 @@ export async function askDatabase(mode,defaults={},input=process.stdin,output=pr
     const user=await field('DB 사용자',defaults.DB_USER||'aidot');
     const password=await field('DB 비밀번호','',true);
     const ca=await field('CA 인증서 파일 경로 (기본 신뢰 저장소는 Enter)');
-    const ok=await field('시스템 DB와 aidot-app이 없으면 만들고 테이블 변경을 적용할까요? [y/N]');
-    if(!/^(y|yes|예)$/i.test(ok))fail('설정을 취소했습니다. DB를 변경하지 않았습니다.');
-    return {mode,host,port,database,user,password,...(ca?{caFile:ca}:{}),allowMigration:true};
+    return await approveExisting({mode,host,port,database,user,password,...(ca?{caFile:ca}:{})},field,output,connect);
   }finally{io.close();}
 }
 export async function getDatabasePlan({database,configFile,env=process.env,interactive=!!(process.stdin.isTTY&&process.stdout.isTTY)}={}) {
@@ -238,7 +321,8 @@ export async function prepareDatabase(input,{dataDir,offline=true,ports=[],log=c
     catch(e){fail((e.safeMessage||'Docker 준비에 실패했습니다. Docker Engine 실행 상태, 이미지, 포트, 전용 볼륨을 확인하세요.'));}
   }
   const ca=p.caFile?readCa(p.caFile):undefined;
-  const version=await checkServer(p,connect,ca,log);
+  const approval=approvals.get(input);
+  const version=await checkServer(p,connect,ca,log,{approval});
   // The service must not depend on files in a user's home directory. Persist
   // exactly the public certificate bytes used for the successful TLS probe.
   if(ca&&dataDir){
@@ -249,7 +333,7 @@ export async function prepareDatabase(input,{dataDir,offline=true,ports=[],log=c
     }else fs.writeFileSync(target,ca,{encoding:'utf8',flag:'wx',mode:0o600});
     p.caFile=target;
   }
-  log('[DB] '+version+' 연결 확인 · '+(p.ssl?'TLS':'로컬')+' · 최초 기동 시 마이그레이션');
+  log('[DB] '+version+' 연결 확인 · '+(p.ssl?'TLS':'로컬')+(approval?.migrations?.changes.length===0?' · 기존 DB 유지':' · 최초 기동 시 마이그레이션'));
   return {DB_TYPE:'mariadb',DB_SETUP_MODE:p.mode,DB_HOST:p.host,DB_PORT:String(p.port),DB_USER:p.user,
     DB_PASSWORD:p.password,DB_DATABASE:p.database,DB_FALLBACK_TO_SQLITE:'false',DB_AUTO_CREATE_DATABASE:'false',
     DB_SSL:String(p.ssl),DB_TLS_CA_FILE:p.caFile||'',DB_SAMPLES:'none',DB_APP_SCHEMA:BUSINESS_SCHEMA,DB_SAMPLE_SCHEMA_SEPARATE:'false',DB_SAMPLE_SCHEMA:''};

@@ -5,8 +5,8 @@ import tls from 'node:tls';
 // An unknown result proves neither a writable primary nor a fenced replica.
 export function databaseReadOnly(value) {
   switch (value) {
-    case 0: case '0': case 'OFF': return false;
-    case 1: case '1': case 'ON': case 'NO_LOCK': case 'NO_LOCK_NO_ADMIN': return true;
+    case 0n: case 0: case '0': case 'OFF': return false;
+    case 1n: case 1: case '1': case 'ON': case 'NO_LOCK': case 'NO_LOCK_NO_ADMIN': return true;
     default: throw new Error('Database read-only state is unknown');
   }
 }

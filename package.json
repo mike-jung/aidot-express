@@ -1,7 +1,7 @@
 {
   "name": "aidot-express",
   "productName": "Aidot Express",
-  "version": "1.50.0",
+  "version": "1.51.3",
   "description": "A Spring Boot style Node.js and Express web server framework",
   "type": "module",
   "engines": {

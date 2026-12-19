@@ -287,5 +287,5 @@ View에서도 같은 api 인스턴스를 가져와 호출할 수 있습니다.
 조회 함수는 Store에서 오류를 처리하므로 생명주기 호출에 void가 필요하지 않습니다.
 저장 함수는 실패를 호출자에게 전달하므로 폼에서는 await로 성공 여부를 확인합니다.
 `;
-  return file('README.md', text + transportReadme(project, lang) + transferHelp(project));
+  return file('README.md', text + transportReadme(project, lang) + transferHelp(project, lang));
 }

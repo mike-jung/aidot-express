@@ -1636,7 +1636,7 @@ export default {
     oa_summary: '{routes} 라우트 · {tags} 태그',
     set_adminRole: '관리자',
     set_userRole: '사용자',
-    set_eaiHint: '켜면 [EAI 컨트롤러 생성]·[EAI 템플릿 편집]·[EAI 약어 사전] 메뉴가 나타납니다. 이미 만든 EAI 컨트롤러는 이 설정과 무관하게 그대로 동작합니다.',
+    set_eaiHint: '켜면 EAI 컨트롤러 생성, 템플릿 편집, 약어 사전 메뉴와 생성 API를 사용할 수 있습니다. 꺼도 기존 업무 컨트롤러는 계속 실행됩니다.',
     ha_restartHint: '바꾼 값은 서버를 다시 켜야 적용됩니다 — 에이전트가 기동할 때 설정을 읽습니다.',
     api_calls: '{n} 호출',
     api_favorites: '{n} 즐겨찾기',

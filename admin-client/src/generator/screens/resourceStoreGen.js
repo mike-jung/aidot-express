@@ -76,11 +76,11 @@ export const use${pascal(key)}Store = defineStore('${storeKey}', () => {
   }
 
   // 경로 값(:id 등)과 나머지 입력값을 나누어 서버에 전달한다.
-  async function requestData(params, signal) {
+  async function requestData(params, signal, options) {
     const { url, params: values } = requestPath(ENDPOINT, params);
     const response = await ${readRequest};
 
-    return unwrapResponse(response);
+    return unwrapResponse(response, options);
   }
 
   // 목록 조회: 검색조건이 바뀌면 첫 페이지부터 조회한다.
@@ -100,7 +100,7 @@ export const use${pascal(key)}Store = defineStore('${storeKey}', () => {
     const { version, signal } = beginRead();
 
     try {
-      const body = await requestData(query.value, signal);
+      const body = await requestData(query.value, signal, { paged: true });
 
       if (version !== readVersion) {
         return;

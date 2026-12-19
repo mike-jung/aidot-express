@@ -111,7 +111,7 @@ function runtimePlanner(file,basePath) {
       // AST analysis is optional. Declarative rules and DB/MCI boundary
       // validation remain active when a legacy file cannot be inspected.
       if (cache.get(route)===entry) { graph=null; entry.until=Date.now()+5000; }
-      logger.warn('[Input] 자동 분석을 건너뛰었습니다. '+id+'.'+route.handler);
+      logger.warn('[Input] Skipped automatic analysis for '+id+'.'+route.handler);
       return [];
     });
     cache.set(route,entry);

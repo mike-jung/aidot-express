@@ -26,6 +26,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { builtInDirs, migrationFiles, splitSqlStatements, planMariaMigrations } from './migrationCatalog.js';
 import db from './db.js';
 import businessDb from './appDb.js';
 import logger from '../util/logger.js';
@@ -51,18 +52,6 @@ export async function runMigrations(opts) {
   const { dirs = [], projectRoot } = opts || {};
   if (!projectRoot) throw new Error('[migration] projectRoot 가 필요합니다');
 
-  // adapter 별 디렉토리 선택
-  const resolvedDirs = [];
-  for (const relDir of dirs) {
-    const abs = path.resolve(projectRoot, relDir);
-    const specific = path.join(abs, adapter);
-    if (fs.existsSync(specific) && fs.statSync(specific).isDirectory()) {
-      resolvedDirs.push(specific);
-    } else {
-      resolvedDirs.push(abs);
-    }
-  }
-
   // 1) schema_migrations 테이블 보장
   await ensureMigrationTable(adapter);
 
@@ -70,17 +59,24 @@ export async function runMigrations(opts) {
   const applied = await loadAppliedSet();
 
   // 3) 파일 수집 + 정렬
-  const files = collectSqlFilesAbs(resolvedDirs, projectRoot);
+  const files = migrationFiles(dirs, projectRoot, adapter, config.db?.samples, logger);
 
   // 3-1) 접두사 도입(v1.7.3) 이전에 만들어진 샘플 테이블 흡수
-  await adoptLegacySampleTables(adapter);
+  if (config.db?.samples !== 'none' && config.db?.samples !== false) {
+    await adoptLegacySampleTables(adapter);
+  }
 
   let ranCount = 0;
   let skipCount = 0;
   const failed = [];
 
   const custom = config.paths?.migrationsDir && path.resolve(projectRoot, config.paths.migrationsDir);
-  const builtins = ['src/database/migrations','lib/admin/database/migrations'].map(dir=>path.resolve(projectRoot,dir));
+  const builtins = builtInDirs.map(dir=>path.resolve(projectRoot,dir));
+  // Use the same per-statement plan as first-run setup. A partial DDL commit
+  // must not make the next start fail with a duplicate column or index.
+  const plans = adapter === 'mariadb' && applied.size
+    ? await planMariaMigrations(files, applied, async sql => (await db.execute(sql, {})).rows)
+    : new Map();
   for (const { absPath, fileName, relPath } of files) {
     // Only the configured user directory uses the business database. Never
     // change the framework migration ledger, even for user-created tables.
@@ -88,7 +84,9 @@ export async function runMigrations(opts) {
     const userFile = custom && !builtins.includes(custom) &&
       (owner===custom || owner===path.join(custom,adapter));
     const target = userFile ? businessDb : db;
-    if (applied.has(fileName)) {
+    const plan = plans.get(absPath);
+    if (plan && !plan.pending) { skipCount++; continue; }
+    if (!plan && applied.has(fileName)) {
       /* ★ v1.10.40 — 기록이 있어도 **테이블이 실제로 있는지** 본다.
          없으면 다시 적용한다 (CREATE TABLE IF NOT EXISTS 라 안전). */
       const missing = await missingTablesOf(absPath, adapter, target);
@@ -99,7 +97,7 @@ export async function runMigrations(opts) {
     logger.info(`[migration] applying: ${relPath}`);
     const startedAt = Date.now();
     try {
-      await executeSqlFile(absPath, adapter, target);
+      await executeSqlFile(absPath, adapter, target, plan?.statements);
       const elapsed = Date.now() - startedAt;
       await recordApplied(fileName, relPath, elapsed);
       logger.info(`[migration] applied: ${relPath} (${elapsed}ms)`);
@@ -283,7 +281,9 @@ async function ensureMigrationTable(adapter) {
     await db.execute(sqliteLedgerDdl, {});
     return;
   }
-  // mariadb
+  // Existing installations need no DDL privilege just to read their history.
+  const existing = await db.execute("SELECT 1 AS present FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='schema_migrations' AND table_type='BASE TABLE'", {});
+  if (existing.rows?.length) return;
   const ddl = `
     CREATE TABLE IF NOT EXISTS ${MIGRATION_TABLE} (
       id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -319,92 +319,10 @@ async function recordApplied(fileName, relPath, elapsedMs) {
   await db.execute(sql, { file_name: fileName, source_path: relPath, elapsed_ms: elapsedMs });
 }
 
-/**
- * ★ v1.10.16 — 이 마이그레이션이 **예제 테이블만** 만드는가?
- *
- *  새 PC 에서 서버를 띄우면 스키마에 `admin_*`(콘솔 운영) · `users`(앱 인증) ·
- *  `sample_*`(예제)가 뒤섞여 나타납니다. 처음 여는 사람은 무엇이 지워도 되는
- *  것인지 알 수 없어 "복잡하다" 고 느낍니다.
- *
- *  그래서 예제를 **통째로 끌 수 있게** 합니다 (`.env` 의 `DB_SAMPLES=false`).
- *  파일 이름이 아니라 **내용**으로 판정합니다 — 파일명 규칙에 기대면
- *  나중에 이름을 바꿨을 때 조용히 어긋납니다.
- *
- *  ⚠ `{{sample}}` 토큰이 **하나라도 없는** 문이 있으면 예제 전용이 아닙니다.
- *    예제와 실제 테이블을 한 파일에서 만드는 경우가 있으므로, 애매하면
- *    **실행하는 쪽**으로 판단합니다. 안 만들어서 깨지는 편이 더 위험합니다.
- */
-function isSampleOnlyMigration(absPath) {
-  let text = '';
-  try { text = fs.readFileSync(absPath, 'utf8'); } catch { return false; }
-  const stmts = text
-    .replace(/--[^\n]*/g, '')                 // 줄 주석
-    .replace(/\/\*[\s\S]*?\*\//g, '')          // 블록 주석
-    .split(';')
-    .map((x) => x.trim())
-    .filter(Boolean);
-  if (!stmts.length) return false;
-  // 테이블을 만들거나 건드리는 문이 전부 {{sample}} 대상이어야 한다
-  const touching = stmts.filter((x) => /\b(CREATE|ALTER|DROP|INSERT|UPDATE|DELETE)\b/i.test(x));
-  if (!touching.length) return false;
-  return touching.every((x) => x.includes('{{sample}}'));
-}
-
-/** 이미 해석된 절대 디렉토리 배열에서 *.sql 파일을 수집 */
-function collectSqlFilesAbs(absDirs, projectRoot) {
-  const seen = new Map();
-  const skippedSamples = [];
-  /* ★ v1.10.41 — 예제를 **어디까지** 만들 것인가.
-       core (기본) 튜토리얼이 실제로 쓰는 것만  ·  all 전부  ·  none 없음 */
-  const level = (() => {
-    const v = config.db?.samples;
-    if (v === false || v === 'none') return 'none';
-    if (v === true || v === 'all') return 'all';
-    return 'core';
-  })();
-  /** 파일 이름으로 갈래를 읽는다 — `008_samples_optional.sql` → optional */
-  const groupOf = (name) => {
-    const m = /_samples_(core|optional|deprecated)\.sql$/i.exec(name);
-    return m ? m[1].toLowerCase() : null;
-  };
-  for (const absDir of absDirs) {
-    if (!fs.existsSync(absDir)) continue;
-    const entries = fs.readdirSync(absDir);
-    for (const name of entries) {
-      if (!name.toLowerCase().endsWith('.sql')) continue;
-      if (seen.has(name)) continue; // 앞선 디렉토리 우선
-      const g = groupOf(name);
-      if (level === 'none' && isSampleOnlyMigration(path.join(absDir, name))) {
-        skippedSamples.push(name);
-        continue;
-      }
-      /* core 에서는 선택·정리 대상 갈래를 건너뛴다.
-         ⚠ 갈래 표시가 없는 예제 파일(003_init_book 등)은 **건너뛰지 않는다** —
-           애매하면 만드는 쪽이 안전하다(v1.10.16 에서 정한 원칙). */
-      if (level === 'core' && (g === 'optional' || g === 'deprecated')) {
-        skippedSamples.push(name);
-        continue;
-      }
-      const abs = path.join(absDir, name);
-      const st = fs.statSync(abs);
-      if (!st.isFile()) continue;
-      seen.set(name, {
-        absPath: abs,
-        fileName: name,
-        relPath: path.relative(projectRoot, abs).replace(/\\/g, '/'),
-      });
-    }
-  }
-  if (skippedSamples.length) {
-    logger.info(`[migration] sample migrations: ${skippedSamples.length} skipped (DB_SAMPLES=false)`, { kind: 'migration' });
-  }
-  return [...seen.values()].sort((a, b) => a.fileName.localeCompare(b.fileName));
-}
-
 /** 한 파일을 실행.
  *  - MariaDB: 세미콜론 split 후 문장별 실행 (기존)
  *  - SQLite : 파일 전체를 db.exec 에 넘겨 한 번에 실행 (TRIGGER BEGIN...END 안의 세미콜론 문제 회피) */
-async function executeSqlFile(absPath, adapter, target) {
+async function executeSqlFile(absPath, adapter, target, plannedStatements) {
   // {{sample}} → 샘플 테이블 접두사 (v1.7.3). 원본 .sql 파일은 토큰 그대로 보관한다.
   const raw = renderSampleTokens(fs.readFileSync(absPath, 'utf8'));
   // Reviewed development-console migrations carry a dialect and before/after schema.
@@ -434,7 +352,7 @@ async function executeSqlFile(absPath, adapter, target) {
   // MariaDB 경로 (기존 동작)
   const { ignoreAlreadyApplied } = parseMigrationOptions(raw);
 
-  const stmts = splitSqlStatements(raw);
+  const stmts = plannedStatements ?? splitSqlStatements(raw);
   for (const stmt of stmts) {
     const trimmed = stmt.trim();
     if (!trimmed) continue;
@@ -493,60 +411,6 @@ function isAlreadyAppliedError(e) {
   const errno = e.errno;
   if ([1091, 1060, 1061, 1050, 1068, 1146].includes(errno)) return true;
   return false;
-}
-
-/**
- * 매우 단순한 SQL splitter.
- *  - `--` 한 줄 주석과 `/* ... *\/` 블록 주석 제거
- *  - 세미콜론으로 분리 (문자열 리터럴 내부 세미콜론 보호)
- *  - DELIMITER 문은 지원하지 않음 (프로시저/트리거가 필요하면 별도 관리)
- */
-function splitSqlStatements(src) {
-  // 1) 블록 주석 제거
-  let s = src.replace(/\/\*[\s\S]*?\*\//g, '');
-  // 2) 한 줄 주석 제거 (-- ... 또는 # ...)
-  s = s.split('\n').map((ln) => {
-    // 문자열 리터럴 밖의 -- 부터 끝까지 삭제
-    return stripLineComment(ln);
-  }).join('\n');
-
-  // 3) 세미콜론 분리 (문자열 안의 ; 보호)
-  const out = [];
-  let buf = '';
-  let inSingle = false;
-  let inDouble = false;
-  let inBacktick = false;
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    const prev = s[i - 1];
-    if (c === "'" && prev !== '\\' && !inDouble && !inBacktick) inSingle = !inSingle;
-    else if (c === '"' && prev !== '\\' && !inSingle && !inBacktick) inDouble = !inDouble;
-    else if (c === '`' && !inSingle && !inDouble) inBacktick = !inBacktick;
-
-    if (c === ';' && !inSingle && !inDouble && !inBacktick) {
-      out.push(buf);
-      buf = '';
-      continue;
-    }
-    buf += c;
-  }
-  if (buf.trim()) out.push(buf);
-  return out;
-}
-
-function stripLineComment(line) {
-  let inSingle = false, inDouble = false, inBacktick = false;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i], prev = line[i - 1];
-    if (c === "'" && prev !== '\\' && !inDouble && !inBacktick) inSingle = !inSingle;
-    else if (c === '"' && prev !== '\\' && !inSingle && !inBacktick) inDouble = !inDouble;
-    else if (c === '`' && !inSingle && !inDouble) inBacktick = !inBacktick;
-    if (!inSingle && !inDouble && !inBacktick) {
-      if (c === '-' && line[i + 1] === '-') return line.slice(0, i);
-      if (c === '#') return line.slice(0, i);
-    }
-  }
-  return line;
 }
 
 function previewSql(s) {

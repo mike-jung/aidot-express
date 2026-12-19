@@ -26,6 +26,50 @@ export function bootstrapMode(requested, noInstall = false) {
   return { mode: noInstall ? 'offline' : mode, packaged: !!release };
 }
 
+// Limit port suggestions to first-run local terminals. Explicit ports, saved
+// profiles and service/automation launches must retain their configured URLs.
+async function freeLoopbackPort(port) {
+  const {createServer}=await import('node:net');
+  return new Promise((resolve,reject)=>{
+    const probe=createServer(socket=>socket.destroy());
+    probe.once('error',err=>['EADDRINUSE','EACCES'].includes(err.code)?resolve(false):reject(err));
+    probe.listen({host:'127.0.0.1',port,exclusive:true},()=>probe.close(()=>resolve(true)));
+  });
+}
+
+async function askPortChange(port,control) {
+  const {createInterface}=await import('node:readline/promises');
+  const io=createInterface({input:process.stdin,output:process.stdout,historySize:0});
+  const abort=new AbortController();
+  io.on('SIGINT',()=>abort.abort());
+  io.on('close',()=>abort.abort());
+  try {
+    const answer=await io.question(
+      '[시작] 기본 포트 7901 또는 7902를 사용할 수 없습니다.\n'+
+      '기존 서비스를 유지하고 이 서버에 HTTPS '+port+'번과 제어 '+control+'번을 사용할까요? [y/N] > ',
+      {signal:abort.signal});
+    return /^(y|yes|예)$/i.test(answer.trim());
+  } catch { return false; }
+  finally { io.close(); }
+}
+
+export async function firstRunPorts(values,dataDir,{
+  interactive=!!(process.stdin.isTTY&&process.stdout.isTTY),available=freeLoopbackPort,confirm=askPortChange
+}={}) {
+  if(!interactive||values['prepare-only']||values['db-config']!==undefined||
+     values.port!==undefined||values['control-port']!==undefined||
+     (values.bind!==undefined&&values.bind!=='127.0.0.1')||
+     fs.existsSync(path.join(dataDir,'.env')))return {};
+  for(let port=7901;port<=7929;port+=2){
+    if(!await available(port)||!await available(port+1))continue;
+    if(port===7901)return {};
+    if(!await confirm(port,port+1))throw Error('설정을 취소했습니다. DB와 설정 파일을 변경하지 않았습니다.');
+    return {port:String(port),'control-port':String(port+1)};
+  }
+  throw Error('빈 포트 쌍을 찾지 못했습니다. --port와 --control-port로 사용할 포트를 지정하세요.');
+}
+
+
 export async function main(args = process.argv.slice(2)) {
   const { values } = parseArgs({ args, options: {
     'license-status':{type:'boolean'}, 'license-file':{type:'string'}, 'license-mode':{type:'string'},
@@ -49,6 +93,7 @@ export async function main(args = process.argv.slice(2)) {
     throw Error('--license-mode public|enterprise');
   if(values['license-file']!==undefined && (!values['license-file'] || values['license-mode']==='public'))
     throw Error('Use --license-file FILE with Enterprise or use --license-mode public separately');
+  Object.assign(values,await firstRunPorts(values,dataDir));
   const cfg = await ensureServiceConfig({ dataDir, hosts: values.hosts, ip: values.ip, port: values.port,
     controlPort: values['control-port'], bind: values.bind, dbSetup:{database:values.database,configFile:values['db-config'],offline:mode==='offline'} });
   if(values['license-mode'] || values['license-file'])
@@ -91,13 +136,21 @@ export async function main(args = process.argv.slice(2)) {
   }
   console.log(`[bootstrap] ${cfg.created ? 'Created' : 'Preserved'} service configuration: ${cfg.envFile}`);
   console.log(`[bootstrap] ${mode} dependencies verified; HTTPS console: ${cfg.url}`);
-  if (cfg.created) console.log(`[bootstrap] Trust the public CA ${cfg.env.HTTPS_CA_FILE}; read initial-admin-credentials.json locally after the first start.`);
+  if (cfg.created) console.log(`[bootstrap] Trust the public CA ${cfg.env.HTTPS_CA_FILE}; web console sign-in help: docs/FIRST-LOGIN-KO.md.`);
   if (values['prepare-only'] && edition !== 'public' &&
       (await import('../../src/core/license/license.js')).enterpriseEnabled()) {
     const {prepareBoard} = await import('../../lib/admin/board/prepare.mjs');
     prepareBoard(cfg.dataDir,{AIDOT_BOARD_ENABLED:process.env.AIDOT_BOARD_ENABLED,...cfg.env});
   }
   if (values['prepare-only']) { console.log('[bootstrap] Preparation complete; migrations run on server start.'); return; }
+  // One owner for both children. Public and pre-upgrade bundles do not contain the optional HA module.
+  const operations=path.join(appRoot,'scripts/server/ha-ops.mjs');
+  if (edition==='full' && fs.existsSync(operations)) {
+    const {attachOperations}=await import(pathToFileURL(operations).href);
+    attachOperations(cfg,(await import('../../src/core/license/license.js')).enterpriseEnabled());
+  } else if(fs.existsSync(path.join(cfg.dataDir,'managed-front.json'))) {
+    throw Error('The requested front is missing. Install the Full HA server package.');
+  }
   // Run in the service process, preserving supervisor shutdown/IPC handlers.
   // The normal server boot runs pending migrations and controls /health/ready.
   await import('../../src/loader/register.mjs');

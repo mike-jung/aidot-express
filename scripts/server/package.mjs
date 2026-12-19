@@ -21,7 +21,9 @@ const runtime = name => ['package.json', 'package-lock.json', 'LICENSE', 'NOTICE
 // Full-only database setup and replication checks. The local MariaDB
 // verification fixture is Windows-specific and is never run on startup.
 const fullServerTool = (name, platform) => name === 'scripts/security-schema.mjs'
-  || name === 'scripts/server/ha-replication-tls.mjs'
+  || ['scripts/server/ha-replication-tls.mjs','scripts/server/ha-ops.mjs','scripts/server/aidot-gateway.mjs',
+    'scripts/server/monitor-agent.mjs','scripts/server/monitor-enroll.mjs',
+    'scripts/server/monitor-dependencies.mjs','scripts/server/aidot-l4.mjs'].includes(name)
   || (platform === 'win32' && name === 'scripts/verify-replication-pqc.mjs');
 function isServerAsset(name,platform) {
   if (!name.startsWith("lib/admin/board/")) return true;
@@ -43,6 +45,18 @@ export function selectFiles(sourceRoot, edition, platform=process.platform) {
     const marker = JSON.parse(fs.readFileSync(path.join(assets, 'aidot-edition.json'), 'utf8'));
     if (marker.edition !== edition || marker.version !== pkg.version) throw new Error('Build the Full console for this version first');
     files.push(...walkFiles(assets).map(n => ({source:'admin-client/dist/' + n, destination:'admin-client/dist/' + n})));
+  }
+  // A Full package uses the release stamp for /health and its startup banner.
+  // Public exports deliberately omit the private build artifact name.
+  if (edition === 'full') {
+    const name = 'build-info.json';
+    const infoPath = path.join(sourceRoot, name);
+    if (!fs.lstatSync(infoPath).isFile()) throw new Error('Expected a regular build-info.json');
+    const info = JSON.parse(fs.readFileSync(infoPath, 'utf8'));
+    if (info.version !== pkg.version || info.artifact !== `${pkg.name}-${pkg.version}-full.zip` || !info.channel || !Number.isFinite(Date.parse(info.builtAt))) {
+      throw new Error('Run npm run version:sync to refresh build-info.json before packaging');
+    }
+    files.push({ source: name, destination: name });
   }
   for (const f of files) if (fs.lstatSync(path.join(sourceRoot, f.source)).isSymbolicLink()) throw new Error('Linked source file: ' + f.source);
   return files;

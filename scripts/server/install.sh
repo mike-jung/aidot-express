@@ -11,7 +11,7 @@ edition="$("$node" -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1
 [[ "$edition" == public || "$edition" == full ]] || exit 1
 id="aidot-express-server-$edition"
 unit="/etc/systemd/system/$id.service"
-[[ ! -e "$unit" ]] || { echo 'A service already exists. Back up the database and use the documented manual upgrade procedure.' >&2; exit 1; }
+[[ ! -e "$unit" && ! -L "$unit" ]] || { echo 'A service already exists. Back up the database and use the documented manual upgrade procedure.' >&2; exit 1; }
 [[ "$(realpath -m -- "$data_dir")" == "$data_dir" ]] || { echo 'Use a canonical data path without links or traversal.' >&2; exit 1; }
 [[ -z "$(find "$bundle" -type l -print -quit)" ]] || { echo 'Linked files are not supported in installed server trees.' >&2; exit 1; }
 if [[ -d "$data_dir" && -n "$(find "$data_dir" -type l -print -quit)" ]]; then
@@ -40,6 +40,8 @@ chmod -R g+rX "$bundle/app" "$bundle/runtime"
 chown -R "$id:$id" "$data_dir"
 chmod 700 "$data_dir"
 runuser -u "$id" -- "$node" "$bundle/app/scripts/server/config.mjs" --data-dir "$data_dir" --check
+# Only roll back a unit created by this invocation, never an existing unit.
+set -o noclobber
 cat > "$unit" <<EOF
 [Unit]
 Description=Aidot Express HTTPS server ($edition)
@@ -64,11 +66,22 @@ ReadWritePaths=$data_dir
 [Install]
 WantedBy=multi-user.target
 EOF
-systemctl daemon-reload
-systemctl enable --now "$id"
-if ! runuser -u "$id" -- "$node" "$bundle/app/scripts/server/health.mjs" --data-dir "$data_dir" --wait 60; then
-  systemctl disable --now "$id"
-  echo 'Readiness failed. The service is stopped; configuration and data are preserved.' >&2
+set +o noclobber
+rollback_service() {
+  echo "$1 failed. Configuration and data are preserved." >&2
+  # enable --now can create boot links before the start job fails.
+  if [[ "$2" == disable ]] && ! systemctl disable --now "$id"; then
+    echo "Could not disable and stop $id. Check its status and run sudo bash service/uninstall.sh $edition before retrying." >&2
+    exit 1
+  fi
+  if ! rm -- "$unit" || ! systemctl daemon-reload; then
+    echo "Service cleanup failed. Check $unit and reload systemd before retrying." >&2
+    exit 1
+  fi
+  echo 'Service registration rolled back. Fix the error and retry with the same data directory without --db-config.' >&2
   exit 1
-fi
+}
+systemctl daemon-reload || rollback_service 'Loading the service' reload
+systemctl enable --now "$id" || rollback_service 'Enabling or starting the service' disable
+runuser -u "$id" -- "$node" "$bundle/app/scripts/server/health.mjs" --data-dir "$data_dir" --wait 60 || rollback_service 'Readiness' disable
 echo "Service ready: $id"
