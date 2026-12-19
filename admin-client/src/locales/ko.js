@@ -1941,7 +1941,7 @@ export default {
     existsDetail: 'ID: {id}\n취소하면 다른 이름으로 다시 입력할 수 있습니다.',
     existsInline: '"{name}" 은(는) 이미 존재합니다. 다른 이름을 입력하세요.',
     title: '화면 디자이너',
-    intro: '서버의 컨트롤러·서비스·SQL 을 기반으로 Vue3 화면을 시각적으로 설계하고 코드를 생성합니다.',
+    intro: '컨트롤러·서비스·SQL을 바탕으로 화면을 설계하세요. 새 프로젝트와 코드 Export에서 Vue 3(기본값) 또는 React를 선택할 수 있습니다.',
     newProject: '신규 프로젝트', errorPrefix: '오류:', retry: '다시 시도',
     loadingList: '목록을 불러오는 중...', noProjects: '아직 프로젝트가 없습니다',
     emptyHint: '오른쪽 위의 “신규 프로젝트” 버튼으로 첫 프로젝트를 만들어보세요.',

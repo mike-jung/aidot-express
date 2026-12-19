@@ -1945,7 +1945,7 @@ export default {
     existsDetail: 'ID: {id}\nCancel to enter a different name.',
     existsInline: '"{name}" already exists. Choose another name.',
     title: 'Screen designer',
-    intro: 'Design Vue 3 screens visually from your controllers, services and SQL, and generate the code.',
+    intro: 'Design screens using your controllers, services and SQL. Choose Vue 3 (default) or React when you create a project or export code.',
     newProject: 'New project', errorPrefix: 'Error:', retry: 'Try again',
     loadingList: 'Loading the list…', noProjects: 'No projects yet',
     emptyHint: 'Use the “New project” button at the top right to create your first one.',
