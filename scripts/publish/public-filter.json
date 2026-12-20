@@ -220,6 +220,8 @@
       ".gitignore",
       "LICENSE",
       "NOTICE",
+      "THIRD_PARTY_NOTICES.txt",
+      "context7.json",
       "README.md",
       "package.json",
       "package-lock.json",
@@ -371,6 +373,10 @@
     "test:loading"
   ],
   "requiredFiles": [
+    "LICENSE",
+    "NOTICE",
+    "THIRD_PARTY_NOTICES.txt",
+    "docs/LICENSING.md",
     "README.md",
     "scripts/start.mjs",
     "scripts/startup-dependencies.mjs",

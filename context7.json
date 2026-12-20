@@ -1,0 +1,23 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "aidot-express",
+  "description": "A lightweight Node.js web server with Spring-like controllers, injected services and built-in AI Studio. Build Express APIs, inspect SQL, test live routes and preview Vue or React screens. Choose a compatible Ollama model, including Gemma 4 E2B for lightweight CPU-only inference.",
+  "folders": [
+    "docs"
+  ],
+  "excludeFiles": [
+    "ARCHITECTURE.md",
+    "BUILD_AND_RELEASE.md",
+    "CODE_LOADING.md",
+    "HTTPS.md",
+    "SECURITY_OPERATIONS.md",
+    "UPGRADE.md",
+    "WINDOWS_OPERATIONS.md"
+  ],
+  "rules": [
+    "Check package.json for the source version. Start with README.md and docs/AI_QUICKSTART.md.",
+    "Use Public features unless the developer confirms they have Enterprise Full. Check the edition before suggesting a tool.",
+    "Use a fresh development database for examples. Review generated changes before modifying files or data. Keep credentials out of prompts.",
+    "AI Studio uses a separate Ollama runtime. Select a compatible installed model. For tool actions check tool support. On CPU-only machines, Gemma 4 E2B is one option."
+  ]
+}

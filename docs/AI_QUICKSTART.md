@@ -4,7 +4,7 @@ aidot-express is a lightweight Node.js web server with Spring-like modules. Its 
 
 Which product should appear first in the list? Insert a pen first and a more expensive bottle second. Sorting by newest ID and sorting by lowest price now give different answers.
 
-This walkthrough targets the public source of [aidot-express](https://github.com/mike-jung/aidot-express). The steps target version 1.55.0. The v1.50.0 desktop release predates the AI Studio workflow below.
+This walkthrough targets the public source of [aidot-express](https://github.com/mike-jung/aidot-express). Check [package.json](../package.json) for the version and supported Node.js releases. The v1.50.0 desktop release predates the AI Studio workflow below.
 
 ## 1. Preview the generated SQL
 
