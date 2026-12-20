@@ -24,7 +24,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "454ccb343a5b1a1596ef76aae90e2f7ba29141b5288ef9974611528f0a2393b8"
+      "sha256": "63bf409d0d14f1fb64248b63d10013f6946d4749aa2ec628dedc766eb3d34e30"
     },
     {
       "path": "admin-client/.gitignore",
@@ -779,6 +779,14 @@
       "sha256": "d775148a9d27b3da2ea0d46adf9742beac08ae3e857c32e0e0d0bc77d16e2d8b"
     },
     {
+      "path": "context7.json",
+      "sha256": "f5d77fbe265ac1f4f62429453f6e0c6fce6426035ca201e0a38096c726422651"
+    },
+    {
+      "path": "docs/AI_QUICKSTART.md",
+      "sha256": "b369b7a3f4087a3fef942948c5ef794fe126e624ec5c6bebf7d01f7dabd66a00"
+    },
+    {
       "path": "docs/ARCHITECTURE.md",
       "sha256": "dd10403510f2576e6719d17039ad94205fbd5fe462289fa3090f067389b49502"
     },
@@ -1440,7 +1448,7 @@
     },
     {
       "path": "scripts/publish/public-filter.json",
-      "sha256": "b790c6251e6fe10dfb16d07ed560f72dac8eccc15e0d3384ccd458de13a3e3eb"
+      "sha256": "fd9f6c0439b17ade807a6241d0a5c14af80ba65331f4f988d1b2d06f70ba8c7c"
     },
     {
       "path": "scripts/security-e2e.mjs",
@@ -1561,6 +1569,10 @@
     {
       "path": "scripts/windows/uninstall-service.ps1",
       "sha256": "f76d14877a613d95f2a8ff48ef94014090f278231236cb2d3a4aa5f454fd8eba"
+    },
+    {
+      "path": "skills/aidot-express/SKILL.md",
+      "sha256": "906b0286f08a126641e9cf8e953fff25c00417d1285df8f742d1f94e46c842de"
     },
     {
       "path": "src/app.js",
@@ -2283,6 +2295,10 @@
       "sha256": "a0ecfd9f38181213c9adfb2e003e423a2243fcb433da69688d717d6fc15cd6a7"
     },
     {
+      "path": "tests/product-order.test.mjs",
+      "sha256": "8e5ae94673c8a25804de1ffdc1e95d13db6c1d1fd456fb1dd40490cd747f886c"
+    },
+    {
       "path": "tests/route-collision.test.mjs",
       "sha256": "1020f8ac11ac4007fa1a5f0ddc7149128d4a9234890499a239f1ba239e29550c"
     },
@@ -2892,7 +2908,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "b684763b635fba7163e6eb04487dc1035d0fc05ca1576996cb3a91f57785c7e8"
+      "sha256": "bc7ff6c5a5207e8898d0d08ea97ee0855c6fb515e71d2bf5d52cf4e3fafebb81"
     },
     {
       "path": "admin-client/package.json",

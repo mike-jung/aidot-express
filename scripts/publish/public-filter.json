@@ -178,7 +178,11 @@
     "_comment": [
       "All matching scopes apply. Explicit deny rules take precedence over allowOnly; Enterprise and documentation replacements must be declared as stubs."
     ],
+    "skills/**": [
+      "skills/aidot-express/SKILL.md"
+    ],
     "docs/**": [
+      "docs/AI_QUICKSTART.md",
       "docs/ARCHITECTURE.md",
       "docs/LICENSING.md",
       "docs/BUILD_AND_RELEASE.md",
@@ -190,6 +194,7 @@
       "docs/CODE_LOADING.md"
     ],
     "tests/**": [
+      "tests/product-order.test.mjs",
       "tests/security-hardening.test.mjs",
       "tests/startup-dependencies.test.mjs",
       "tests/cors-compat.test.mjs",
@@ -206,6 +211,7 @@
       "tests/fixtures/code-loading.mjs"
     ],
     "*": [
+      "context7.json",
       ".env.example",
       ".gitattributes",
       ".gitignore",
@@ -315,6 +321,7 @@
     "lib",
     "public",
     "scripts",
+    "skills",
     "src",
     "tests",
     "workspace"
