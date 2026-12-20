@@ -1,5 +1,5 @@
 {
-  "version": "1.55.0",
+  "version": "1.56.0",
   "edition": "public",
   "files": [
     {
@@ -24,7 +24,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "1ce47b5713362066dc58c22783d6606a0441ef0c574f8d2150b2e001df1f82fa"
+      "sha256": "1b93cb903a8e9050911888e94b9b6d5f63a29464b42f97b21925ec2e1b39c0fe"
     },
     {
       "path": "admin-client/.gitignore",
@@ -1324,7 +1324,7 @@
     },
     {
       "path": "lib/admin/service/studioActionRegistry.mjs",
-      "sha256": "54afd0f6a29c6febf4751746b9287f8b07cba327a54937093e0e16a62c843e34"
+      "sha256": "a83f9e76f179f2257b79255fc7a1fd8675aabf5998a661009de886d96ee2eae8"
     },
     {
       "path": "lib/admin/service/studioApiTest.mjs",
@@ -1372,7 +1372,7 @@
     },
     {
       "path": "lib/admin/service/studioLanguage.mjs",
-      "sha256": "7cb69d381af15c710ac8cbffc46913e9a2bf9ea7be3c74bee7a29783bb921a21"
+      "sha256": "24b82ce70a7953388346e55aa1ba12254ee786e82dd9fc27e86b39f6443ea789"
     },
     {
       "path": "lib/admin/service/studioMetricsQuestions.mjs",
@@ -1524,7 +1524,7 @@
     },
     {
       "path": "package-lock.json",
-      "sha256": "db21183f7b6ce7f440174f0133ea03dadbaa8b2b09edd1b945c4a7c2577964bd"
+      "sha256": "afd5b5f98fa796047a4cfeb48571fdf4f04e75a098d967e95650886378ce8aa5"
     },
     {
       "path": "public/demo/guestbook-lab.html",
@@ -1632,7 +1632,7 @@
     },
     {
       "path": "scripts/publish/public-filter.json",
-      "sha256": "ad2f1ad1ef2c5dea4b78990818028c13fc5dd5b890909dc98185680f89eac24f"
+      "sha256": "683ac5cb03d50543c112f22ab17bc7837025205d11b5980f19d248598bcb73ae"
     },
     {
       "path": "scripts/security-e2e.mjs",
@@ -1912,7 +1912,7 @@
     },
     {
       "path": "src/core/featureSwitches.mjs",
-      "sha256": "39e4d04c3110b4edf00635f001405bba44bfbeaf34c2caabdde4e9a5e43ddac7"
+      "sha256": "b83a55e0817fdda66663166d36e15c922f780c6cf02e31cea9940bd4c0ba9010"
     },
     {
       "path": "src/core/ha/agent.js",
@@ -1961,6 +1961,10 @@
     {
       "path": "src/core/logRedaction.js",
       "sha256": "c738ea4a193121a4bba21e5115a29065d3be8fa7b5410dc5bacdf9612720e8c0"
+    },
+    {
+      "path": "src/core/loginPolicy.mjs",
+      "sha256": "20d50f5742e9a6622d09ae96d2ae6ef1e878047240abdc304072a37d2bbedf64"
     },
     {
       "path": "src/core/loopLag.js",
@@ -2312,7 +2316,7 @@
     },
     {
       "path": "src/security/runtime.js",
-      "sha256": "cdb3b6aab73e40bc464b68a318b8d3fa59fad3ca89477442d5af540c28a1af65"
+      "sha256": "d5d6e326531bd6f4c9d207f2153421fe0cf0d3cb39f3d2ce70d1e4b3aadfb4e6"
     },
     {
       "path": "src/security/schema-mysql.sql",
@@ -2516,7 +2520,7 @@
     },
     {
       "path": "admin-client/dist/aidot-edition.json",
-      "sha256": "21b1cbcfe101a3819bbb32a113c9fe0e7e2873450c4305f4db19fe1966f1d90b"
+      "sha256": "c91dfe324c76d96a4a4b270890087b553f17140a060137da90f4980730c82b41"
     },
     {
       "path": "admin-client/dist/assets/AccessStatsPage-C5JuvZhk.css",
@@ -3124,7 +3128,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "422f97857ce28d25a8cacc62ea2d1f95ab64351e5550d3806af4cfee6957aede"
+      "sha256": "2529fac0be83283a5601f21d0da405eae3274ee1e907d915cd6ff7c4302f7faa"
     },
     {
       "path": "admin-client/package.json",
