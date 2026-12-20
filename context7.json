@@ -1,0 +1,12 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "aidot-express",
+  "description": "A lightweight Node.js web server with built-in AI Studio and Spring-like modules. Choose from compatible Ollama models. No GPU? Try Gemma 4 E2B for lightweight CPU-only inference.",
+  "folders": [
+    "docs"
+  ],
+  "excludeFiles": [
+    "WINDOWS_OPERATIONS.md",
+    "BUILD_AND_RELEASE.md"
+  ]
+}
