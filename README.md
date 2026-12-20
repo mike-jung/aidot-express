@@ -181,9 +181,9 @@ Open the browser's **Network** tab and reload the list. Find the `GET` request f
 
 ## AI Studio
 
-AI Studio (**AI 작업실**) is available in **both editions**. The feature is enabled by default when `FEATURE_AI_ASSISTANT` is unset. A working chat also needs an Ollama server and a model installed on that server.
+AI Studio is available in **both editions**. The feature is enabled by default when `FEATURE_AI_ASSISTANT` is unset. A working chat also needs an Ollama server and a model installed on that server.
 
-1. An administrator opens **Settings → Features → AI Studio** (설정 → 기능 관리 → AI 작업실).
+1. An administrator opens **Settings → Features → AI Studio**.
 2. Set the Ollama base URL and model. The defaults are `http://127.0.0.1:11434` and `gemma4:e2b`. The loopback address refers to the computer running Aidot Express. Select an installed model and use a trusted HTTPS endpoint for a remote service.
 3. Check the connection, confirm model availability and save. Open **Channel → AI Studio** with an eligible console account. An ordinary API account cannot open the workspace. Operations-only accounts are restricted to security screens.
 4. Choose **Review before applying** if you want to inspect each change first. It is off by default. A direct instruction can create a table, write a file or send a real API request. Add `plan only` to review an individual change. In review mode, use **Apply** or **Cancel**.
@@ -258,7 +258,7 @@ The license verifier supports ML-DSA-65 and policies for migrating existing Ed25
 
 Enterprise Full adds remote support, column encryption, application backup and restore, and high availability. Test database backups separately from exported application files.
 
-### Middleware (미들웨어)
+### Middleware
 
 A middleware server connects the application to another business system. Define a request and response template, map the fields and test the exchange against the simulator. A connection pool lets the application reuse established connections. For example, a department lookup can send a department code and display the returned name. Validate the mapping with synthetic records before connecting to a live system.
 
@@ -313,7 +313,7 @@ If both nodes have independent writes, the last GTIDs conflict or a replication 
 
 The optional hybrid TLS link protects a separate replication transport. Verify its negotiated key exchange in each direction before relying on it. Ordinary database TLS and the web console's HTTPS settings do not establish that the replication link uses a hybrid group.
 
-**Full documentation** · Open `docs/실습-2PC-20261218/README.md` for the two-node lab, `ha-return-guide.md` in the same directory for return checks, and `docs/ADMIN-PASSKEY-20261218.md` for MFA. The integrated Korean workbook also includes the first sign-in, client examples and two-PC exercises.
+**Full documentation** · In the Enterprise Full edition, look for the folder ending in `-2PC-20261218` under `docs/`. It contains `README.md` for the two-node lab and `ha-return-guide.md` for return checks. For MFA, see `docs/ADMIN-PASSKEY-20261218.md`. The integrated Korean workbook also includes the first sign-in, client examples and two-PC exercises.
 
 **Contact** · mike.jung.global@gmail.com
 
