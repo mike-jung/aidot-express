@@ -54,15 +54,12 @@ and then `npm run electron:dev`. Workspace settings accept ordinary project-rela
 folders; framework directories, absolute paths, reserved names and linked paths
 are rejected. See [Build and run](BUILD_AND_RELEASE.md).
 
-## Independent server packages (1.45.0)
+## Independent server packages
 
 See [SERVER_INSTALL.md](SERVER_INSTALL.md) for the supported Node.js service packaging path. It avoids Electron runtime dependencies and separates application versions from configuration and data.
 
-## Initial administrator sign-in (1.45.4)
+## Initial administrator sign-in
 
-A fresh desktop database starts with `admin` / `admin1234`, unless
-`ADMIN_INITIAL_PASSWORD` was explicitly configured. Use the copy icon beside the
-password to copy it. **임의 생성** (Generate random password) immediately applies and
-displays a new random password. Copy the result before selecting **로그인 화면으로**.
-Existing accounts are preserved during upgrades. A successful password change
-removes the bootstrap credential file and invalidates previous sessions.
+For a new desktop profile, use the account shown in the local setup window. If you select **임의 생성** (Generate random password), save the new value before selecting **로그인 화면으로** (Go to sign-in). Keep credentials out of chat, screenshots and logs.
+
+For a new standalone server, check `initial-admin-credentials.json` in the active data directory. If the operator set `ADMIN_INITIAL_PASSWORD` before first startup, use the configured value. A reused database keeps its existing administrator account. See [security operations](SECURITY_OPERATIONS.md) for details.

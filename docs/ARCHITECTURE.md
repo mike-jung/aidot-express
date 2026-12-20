@@ -1,6 +1,6 @@
 # Architecture and trust boundaries
 
-Version: 1.43.0. This document describes the implementation in this tree.
+This guide describes Aidot Express **1.57.2**. Check [package.json](../package.json) for your checkout and the [latest Public release](https://github.com/mike-jung/aidot-express/releases/latest) for desktop downloads.
 
 ## Runtime
 

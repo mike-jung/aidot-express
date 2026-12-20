@@ -4,8 +4,7 @@ Back up the database, `.env` and your `workspace` before upgrading. Stop the
 supervisor, desktop app or Windows service that uses those files. Keep the source
 and database backup together so a rollback can restore a compatible pair.
 
-1. Obtain the new Public source in a separate folder, or update your existing
-   checkout after committing or backing up your own changes.
+1. For [Public v1.57.2](https://github.com/mike-jung/aidot-express/releases/tag/v1.57.2), use a fresh clone. Preserve local work as reviewed patches and reapply only the changes you need. Merging a branch from before the history cleanup can restore removed files.
 2. Reconnect your local configuration and workspace. Keep them outside the
    framework source replacement. Review `.env.example` for new settings.
 3. Install the root and `admin-client` dependencies with `npm ci` in each folder.
@@ -13,11 +12,6 @@ and database backup together so a rollback can restore a compatible pair.
    into `admin-client/dist` and applies pending database migrations.
 5. Confirm successful migration, login, role permissions, console access and one
    representative application transaction before allowing normal traffic.
-
-Version 1.43.4 changes Public source selection, build/development commands and
-operator documentation. It does not add a database migration. Earlier local
-patch helpers and maintainer verification reports are removed from the Public
-source snapshot. Removing a tracked helper does not alter your application data.
 
 ## Upgrading from versions before 1.43.0
 

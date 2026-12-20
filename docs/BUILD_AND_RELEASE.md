@@ -6,7 +6,7 @@ patch tools are not part of this repository.
 
 ## Prepare the source
 
-Use Git and Node.js 22.19 or later, satisfying the version in `package.json`.
+Use Git and Node.js 24.24.0 for this build. The supported Node.js range in `package.json` is `^22.24.0 || ^24.24.0 || ^26.15.1`.
 Install both locked dependency sets:
 
 ```sh
@@ -73,6 +73,6 @@ Test installation, upgrade and removal with an isolated profile before distribut
 Code signing and publisher trust are separate from a file's checksum. Read
 [Windows operations](WINDOWS_OPERATIONS.md) and [Upgrading](UPGRADE.md).
 
-## Independent server packages (1.45.0)
+## Independent server packages
 
 See [SERVER_INSTALL.md](SERVER_INSTALL.md) for the supported Node.js service packaging path. It avoids Electron runtime dependencies and separates application versions from configuration and data.

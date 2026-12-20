@@ -856,19 +856,19 @@
     },
     {
       "path": "context7.json",
-      "sha256": "4d8c6f07d31e2654c222857ec8e25879df60d1706bf0483325e22a7eb658200d"
+      "sha256": "4b5538d08bb2fa49da1fc37ad0412273761f6734a9b58263f727b0aa6c171d64"
     },
     {
       "path": "docs/AI_QUICKSTART.md",
-      "sha256": "ac1f7ade22411a8ad40926b18c8b59036ba92c32f8a8ac1ae9e1349e26dadff7"
+      "sha256": "041f3a4548f6319d0da1af1208128e079c35966d2977a81a2e57f505b6ddb254"
     },
     {
       "path": "docs/ARCHITECTURE.md",
-      "sha256": "dd10403510f2576e6719d17039ad94205fbd5fe462289fa3090f067389b49502"
+      "sha256": "1fe0b9ec91662bdee000c902c91490bce94b84e19188de6aa9c9479299df901f"
     },
     {
       "path": "docs/BUILD_AND_RELEASE.md",
-      "sha256": "6fae38207c3ae1edd99a54e58ad0c4e32b88610b1f92761425113f683412ac81"
+      "sha256": "474136280b645209ebb323e0585f49b6e54f83fc56f0ccce9e96ba86e84b4c62"
     },
     {
       "path": "docs/CODE_LOADING.md",
@@ -876,7 +876,7 @@
     },
     {
       "path": "docs/HTTPS.md",
-      "sha256": "8644c132d6abef9c4a211c8bc2b605c5fbae79cfe23d867d777a63fb2e6fa9b2"
+      "sha256": "cb552e8db59758c1f9a69057c012f089dacd72433199a6b827e4526f7e991e3e"
     },
     {
       "path": "docs/LICENSING.md",
@@ -884,23 +884,23 @@
     },
     {
       "path": "docs/SECURITY_OPERATIONS.md",
-      "sha256": "cbb06ba44cf5cacce447ab511fbc9b0c3cc9a76cbfba045406ce956949112ffa"
+      "sha256": "60704c214964c9a12932527e00b81cf4014fdc7b1f0ac6712498f579f22b089c"
     },
     {
       "path": "docs/SERVER_INSTALL.md",
-      "sha256": "c963c3e47b8ec1d064f08a628e5aa715b5404a453f2a8275ff1f083d6e2e5ead"
+      "sha256": "f36007a5fdab63613ea1277aab6220f277b9863961c264f72307db5c49f56dfa"
     },
     {
       "path": "docs/UPGRADE.md",
-      "sha256": "b2e8e5955b62c58bfab3e90f7783eb7323a6c76a05a6753f386836e29fe07444"
+      "sha256": "3952d9bc98948a5d8ae984b8f9e30f5ce1570bde5731a6a85af162bf3aec80d4"
     },
     {
       "path": "docs/USAGE_FAQ.md",
-      "sha256": "9f73400c1918e3968b603c1b3693438226ce5f2c0e818cce674dfe100d7042cc"
+      "sha256": "aeafde6da13557b1771688d78d5729a0257030429424909ea5ebac4112e38814"
     },
     {
       "path": "docs/WINDOWS_OPERATIONS.md",
-      "sha256": "d665a81b98f02b117ed94d37052ce81dc9395c58722e4019cff97adaf3941834"
+      "sha256": "acd9eda70b497768df8bc2d1f76a56d5735d0db4eb7a5237ef513aa35a7d9324"
     },
     {
       "path": "docs/ai-studio-product.svg",
@@ -3136,23 +3136,23 @@
     },
     {
       "path": "stubs/docs/BUILD_AND_RELEASE.md",
-      "sha256": "6fae38207c3ae1edd99a54e58ad0c4e32b88610b1f92761425113f683412ac81"
+      "sha256": "474136280b645209ebb323e0585f49b6e54f83fc56f0ccce9e96ba86e84b4c62"
     },
     {
       "path": "stubs/docs/SECURITY_OPERATIONS.md",
-      "sha256": "cbb06ba44cf5cacce447ab511fbc9b0c3cc9a76cbfba045406ce956949112ffa"
+      "sha256": "60704c214964c9a12932527e00b81cf4014fdc7b1f0ac6712498f579f22b089c"
     },
     {
       "path": "stubs/docs/SERVER_INSTALL.md",
-      "sha256": "c963c3e47b8ec1d064f08a628e5aa715b5404a453f2a8275ff1f083d6e2e5ead"
+      "sha256": "f36007a5fdab63613ea1277aab6220f277b9863961c264f72307db5c49f56dfa"
     },
     {
       "path": "stubs/docs/UPGRADE.md",
-      "sha256": "b2e8e5955b62c58bfab3e90f7783eb7323a6c76a05a6753f386836e29fe07444"
+      "sha256": "3952d9bc98948a5d8ae984b8f9e30f5ce1570bde5731a6a85af162bf3aec80d4"
     },
     {
       "path": "stubs/docs/WINDOWS_OPERATIONS.md",
-      "sha256": "d665a81b98f02b117ed94d37052ce81dc9395c58722e4019cff97adaf3941834"
+      "sha256": "acd9eda70b497768df8bc2d1f76a56d5735d0db4eb7a5237ef513aa35a7d9324"
     },
     {
       "path": "stubs/lib/admin/service/BackupService.js",

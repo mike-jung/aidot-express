@@ -199,13 +199,11 @@ For a movable installation, use paths relative to the directory containing the a
 
 ## 기존 CORS 설정으로 시작이 중단될 때
 
-1.44.0에서 `CORS_ORIGIN requires exact origins`가 표시되면 `.env`를 `CORS_ORIGIN=`으로 변경하거나 1.44.1로 업데이트하세요.
-빈 값은 같은 HTTPS 주소에서 사용하는 콘솔과 API test를 허용합니다. 별도 프런트엔드는 정확한 HTTP(S) origin을 명시해야 합니다.
-1.44.1은 기존 `*`를 경고와 함께 무시하며 임의 사이트에 대한 허용으로 해석하지 않습니다. 인증서 검사가 성공했다면 인증서를 다시 생성할 필요가 없습니다.
+이전 설치에서 `CORS_ORIGIN requires exact origins`가 표시되면 사용 중인 `.env`를 확인합니다. 같은 HTTPS 주소에서 콘솔과 API 테스트만 사용한다면 `CORS_ORIGIN=`으로 비웁니다. 다른 주소에서 실행하는 웹 화면은 허용할 출처를 프로토콜과 포트까지 정확하게 지정합니다. 이전 설정의 `*`는 모든 사이트에 대한 허용으로 처리되지 않습니다. 이 설정만 바뀌었다면 인증서를 다시 만들 필요가 없습니다.
 
 ## Optional Electron client for an independent service
 
-The server can run entirely without Electron; its HTTPS web console works in a browser. If you retain an Electron management client, version 1.44.1 separates client trust from server key material:
+The server can run entirely without Electron; its HTTPS web console works in a browser. If you retain an Electron management client, keep the trusted public CA separate from the server private key.
 
 ```powershell
 $env:AIDOT_SERVER_URL = 'https://localhost:7901'

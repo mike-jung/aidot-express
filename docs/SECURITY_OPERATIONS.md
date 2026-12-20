@@ -35,18 +35,9 @@ rejects cross-site unsafe browser requests without an Origin when that header is
 present. These checks do not replace authentication, TLS or protection from XSS.
 For local Vite development, explicitly allow the actual Vite origin and port.
 
-For a fresh Electron-owned database without `ADMIN_INITIAL_PASSWORD`, the account is
-`admin` / `admin1234`. Its local sign-in window provides a copy icon and a random
-password button. Generating applies the password immediately through authenticated
-password change; copy it before closing the window. Explicit initial-password settings
-and existing accounts are preserved. Standalone production servers still generate a
-random bootstrap password when none is configured. Initial credentials are saved in
-`initial-admin-credentials.json` under the selected data directory (`userData` for the
-desktop, `AIDOT_DATA_DIR` or `data/` for the server). Restrict this directory to the
-service account; POSIX files are created with mode 0600, and Windows relies on the
-user-profile ACL. The file is deleted after that account changes its password.
-Credentials are not printed through supervisor logs. Replace any historical known
-default password before exposing an upgraded installation.
+On first desktop sign-in, use the credentials in the local setup window. If you generate a new password there, save it before continuing. Existing accounts keep their current passwords.
+
+Fresh production servers generate a random password when `ADMIN_INITIAL_PASSWORD` was not configured. Check `initial-admin-credentials.json` in the active data directory (`userData` for desktop, `AIDOT_DATA_DIR` or `data/` for server). Only the operator should have access to these credentials. Change the password on the server PC before exposing the installation to the network. The initial credential file is removed after a successful change.
 
 ## Sessions and recovery
 

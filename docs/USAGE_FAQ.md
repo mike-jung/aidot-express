@@ -2,7 +2,9 @@
 
 ## Which download includes AI Studio?
 
-Use the latest [Public Windows x64 installer or Linux AppImage](https://github.com/mike-jung/aidot-express/releases/latest). The v1.50.0 desktop app supports general chat. Use v1.57.2 or newer for the product API walkthrough. To run the SQL preview command, clone the [Public source](../README.md#quick-start) and work from the repository root. Install Ollama and a model separately for AI actions.
+[Aidot Express Public v1.57.2](https://github.com/mike-jung/aidot-express/releases/tag/v1.57.2) includes AI Studio in the Windows x64 installer and the Linux x64 AppImage. Choose the [latest release](https://github.com/mike-jung/aidot-express/releases/latest) for a new installation. See [AI Studio setup](AI_QUICKSTART.md#choose-how-to-start) for filenames and checksums. Install Ollama and a compatible model separately.
+
+For the SQL preview, clone the [Public source](../README.md#quick-start) and run the command from the repository root. A Windows server ZIP starts with `start.cmd` and is distributed separately from the desktop downloads.
 
 ## What can I do with Public and Enterprise?
 

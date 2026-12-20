@@ -4,7 +4,15 @@ aidot-express is a lightweight Node.js web server with Spring-like modules. Its 
 
 Which product should appear first in the list? Insert a pen first and a more expensive bottle second. Sorting by newest ID and sorting by lowest price now give different answers.
 
-This walkthrough targets the public source of [aidot-express](https://github.com/mike-jung/aidot-express). Check [package.json](../package.json) for the version and supported Node.js releases. Use the source checkout for the commands below. To try the console on your desktop, use the [latest desktop release](https://github.com/mike-jung/aidot-express/releases/latest). The v1.50.0 installer predates this workflow.
+## Choose how to start
+
+This walkthrough uses **[Aidot Express Public v1.57.2](https://github.com/mike-jung/aidot-express/releases/tag/v1.57.2)**. Check the [latest release](https://github.com/mike-jung/aidot-express/releases/latest) for newer builds.
+
+- **Desktop app** — On Windows x64, install `Aidot.Express-Setup-1.57.2-x64.exe`. On Linux x64, open `Aidot.Express-1.57.2.AppImage`. Verify your file against `Aidot-Express-1.57.2-Public-SHA256SUMS.txt`. The Windows installer is unsigned. Sign in and go straight to [model setup](#run-the-model-locally-with-no-gpu).
+- **Source checkout** — Start at step 1 to preview SQL and run the terminal commands. Check [package.json](../package.json) for the source version and supported Node.js releases.
+- **Windows server ZIP** — This is a separate download. Follow the [server installation guide](SERVER_INSTALL.md).
+
+Install Ollama and a compatible model separately for AI actions. The SQL preview works without either of them.
 
 For help in a Context7-enabled editor, select [`/mike-jung/aidot-express`](https://context7.com/mike-jung/aidot-express) and try this prompt.
 
@@ -39,9 +47,9 @@ npm --prefix admin-client ci
 npm start -- --database sqlite
 ```
 
-If the first install fails on Windows x64 during a native SQLite rebuild, see the [Windows build fallback](USAGE_FAQ.md#windows-source-installation).
+Public 1.57.2 uses the bundled Windows x64 SQLite binary. See [Windows source installation](USAGE_FAQ.md#windows-source-installation) for older checkouts.
 
-Follow [first sign-in](../README.md#first-sign-in) using the address printed at startup. For the public development defaults, open `http://127.0.0.1:7901/login` locally. Keep the generated credentials private and rotate the initial password. On later runs, use `npm start`.
+Follow [first sign-in](../README.md#first-sign-in) using the address printed at startup. Use the protocol and port shown in the terminal. The default application port is `7901`. Keep the generated credentials private and rotate the initial password. On later runs, use `npm start`.
 
 ### Run the model locally with no GPU
 
