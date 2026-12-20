@@ -2,7 +2,7 @@
 
 ## Which download includes AI Studio?
 
-Use the latest [Public Windows x64 installer or Linux AppImage](https://github.com/mike-jung/aidot-express/releases/latest). The v1.50.0 desktop app supports general chat. Use v1.57.1 or newer for the product API walkthrough. To run the SQL preview command, clone the [Public source](../README.md#quick-start) and work from the repository root. Install Ollama and a model separately for AI actions.
+Use the latest [Public Windows x64 installer or Linux AppImage](https://github.com/mike-jung/aidot-express/releases/latest). The v1.50.0 desktop app supports general chat. Use v1.57.2 or newer for the product API walkthrough. To run the SQL preview command, clone the [Public source](../README.md#quick-start) and work from the repository root. Install Ollama and a model separately for AI actions.
 
 ## What can I do with Public and Enterprise?
 
@@ -66,7 +66,13 @@ Enterprise operators configure `AIDOT_DISCLOSURE_ROUTES` for specific authentica
 - `allowed` also requires an approved role.
 - `approval` requires a different administrator to approve. Repeat the same request from the same session within 10 minutes after approval. Each grant covers one matching request. The report is generated at download time.
 
-The security review ZIP has a separate purpose check. If the server cannot record the purpose, it stops the download. With Enterprise operations enabled in AI Studio, ask **Show protected business APIs for security review**.
+The security review ZIP has a separate purpose check. If the server cannot record the purpose, it stops the download. With Enterprise operations enabled, use this prompt in AI Studio.
+
+```text
+Show protected business APIs for security review
+```
+
+Check which controller and handler each rule covers. A rule for one route does not automatically protect other downloads.
 
 ## Does Active/Active require a witness? How many MariaDB writers are there?
 

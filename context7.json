@@ -16,6 +16,9 @@
   ],
   "rules": [
     "Check package.json for the source version. Start with README.md and docs/AI_QUICKSTART.md.",
+    "For the Public desktop walkthrough choose the latest release (v1.57.2 or newer). v1.50.0 only supports general chat. Use a source checkout for SQL preview commands.",
+    "Public opt-ins include AUTH_CREDENTIAL_POLICY=strict, AUTH_ACCOUNT_IP_RANGES, AUTH_ACCESS_HISTORY_ENABLED=true and ACCESS_MIN_RETENTION_DAYS. Check the account ID, trusted network and retention period before setting them.",
+    "Enterprise AIDOT_DISCLOSURE_ROUTES uses all for existing API access, allowed for roles, or approval to repeat one matching request within 10 minutes of another administrator's approval. The review ZIP has a separate purpose check.",
     "Use the current public source for the AI Studio walkthrough. The v1.50.0 desktop release predates it.",
     "Read docs/USAGE_FAQ.md for edition boundaries, existing MariaDB setup, security options, download approval and high availability. Distinguish the Windows server launcher, desktop app and source checkout.",
     "Active/Active requires an authenticated witness in an independent topology. Both Enterprise modes have one writable MariaDB server.",

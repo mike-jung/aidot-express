@@ -24,7 +24,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "560e0f5181968caffbb0d1c22947d13536dc7a7cbe93caa0b8eb9033a19b0520"
+      "sha256": "3e367561465b347ef6ef3d6da72c2b8f2e71e5b6c440cb97c2efc316253839c3"
     },
     {
       "path": "THIRD_PARTY_NOTICES.txt",
@@ -856,7 +856,7 @@
     },
     {
       "path": "context7.json",
-      "sha256": "14d8e725dc2b7662d50d30891e61f7b0182fdb76ef50d10ccc28d945ca55a66c"
+      "sha256": "4d8c6f07d31e2654c222857ec8e25879df60d1706bf0483325e22a7eb658200d"
     },
     {
       "path": "docs/AI_QUICKSTART.md",
@@ -896,7 +896,7 @@
     },
     {
       "path": "docs/USAGE_FAQ.md",
-      "sha256": "81b342c19e146fdafe63bfe56b0e35cc10152efdd1a37f5056f08e6522416f94"
+      "sha256": "9f73400c1918e3968b603c1b3693438226ce5f2c0e818cce674dfe100d7042cc"
     },
     {
       "path": "docs/WINDOWS_OPERATIONS.md",
