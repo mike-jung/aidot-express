@@ -14,10 +14,12 @@ const flags = useUiFlagsStore(), auth = useAuthStore(), route = useRoute();
 const isAdmin = computed(() => auth.user?.role === 'admin');
 const query = ref(''), model = ref(''), thread = ref([]), pending = ref(false);
 const notice = ref(''), input = ref(), transcript = ref(), picker = ref(), attachment = ref(null);
-const available = ref([]);
+const available = ref([]), review = ref(false), imagePicker=ref();
+const isImage = f => !!f && /\.(?:png|jpe?g|webp)$/i.test(f.name);
 const tools = computed(() => isAdmin.value ? available.value.filter(tool =>
-  ['db','controller','api_test','screen_designer'].includes(tool) || (tool === 'eai_controller' && flags.enterpriseActive)) : []);
+  ['db','controller','api_test','screen_designer','screen_edit','source_edit','transfer','transfer_test','enterprise_ops','local_pc','remote_pc','deploy'].includes(tool) || (tool === 'eai_controller' && flags.enterpriseActive)) : []);
 const canAttach = computed(() => tools.value.includes('eai_controller'));
+const canUpload = computed(() => tools.value.includes('transfer_test'));
 const hasDraft = computed(() => !!(query.value.trim() || attachment.value));
 // A side question or rejected revision does not supersede the last valid plan.
 const context = ref(null);
@@ -42,7 +44,7 @@ const screenExample = computed(() => ({
 }));
 const nextRequest = computed(() => {
   const task = lastTask.value;
-  if (task?.status !== 'done' || task.screen) return null;
+  if (task?.status !== 'done' || task.screen || task.tools?.some(k=>['transfer','transfer_test','source_edit','enterprise_ops','remote_pc','local_pc','deploy'].includes(k))) return null;
   if (task.apiResult?.method === 'GET' && task.apiResult.statusCode === 200 && tools.value.includes('screen_designer')) {
     return t('aiStudio.showListPrompt');
   }
@@ -76,6 +78,10 @@ const prompts = computed(() => {
     icon:'bi-paperclip', label:t('aiStudio.useWorkbook'), attach:true,
     text:t('aiStudio.workbookPrompt'),
   });
+  for (const [tool,key,icon] of [['screen_edit','editScreen','bi-columns-gap'],['transfer','transfer','bi-broadcast'],
+    ['source_edit','editCode','bi-file-diff'],['enterprise_ops','ops','bi-hdd-network'],['local_pc','local','bi-pc-display'],['remote_pc','remote','bi-display'],['deploy','deployMenu','bi-cloud-arrow-up']]) {
+    if(tools.value.includes(tool)) examples.push({icon,label:t('aiStudio.'+key),text:t('aiStudio.'+key+'Prompt')});
+  }
   if (!tools.value.includes('api_test')) examples.push({
     icon:'bi-chat-left-text', label:t('aiStudio.planTests'),
     text:t('aiStudio.planTestsPrompt'),
@@ -106,6 +112,7 @@ watch([() => flags.studioRevision, () => auth.user?.id, isAdmin], async (_, befo
     const result = (await http.get('/api/admin/ai-studio/status', {signal:controller.signal})).data.data;
     if (controller.signal.aborted) return;
     model.value = result.model;
+    review.value = !!result.confirmBeforeApply;
     available.value = result.enabled && Array.isArray(result.tools) ? result.tools : [];
     notice.value = '';
     if (!result.enabled) flags.aiAssistantEnabled = false;
@@ -117,7 +124,19 @@ watch([() => flags.studioRevision, () => auth.user?.id, isAdmin], async (_, befo
     }
   }
 }, {immediate:true});
-watch(canAttach, enabled => { if (!enabled) attachment.value = null; });
+watch(canAttach, enabled => { if (!enabled && !isImage(attachment.value)) attachment.value = null; });
+watch(canUpload, enabled => { if (!enabled && isImage(attachment.value)) attachment.value = null; });
+function chooseImage(event) {
+  const file=event.target.files[0];
+  event.target.value='';
+  if(!canUpload.value || pending.value || !file) return;
+  attachment.value=null;
+  if(!isImage(file)||!file.size||file.size>5242880){notice.value=t('aiStudio.imageTypes');return;}
+  notice.value='';
+  attachment.value=file;
+  if(!query.value.trim() && lastTask.value?.table)query.value=t('aiStudio.imagePrompt',{table:lastTask.value.table});
+  input.value?.focus();
+}
 
 function select(prompt) {
   if (pending.value) return;
@@ -206,7 +225,11 @@ async function readReply(response, answer) {
     }
     if (event.progress?.stage === 'review') context.value = null;
     if (event.text) answer.content += event.text;
-    if (event.progress) answer.progress = event.progress.message;
+    if (event.progress) {
+      answer.progress=event.progress.message;
+      const steps=answer.steps??=[];
+      if(steps.at(-1)!==answer.progress && steps.length<40) steps.push(answer.progress);
+    }
     if (event.task && isAdmin.value && tools.value.length) {
       context.value = null;
       answer.task = event.task;
@@ -240,7 +263,7 @@ async function readReply(response, answer) {
 }
 async function send(text=query.value.trim()) {
   if (pending.value || !text || text.length > 4000) return;
-  const task = lastTask.value, file = canAttach.value && attachment.value;
+  const task = lastTask.value, file = (isImage(attachment.value)?canUpload.value:canAttach.value) && attachment.value;
   if (task && !file && closesReview(text)) context.value = null;
   const control = new AbortController(), {signal} = control;
   const version = getSessionVersion();
@@ -259,7 +282,7 @@ async function send(text=query.value.trim()) {
       payload.taskId = task.id;
       payload.taskVersion = task.version;
     }
-    if (file) payload.file = await encodeFile(file);
+    if (file) payload[isImage(file)?'upload':'file'] = await encodeFile(file);
     const body = JSON.stringify(payload);
     const ask = () => {
       if (version !== getSessionVersion()) throw Error(t('aiStudio.signInAgain'));
@@ -290,7 +313,7 @@ async function send(text=query.value.trim()) {
       notice.value = reason;
       thread.value.splice(-2);
       query.value = text;
-      if (canAttach.value && file) attachment.value = file;
+      if (file) attachment.value = file;
     }
   } finally {
     active = undefined;
@@ -311,6 +334,9 @@ async function send(text=query.value.trim()) {
       </button>
       <span v-else>{{model}}</span>
       <div class="actions">
+        <button v-if="tools.length" class="mode" @click="$emit('settings')" :title="t('aiStudio.confirmHelp')">
+          <i :class="review?'bi bi-shield-check':'bi bi-lightning-charge'"></i>{{t(review?'aiStudio.confirmBeforeApply':'aiStudio.auto')}}
+        </button>
         <RouterLink v-if="flags.enterpriseActive && flags.mciLabEnabled && isAdmin" to="/controllers/integration-assistant" class="lab">
           {{t('aiStudio.eaiLab')}} <i class="bi bi-arrow-up-right"></i>
         </RouterLink>
@@ -325,7 +351,7 @@ async function send(text=query.value.trim()) {
           <div class="spark"><ConsoleGlyph name="ai-studio"/></div>
           <h2>{{t('aiStudio.welcome')}}</h2>
           <p v-if="tools.length">
-            {{t('aiStudio.welcomeActions')}}
+            {{t(review?'aiStudio.welcomeActions':'aiStudio.autoHelp')}}
           </p>
           <p v-else>
             {{t('aiStudio.welcomeChat')}}
@@ -340,6 +366,10 @@ async function send(text=query.value.trim()) {
             <div v-if="m.content" class="body"><span>{{m.content}}</span>
               <span v-if="m.filename" class="filename"><i class="bi bi-paperclip"></i> {{m.filename}}</span>
             </div>
+            <details v-if="m.steps?.length" class="steps">
+              <summary>{{t('aiStudio.steps')}} · {{m.steps.length}}</summary>
+              <ol><li v-for="(step,n) in m.steps" :key="n">{{step}}</li></ol>
+            </details>
             <AiStudioTask v-if="m.task && isAdmin" :task="m.task"
               :current="!pending && currentTask===m.task" :has-draft="hasDraft"
               @apply="respondToTask(m.task,true)" @cancel="respondToTask(m.task,false)"/>
@@ -361,8 +391,9 @@ async function send(text=query.value.trim()) {
         </button>
         <form @submit.prevent="send()">
           <input v-if="canAttach" ref="picker" hidden type="file" accept=".xlsx,.xls" @change="chooseFile"/>
-          <div v-if="attachment && canAttach" class="attachment">
-            <i class="bi bi-file-earmark-spreadsheet"></i>
+          <input v-if="canUpload" ref="imagePicker" hidden type="file" accept=".jpg,.jpeg,.png,.webp" @change="chooseImage"/>
+          <div v-if="attachment" class="attachment">
+            <i :class="isImage(attachment)?'bi bi-image':'bi bi-file-earmark-spreadsheet'"></i>
             <span>{{attachment.name}}</span>
             <button type="button" @click="attachment=null" :aria-label="t('aiStudio.removeFile')"><i class="bi bi-x-lg"></i></button>
           </div>
@@ -373,7 +404,10 @@ async function send(text=query.value.trim()) {
                     :title="t('aiStudio.acceptedFiles')">
               <i class="bi bi-paperclip"></i>{{t('aiStudio.attachWorkbook')}}
             </button>
-            <button type="button" v-if="pending" class="send" :aria-label="t('aiStudio.stop')" @click="stop">
+            <button v-if="canUpload" type="button" class="attach" :disabled="pending" @click="imagePicker?.click()" :title="t('aiStudio.imageTypes')">
+              <i class="bi bi-image"></i>{{t('aiStudio.image')}}
+            </button>
+            <button type="button" v-if="pending"  class="send" :aria-label="t('aiStudio.stop')" @click="stop">
               <i class="bi bi-stop-fill"></i>
             </button>
             <button v-else type="submit" class="send" :disabled="!query.trim()" :aria-label="t('aiStudio.send')">
@@ -418,6 +452,10 @@ button:hover:not(:disabled), .lab:hover {background:var(--bs-secondary-bg)}
 .spark :deep(svg) {height:31px; width:31px; margin:0}
 h2 {font-size:clamp(23px,2.3vw,33px); font-weight:760; letter-spacing:-.04em; margin:18px 0 10px}
 .welcome p, .thinking, .attach, .filename, small {color:var(--bs-secondary-color)}
+.mode,.steps {font-size:13px;color:var(--bs-secondary-color)}
+.mode i {margin-right:5px;color:var(--bs-primary)}
+.steps {margin:6px 0 10px}
+.steps ol {border-left:2px solid var(--bs-border-color);padding-left:28px;line-height:1.85;margin:6px 0 0 6px}
 .welcome p {font-size:15px; margin:0}
 .suggestions {justify-content:center; flex-wrap:wrap; margin:16px auto}
 .suggestions button {border-radius:24px; font-weight:500; padding:8px 14px}

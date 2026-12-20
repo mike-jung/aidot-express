@@ -214,6 +214,16 @@ function checkBxp(input, saved, pairs) {
   pairs.SOCKET_API_PREFIXES=policy.scope==='all' ? '' : policy.prefixes.join(',');
 }
 
+// Only an already validated timing may be persisted here. Do not rewrite the
+// current HA mode, credentials, peer, witness or role hook for a single edit.
+export function saveHaTimingSetting(key,value) {
+  if(!hasEnterprise()||config.ha?.topology==='independent')fail(403,'이 설치본에서 변경할 수 없습니다.');
+  const names={tickMs:'HA_TICK_MS',demoteMs:'HA_DEMOTE_MS',takeoverMs:'HA_TAKEOVER_MS',
+    minHoldMs:'HA_MIN_HOLD_MS',maxReplicaLagSec:'HA_MAX_LAG_SEC'};
+  if(!Object.hasOwn(names,key)||!Number.isSafeInteger(value)||value<0)fail(400,'이중화 시간을 확인합니다.');
+  saveFile(readFile(),{[names[key]]:String(value)});
+}
+
 // The MCI controller performs a separate sandbox readiness check. Never
 // expose this flag via the general feature endpoint.
 export function saveMciSandboxEnabled(on) {
@@ -252,4 +262,42 @@ export function saveFeatureSettings(input) {
   saveFile(original,pairs);
   for(const update of apply) update();
   return getFeatureSettings();
+}
+
+// Dedicated settings only. Never return the managed environment or accept its keys from a client.
+const retentionKeys={access:'ACCESS_RETENTION_DAYS',trace:'TRACE_RETENTION_DAYS',metrics:'METRICS_RETENTION_DAYS'};
+export function getRetentionSettings() {
+  const saved=dotenv.parse(readFile());
+  return Object.fromEntries(Object.entries(retentionKeys).map(([name,key])=>{
+    const effective=config[name].retentionDays;
+    const configured=saved[key]===undefined ? effective :
+      (/^[0-9]{1,6}$/.test(saved[key]) ? Number(saved[key]) : null);
+    return [name,{effective,configured}];
+  }));
+}
+
+export function saveRetentionSettings(values,expected) {
+  if(!hasEnterprise()) fail(403,'Enterprise에서 보관 설정을 변경할 수 있습니다.');
+  if (!values || typeof values!=='object' || Array.isArray(values) || !Object.keys(values).length) {
+    fail(400,'보관 기간을 변경할 항목을 지정합니다.');
+  }
+  const saved=readFile();
+  const current=getRetentionSettings();
+  const pairs={};
+  for (const [name,days] of Object.entries(values)) {
+    if(!Object.hasOwn(retentionKeys,name) || !Number.isInteger(days) || days<1 || days>730) {
+      fail(400,'접속 로그, 요청 추적 또는 통계 보관 기간을 1~730일 사이로 지정합니다.');
+    }
+    const {effective,configured}=current[name];
+    if(effective!==expected?.[name]?.effective || configured!==expected?.[name]?.configured) {
+      fail(409,'검토 중 보관 설정이 변경되었습니다. 다시 확인합니다.');
+    }
+    if(![effective,configured].every(value=>Number.isSafeInteger(value) && value>0 && days>=value)) {
+      fail(409,'자동 정리로 기존 기록이 삭제될 수 있어 보관일을 줄이거나 무기한 설정을 바꾸지 않습니다.');
+    }
+    pairs[retentionKeys[name]]=String(days);
+  }
+  saveFile(saved,pairs);
+  for (const [name,days] of Object.entries(values)) config[name].retentionDays=days;
+  return getRetentionSettings();
 }

@@ -90,9 +90,24 @@ class SseClient {
     return this.writeRaw(`: ${text}\n\n`);
   }
 
+  // An override applies only to this subscription. Leave the shared timer and
+  // every other controller's cadence unchanged.
+  setHeartbeat(seconds) {
+    if (this.closed || !Number.isInteger(seconds) || seconds < 5 || seconds > 60) return false;
+    clearInterval(this.customHeartbeat);
+    this.customHeartbeat = null;
+    if (seconds * 1000 !== this.hub.opts.heartbeatMs) {
+      this.customHeartbeat = setInterval(() => this.comment('ping ' + new Date().toISOString()), seconds * 1000);
+      this.customHeartbeat.unref?.();
+    }
+    return true;
+  }
+
   close(reason = 'server-close') {
     if (this.closed) return;
     this.closed = true;
+    clearInterval(this.customHeartbeat);
+    this.customHeartbeat = null;
     this.hub._remove(this, reason);
     try { this.res.end(); } catch { /* 이미 끊긴 소켓 */ }
   }
@@ -130,7 +145,7 @@ class SseHub {
     if (this.heartbeatTimer) return;
     this.heartbeatTimer = setInterval(() => {
       const ts = new Date().toISOString();
-      for (const c of this.clients) c.comment(`ping ${ts}`);
+      for (const c of this.clients) if (!c.customHeartbeat) c.comment(`ping ${ts}`);
     }, this.opts.heartbeatMs);
     this.heartbeatTimer.unref?.();
   }
@@ -243,6 +258,15 @@ class SseHub {
   /** 특정 채널의 현재 구독자 수 (주기 발행 타이머를 끄고 켤 때 사용) */
   clientCount(channelName) {
     return this.channels.get(String(channelName))?.clients.size ?? 0;
+  }
+
+  // A controller whose access policy changed must not retain its previous
+  // subscribers or replay pre-change events to a subsequent subscription.
+  retireChannel(channelName) {
+    const ch = this.channels.get(channelName);
+    if (!ch) return;
+    for (const client of [...ch.clients]) client.close('channel-reconfigured');
+    this.channels.delete(channelName);
   }
 
   stats() {

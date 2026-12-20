@@ -2,17 +2,19 @@
 
 # aidot-express
 
-**Bring the familiar structure of Spring Boot to Node.js and Express.**
+**A lightweight Node.js web server with built-in AI and a Spring-like architecture.**
 
-Write controllers and services in JavaScript or TypeScript, test live APIs in the browser, and export working Vue or React screens.
+Describe a feature in AI Studio. Create a database table, generate a controller and service, test the running API and open a working Vue or React screen in the same console.
+
+Write JavaScript or TypeScript directly whenever you want. AI Studio works with the same project files and screen designer.
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Node](https://img.shields.io/badge/node-24.24.0%20LTS-brightgreen)
-![Version](https://img.shields.io/badge/version-1.52.0-orange)
+![Version](https://img.shields.io/badge/version-1.53.0-orange)
 
 </div>
 
-[Quick start](#quick-start) · [Build a snack catalog](#build-a-snack-catalog) · [Compare editions](#public-and-enterprise) · [Enterprise HA](#enterprise-high-availability) · [Public downloads](https://github.com/mike-jung/aidot-express/releases)
+[AI Studio](#ai-studio) · [Quick start](#quick-start) · [Build a snack catalog](#build-a-snack-catalog) · [Compare editions](#public-and-enterprise) · [Enterprise HA](#enterprise-high-availability) · [Public downloads](https://github.com/mike-jung/aidot-express/releases)
 
 ## Why aidot-express?
 
@@ -22,7 +24,16 @@ If you have moved from Spring Boot to Node.js, you may have asked **“Where is 
 
 ### A familiar starting point for Spring developers
 
-Teams around the world use Spring's controller and service layers as a shared vocabulary. With aidot-express, a developer joining a Node.js project can follow the same path from an HTTP request to a database query on day one.
+A Spring developer can follow the request from a controller to a service and on to a named SQL query. Keep that module structure and use the same separation of responsibilities on Node.js. Your first task can be adding an endpoint, with the project layout already familiar.
+
+| What matters | Spring Boot | aidot-express |
+|---|---|---|
+| Runtime | JVM or a native executable | Node.js and Express, with no JVM dependency |
+| Web modules | Annotated controllers, injected services, repositories | Decorated controllers, injected services, named SQL files |
+| Feedback while developing | Typically a build and restart or a development reload | Reload a supported workspace change and call the live route from the console |
+| AI workflow | Depends on the tools your team integrates | Built-in AI Studio uses Ollama and the server's own tools |
+
+The lightweight runtime and in-process reloads are designed for fast iteration. Network and database calls use asynchronous I/O. Measure throughput, latency and memory on your own workload before choosing a runtime for production.
 
 | Familiar Spring concept | In aidot-express | Where to look |
 |---|---|---|
@@ -169,27 +180,41 @@ AI Studio (**AI 작업실**) is available in **both editions**. The feature is e
 1. An administrator opens **Settings → Features → AI Studio** (설정 → 기능 관리 → AI 작업실).
 2. Set the Ollama base URL and model. The defaults are `http://127.0.0.1:11434` and `gemma4:e2b`. The loopback address refers to the computer running Aidot Express. Select an installed model and use a trusted HTTPS endpoint for a remote service.
 3. Check the connection, confirm model availability and save. Open **Channel → AI Studio** with an eligible console account. An ordinary API account cannot open the workspace. Operations-only accounts are restricted to security screens.
-4. In a **development workspace**, sign in as a console administrator. Start with an unused table name. If you already created the catalog by hand, use a separate practice workspace to keep those files intact.
+4. Choose **Review before applying** if you want to inspect each change first. It is off by default. A direct instruction can create a table, write a file or send a real API request. Add `plan only` to review an individual change. In review mode, use **Apply** or **Cancel**.
 
-### Try the same catalog in a conversation
+### Try it with a product catalog
 
-Enter one request at a time. Read the proposed changes, then type `apply` or select **Apply** whenever the console asks for confirmation.
+Use a development database. The earlier snack tutorial can stay in place. Start with an unused table name and enter one request at a time.
 
 | What you type | What to look for |
 |---|---|
-| Create a snack table with name, price and memo columns and a CRUD controller. | A plan for the business table, SQL, service, controller and five API routes |
-| Show the snack table schema. | A read-only list of columns and the row count |
-| POST /api/snack {"name":"Milk","price":1500} | A preview of the record. After approval, HTTP 201 and the new ID |
-| GET /api/snack | HTTP 200 and the same record in the response panel |
-| Create a screen for this list. | A saved project that loads the same endpoint. Open **Preview** to see the row. |
+| Create a product table with name, price and memo columns and a CRUD controller. | A table and the SQL, service and controller files in your workspace |
+| Show the product table schema. | The columns and row count |
+| POST /api/product {"name":"Bottle","price":7000} | HTTP 201 with the new ID |
+| GET /api/product | HTTP 200 with the saved product |
+| Create a screen for this list. | A Vue 3 project. Open **Preview** to check the result. You can request React instead. |
+| Enable file transfer and SSE on the product controller. | Authenticated image upload and download, and a change stream |
+| Change the sort order in sql/product.sql to price ascending. Plan only. | A before-and-after diff that you can review or cancel |
 
-Vue 3 is the default. Ask for React before applying the screen plan. Continue in **Screen Designer** to edit the project or export its source. You can also open **API Tester** and send the same requests manually. AI Studio reuses the application's generators and registered routes. It preserves files edited by hand.
+Expand **Steps** to see what ran. You can change a saved layout, bind widgets to registered endpoints, select visible columns and configure live updates. The image test sends one PNG, JPEG or WebP up to 5 MiB and downloads it for byte comparison. Edits to supported workspace source files are checked before reloading. The generator protects hand-edited files from being overwritten.
 
-**Enterprise** adds the middleware controller tool. Attach a practice interface workbook, review the proposed mapping and path, then apply. A separate test request shows the sample payload for approval before contacting the configured external system. Use a simulator for practice.
+### Run Gemma 4 without a dedicated GPU
 
-General questions return text. Administrators can use development tools when the feature is enabled. The model can propose changes, but only the current administrator can approve a pending plan. Plans expire after 15 minutes and are local to the server process. Use the same node for a conversation. The server also understands common task instructions when the model cannot call tools.
+The AI workspace, planner and tool execution are built into aidot-express. [Ollama](https://ollama.com/) runs the model separately. You can use the lightweight [Gemma 4 E2B](https://ollama.com/library/gemma4:e2b) on a CPU with sufficient system memory. Install Ollama on the server and run the following commands.
 
-Set `FEATURE_AI_ASSISTANT=false` to disable the menu and the API. Prompts can reach the configured model server. Use synthetic data and never paste secrets or patient information. Studio excludes API results, workbook contents and database rows from the model context.
+```sh
+ollama pull gemma4:e2b
+ollama run gemma4:e2b "Reply with OK"
+ollama ps
+```
+
+Select `gemma4:e2b` in AI Studio. Check the [PROCESSOR column](https://docs.ollama.com/faq) to see where the model runs. A CPU-only test on a Ryzen AI 9 HX 370 with GPU access disabled reported `100% CPU`, 0 bytes of GPU memory and a model allocation of about 6.8 GB with a 4,096-token context. Allow extra memory for the OS, server, database and other programs. The trial created a table and API, returned HTTP 201 for an insert and HTTP 200 for a read, and previewed the saved screen. The four model calls took 9.93, 2.53, 2.26 and 2.35 seconds in that run. These are model timings, not HTTP server throughput.
+
+### Enterprise operations
+
+**Enterprise** adds middleware interface generation and testing, HA checks, local PC tasks, paired server management and deployment of eligible workspace APIs. Use a simulator for middleware tests. Enable each advanced tool separately under **Settings → Features → AI Studio**. Pairing and deployment require authorization on both servers. The model cannot choose an arbitrary network destination or run shell text.
+
+The supervisor checks the current account, enabled tools and target state. Plans belong to the current session, expire after 15 minutes and stay on one server process. Keep a conversation on the same node. Use a development console for code generation and retain your production access controls.
 
 ## Database and administrator setup
 

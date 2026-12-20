@@ -15,7 +15,7 @@ const pending=ref([]), models=ref([]), connection=ref({url:'',model:''}), origin
 const bxpPolicy=ref(null);
 let bxpEditor;
 function setBxpEditor(editor) { bxpEditor=editor; }
-const dirty=computed(()=>JSON.stringify([connection.value.url,connection.value.model])!==original.value);
+const dirty=computed(()=>JSON.stringify([connection.value.url,connection.value.model,!!connection.value.confirmBeforeApply,connection.value.studioTools])!==original.value);
 const editableKeys={aiAssistantEnabled:'AI Studio',trace:'Request tracing',traceSampleGet:'Record anonymous GETs',logScanWorker:'Log search worker',logAdmin:'Admin logs',logSql:'SQL file logs',logInternal:'Diagnostic logs',backup:'Backup and restore',secureColumns:'Column encryption',ha:'High availability',mciGenerator:'EAI integration',mciSandbox:'EAI Lab',remoteSupport:'Remote support',bxp:'BXP transport',autoInstall:'Install dependencies',autoBuild:'Build console',watchdog:'Watchdog',restartOnExit:'Restart on exit'};
 const groups=computed(()=>[
   {title:tr(...copyText.msgAIStudio),items:toggles.value.filter(v=>v.key==='aiAssistantEnabled')},
@@ -31,8 +31,12 @@ function status(d, refreshBxp=false) {
   }
 }
 const message=e=>e.response?.data?.message || e.message;
+function onStudioToggle(key) {
+  feedback.value='';
+  if(key==='remote_pc'&&!connection.value.studioTools.remote_pc)connection.value.studioTools.deploy=false;
+}
 function accept(c) {
-  connection.value=c;original.value=JSON.stringify([c.url,c.model]);
+  connection.value=c;original.value=JSON.stringify([c.url,c.model,!!c.confirmBeforeApply,c.studioTools]);
 }
 async function init(){
   error.value='';loading.value=true;
@@ -62,7 +66,8 @@ async function change(it,enabled){
   finally{busy.value=''}
 }
 async function ollama(save){
-  const request={url:connection.value.url.trim(),model:connection.value.model.trim()};
+  const request={url:connection.value.url.trim(),model:connection.value.model.trim(),confirmBeforeApply:!!connection.value.confirmBeforeApply};
+  if(save&&Object.keys(connection.value.studioTools||{}).length)request.studioTools=connection.value.studioTools;
   busy.value=save?'save':'check';feedback.value=error.value='';
   try{
     if(save){
@@ -120,6 +125,21 @@ onMounted(init);
                 :disabled="!!busy" autocomplete="off" spellcheck="false" @input="feedback=''"/>
               <datalist id="ai-installed-models"><option v-for="m in models" :key="m" :value="m"/></datalist>
             </label>
+          </div>
+          <div class="form-check form-switch mt-3">
+            <input id="studio-confirm" v-model="connection.confirmBeforeApply" type="checkbox" class="form-check-input"
+                   role="switch" :disabled="!!busy" @change="feedback=''"/>
+            <label for="studio-confirm" class="form-check-label fw-semibold">{{t('aiStudio.confirmBeforeApply')}}</label>
+            <div class="small text-body-secondary">{{t('aiStudio.confirmHelp')}}</div>
+          </div>
+          <div v-if="Object.keys(connection.studioTools||{}).length" class="border-top pt-2 mt-2">
+            <div class="fw-semibold mb-1">{{t('aiStudio.advanced')}}</div>
+            <div v-for="(_,key) in connection.studioTools" :key="key" class="form-check form-switch">
+              <input type="checkbox" role="switch" class="form-check-input" :disabled="!!busy || (key==='deploy' && !connection.studioTools.remote_pc)"
+                     :id="'studio-'+key" v-model="connection.studioTools[key]" @change="onStudioToggle(key)"/>
+              <label :for="'studio-'+key" class="form-check-label">{{t('aiStudio.'+key)}}</label>
+            </div>
+            <small>{{t('aiStudio.toolHelp')}}</small>
           </div>
           <p v-if="connection.bound">{{tr(...copyText.msgTheURLIsBoundToCredentialsInThe)}}</p>
           <p v-else-if="connection.invalid">{{tr(...copyText.msgCheckTheServerURLAndModelName)}}</p>

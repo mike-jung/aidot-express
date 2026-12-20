@@ -69,6 +69,7 @@ export function buildWholeAppPreviewDoc({ project, authToken = '' } = {}) {
             name: endpointVar,
             method: source.method || 'GET',
             path: source.path,
+            streamPath: source.realtime && source.streamPath,
             resultKey: source.resultKey || null,
           });
         }
@@ -104,6 +105,7 @@ export function buildWholeAppPreviewDoc({ project, authToken = '' } = {}) {
       if (seenEpNames.has(ep.name)) continue;
       seenEpNames.add(ep.name);
       const obj = { method: ep.method, path: ep.path };
+      if (ep.streamPath) obj.streamPath = ep.streamPath;
       if (ep.resultKey) obj.resultKey = ep.resultKey;
       allEpDecls.push(`const ${ep.name} = ${JSON.stringify(obj).replaceAll('<', '\\u003c')};`);
     }
@@ -138,7 +140,7 @@ ${themeCss(project.config?.theme)}
 <div id="app"></div>
 ${tokenScript}
 <script type="module">
-import { createApp, ref, computed, reactive, inject, provide, watch, onMounted, h } from '${VUE_CDN}';
+import { createApp, ref, computed, reactive, inject, provide, watch, onMounted, onBeforeUnmount, h } from '${VUE_CDN}';
 
 // ---- Widget components ----
 ${WIDGET_PREVIEW_CODE}
@@ -383,6 +385,8 @@ function widgetMarkup(widget, endpointVar) {
   const s = widget.source;
   const attr = (v) => `"${String(v).replace(/"/g, '&quot;')}"`;
   const hasEp = endpointVar && s?.type === 'endpoint';
+  const columnsAttr = Array.isArray(cfg.columns) && cfg.columns.length
+    ? ':columns=' + attr(JSON.stringify(cfg.columns).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')) : '';
   const resultKeyAttr = (s && s.resultKey) ? `result-key=${attr(s.resultKey)}` : '';
   // Phase 31 (patch-10) — widget-id 는 expression 평가 안 함 (플레인 문자열).
   const widgetIdAttr = widget.id ? `widget-id=${attr(widget.id)}` : '';
@@ -402,12 +406,12 @@ function widgetMarkup(widget, endpointVar) {
       return `<StatWidget label=${attr(title)} :value="null" format=${attr(cfg.format || 'number')} color=${attr(cfg.color || 'primary')} />`;
     case 'list':
       if (hasEp) {
-        return `<ListWidget title=${attr(title)} :endpoint="${endpointVar}" ${resultKeyAttr} :max-rows="${Number(cfg.maxRows) || 20}" ${widgetIdAttr}${previewClick(widget)} />`;
+        return `<ListWidget title=${attr(title)} :endpoint="${endpointVar}" ${columnsAttr} ${resultKeyAttr} :max-rows="${Number(cfg.maxRows) || 20}" ${widgetIdAttr}${previewClick(widget)} />`;
       }
       return `<ListWidget title=${attr(title)} :rows="[]" :max-rows="${Number(cfg.maxRows) || 5}"${previewClick(widget)} />`;
     case 'listPaged':
       if (hasEp) {
-        return `<ListPagedWidget title=${attr(title)} :endpoint="${endpointVar}" ${resultKeyAttr} :per-page="${Number(cfg.perPage) || 10}" ${widgetIdAttr}${previewClick(widget)} />`;
+        return `<ListPagedWidget title=${attr(title)} :endpoint="${endpointVar}" ${columnsAttr} ${resultKeyAttr} :per-page="${Number(cfg.perPage) || 10}" ${widgetIdAttr}${previewClick(widget)} />`;
       }
       return `<ListPagedWidget title=${attr(title)} :endpoint="null" :per-page="${Number(cfg.perPage) || 10}" />`;
     case 'detail':

@@ -84,6 +84,7 @@ async function openPanel(kind) {
     </header>
     <div v-if="screen.path">{{t('aiStudio.screenPath')}} &nbsp;<code>{{screen.path}}</code></div>
     <div v-if="screen.route">{{t('aiStudio.screenApi')}} &nbsp;<code>{{screen.route}}</code></div>
+    <div v-if="screen.widgets?.length">{{t('aiStudio.widgets')}} &nbsp;{{screen.widgets.map(x=>x.title || x.kind).join(' · ')}}</div>
     <div v-if="screen.columns?.length">{{t('aiStudio.screenColumns')}} &nbsp;{{screen.columns.join(', ')}}</div>
     <nav v-if="savedId" :aria-label="t('aiStudio.designer')">
       <RouterLink :to="editor" target="_blank" rel="noopener">{{t('aiStudio.editScreen')}} <i class="bi bi-box-arrow-up-right"></i></RouterLink>

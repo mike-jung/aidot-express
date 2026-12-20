@@ -15,7 +15,24 @@
 import { PAGE_ROWS_CODE } from '../pageRows.js';
 import { visualPreview } from './visualWidgets.js';
 
+import { streamClient } from '../screens/streamClient.js';
 export const WIDGET_PREVIEW_CODE = `
+${streamClient}
+
+function subscribeList(endpoint, reload) {
+  const url = endpoint?.streamPath;
+  if (!url || !/^\\/api\\/[a-z0-9_-]+(?:\\/[a-z0-9_-]+)*$/i.test(url) || /^\\/api\\/(?:admin|auth|control)\\//i.test(url)) return;
+  let stream, timer, offline = false;
+  onMounted(() => {
+    stream = watchChanges(url, () => window.__previewToken);
+    const refresh = () => { clearTimeout(timer); timer = setTimeout(reload, 180); };
+    stream.addEventListener('change', refresh);
+    stream.onerror = () => { offline = true; };
+    stream.onopen = () => { if (offline) refresh(); offline = false; };
+  });
+  onBeforeUnmount(() => { clearTimeout(timer); stream?.close(); });
+}
+
 const screenSearch = ref('');
 async function runButton(endpoint) {
   if (String(endpoint.method).toUpperCase() === 'DELETE' && !window.confirm('삭제할까요?')) return;
@@ -333,6 +350,7 @@ const ListWidget = {
     // endpoint 있으면 load, 없으면 props.rows 를 그대로
     if (props.endpoint && props.endpoint.path) {
       onMounted(() => load(1));
+    subscribeList(props.endpoint, () => load(page.value));
       if (rowCtx) {
         watch(() => JSON.stringify(rowCtx.params), () => load(1));
         watch(() => rowCtx.refreshTokens[props.widgetId], (v) => { if (v) load(1); });
@@ -591,6 +609,7 @@ const ListPagedWidget = {
     const hasNext = computed(() => page.value < totalPages.value);
 
     onMounted(() => load(1));
+    subscribeList(props.endpoint, () => load(page.value));
     watch(() => __previewNav.version, () => load(1));
     if (context) {
       watch(() => JSON.stringify(context.params), () => load(1));
