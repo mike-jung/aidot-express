@@ -95,6 +95,7 @@
     "admin-client/src/components/enterprise/**",
     "admin-client/src/locales/enterprise/studioForms.js",
     "tests/studio-more-tools.test.mjs",
+    "tests/studio-review-*.mjs",
     "**/.studio-snapshots/**",
     "**/.studio-snapshot.key",
     "lib/admin/controller/StudioRemoteController.js",

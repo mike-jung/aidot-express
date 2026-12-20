@@ -1,4 +1,6 @@
 // Use the same highest priority file as the config loader and the console editor.
+import {loginRule,stronger} from './loginPolicy.mjs';
+import {identityPolicy} from '../security/policy.js';
 import path from 'node:path';
 import fs from 'node:fs';
 import {randomUUID} from 'node:crypto';
@@ -300,4 +302,28 @@ export function saveRetentionSettings(values,expected) {
   saveFile(saved,pairs);
   for (const [name,days] of Object.entries(values)) config[name].retentionDays=days;
   return getRetentionSettings();
+}
+
+// One bounded, strengthening change. Never switch authentication modes or
+// write credentials. The caller passes the currently active identity service.
+export function getLoginSetting(key,core) {
+  if(!hasEnterprise())fail(403,'Enterprise 전용 기능입니다.');
+  const rule=loginRule(key,!!core);
+  if(!rule||!!core!==(config.identity?.enabled===true))fail(409,'현재 인증 방식에서 사용할 수 없는 정책입니다.');
+  const raw=dotenv.parse(readFile())[rule.env];
+  const effective=(core?core.policy('admin'):config.auth)[rule.field];
+  const configured=raw===undefined?effective:/^[1-9]\d{0,5}$/.test(raw)?Number(raw):null;
+  return {effective,configured,enhanced:!!core};
+}
+export function saveLoginSetting(key,value,expected,core) {
+  const original=readFile(),current=getLoginSetting(key,core);
+  const rule=loginRule(key,!!core);
+  if(current.enhanced!==expected?.enhanced||current.configured!==expected.configured||
+    current.effective!==expected.effective||current.configured!==current.effective||
+    !stronger(rule,value,current.effective))fail(409,'기존 정책과 승인한 변경을 확인합니다.');
+  const policy=core&&identityPolicy('admin',{...core.policy('admin'),[rule.field]:value});
+  saveFile(original,{[rule.env]:String(value)});
+  if(core)core.policies.admin=policy;
+  else config.auth[rule.field]=value;
+  return getLoginSetting(key,core);
 }

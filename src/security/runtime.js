@@ -1,3 +1,4 @@
+import {adminLoginProfile} from '../core/loginPolicy.mjs';
 import {ConsoleAccounts} from './console-accounts.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -52,6 +53,7 @@ export async function initializeIdentityRuntime({db,config,sqlRegistry,logger}) 
   const hasher={hash:value=>argon2.hash(value,OPTIONS),async verify(hash,value){try{return await argon2.verify(hash,value);}catch{return false;}},async verifyDummy(value){return argon2.verify(await dummy,value);}};
   const store=new SqlIdentityStore({db,accounts,readSql:sql});await store.verifySchema();
   const profiles=Object.fromEntries(['admin','user','superapp'].map(realm=>[realm,{profile:config.identity.profile,...config.identity.policies?.[realm]}]));
+  profiles.admin=adminLoginProfile(profiles.admin,process.env);
   const core=new IdentitySecurityService({store,hasher,vault,policies:profiles,
     async issue({account,session,realm,tx}){
       const rt=createRefreshToken();await tx.execute(sqlRegistry.getFile(realm==='admin'?'admin_auth':'auth').get('insertRefreshToken'),{
