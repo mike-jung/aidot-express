@@ -14,7 +14,7 @@ Ask AI Studio to build a product API. Inspect the generated service and SQL, sen
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Node](https://img.shields.io/badge/node-24.24.0%20LTS-brightgreen)
-![Version](https://img.shields.io/badge/version-1.54.0-orange)
+![Version](https://img.shields.io/badge/version-1.55.0-orange)
 
 </div>
 
@@ -210,11 +210,28 @@ Open **Available actions** in AI Studio. The searchable list reflects your curre
 
 | Try this | What happens |
 |---|---|
+| What version and edition is this server running? | See the running build and the active edition. |
+| How much memory is the server using right now? | Compare host memory with the server process's resident memory and JavaScript heap. |
+| How many controllers are enabled? | Compare enabled, blocked and registered counts for the whole list and your workspace. |
+| How many HTTP requests were made in the last 5 minutes? | Check the time window and see whether the server started during that interval. |
+| What evidence is required for security review M1.1.6? | Enterprise shows the checklist requirement and the current account lockout policy. |
+| Does the product controller accept the memo field? | See which registered routes accept that input and how they connect to services and SQL. |
+| Does the product table have a memo column? | Check the business database schema independently of the API. |
+| List my saved API test collections | Inspect this account's collections in the current browser. Request bodies and variable values stay local. |
+| Does screen project 1 display the memo column? | Check the saved design, then ask which request runs when the screen opens. |
 | Run a server health report | Inspect connectivity, load, alerts, slow routes, background work and permitted log summaries. |
 | Show feature settings | Compare saved settings with the running server. |
 | Create a scenario for GET /api/product | Save a test for a registered route, then ask to see the steps. |
 | Open API tester | Open the existing tool. Sensitive settings and authentication stay in their own screens. |
 | Check HA status | With Enterprise operations enabled, inspect the application role, database writer and replica health. |
+
+For account changes and HTTPS setup, describe the task first. Fill in protected fields in the form that appears. Never paste a password, key or verification code into chat. The normal admin checks still apply. The operations console handles supported identity requests locally.
+
+**Public** handles the shared development, troubleshooting, authentication and HTTPS questions. It identifies Enterprise-only requests before inspecting their targets or calling a model. **Enterprise** labels its additional actions in the catalog. An administrator must also enable the corresponding tools. Select English in the console for English questions and answers. User-authored values retain their original spelling.
+
+In Enterprise, open **Security review** to check a draft. Preview the proposed links to current observations and approve the ones you want to add. The assistant leaves manual entries and review decisions intact. The downloadable comparison lists affected item IDs and issue counts. It does not contain the original answers or attachments.
+
+Enterprise adds interface field mapping checks, replication diagnostics and reviewed recovery. A workspace ZIP contains project files. A separate table backup can recover missing rows in supported standalone MariaDB tables. Keep an independent database backup for disaster recovery.
 
 The server validates proposed parameters, checks permissions again when applying a reviewed plan and refuses stale changes. Local model routing is restricted to read-only inspections. A planned application handoff needs explicit approval, even when general review is off. During standby only HA status, preflight and simulation are available through the chat endpoint. Real database failover is managed by the HA service.
 

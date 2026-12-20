@@ -21,7 +21,7 @@ const flat = (o, p = '') => Object.entries(o).flatMap(([k, v]) =>
   (v && typeof v === 'object' ? flat(v, `${p}${k}.`) : [`${p}${k}`]));
 
 const codes = fs.existsSync(LOCALES)
-  ? fs.readdirSync(LOCALES).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3))
+  ? fs.readdirSync(LOCALES).filter((f) => /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*\.js$/i.test(f)).map((f) => f.slice(0, -3))
   : [];
 if (!codes.includes('en')) {
   console.error('  en.js is missing — English is the fallback.');
@@ -242,8 +242,15 @@ for (const f of walk(SRC)) {
   for (const h of mustacheInBinding(raw)) {
     bindingBugs.push(`${path.relative(SRC, f)}  ${h}`);
   }
+  // This browser-only helper reads bilingual pairs without the Vue runtime.
+  let available=base;
+  if(f===path.join(SRC,'utils/studioCollection.js') && raw.includes("import words from '../locales/ui/studioCollection.js'")){
+    const words=(await import(pathToFileURL(path.join(LOCALES,'ui/studioCollection.js')).href)).default;
+    available=Object.keys(words).filter(key=>Array.isArray(words[key]) && words[key].length===2 &&
+      words[key].every(label=>typeof label==='string' && label.trim()));
+  }
   for (const k of usedKeys(raw)) {
-    if (!base.includes(k)) {
+    if (!available.includes(k)) {
       bindingBugs.push(`${path.relative(SRC, f)}  t('${k}') — 사전에 없는 키입니다`);
     }
   }

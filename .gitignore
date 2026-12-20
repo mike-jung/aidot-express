@@ -54,3 +54,5 @@ __pycache__/
 *.py[cod]
 
 .studio-remote/
+.studio-snapshots/
+.studio-snapshot.key

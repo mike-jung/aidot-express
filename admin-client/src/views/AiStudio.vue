@@ -7,7 +7,11 @@ import {useI18n} from '../composables/useI18n';
 import http, {getAccessToken, refreshSession, getSessionVersion} from '../api/http';
 import ConsoleGlyph from '../components/ConsoleGlyph.vue';
 import AiStudioTask from '../components/AiStudioTask.vue';
+import {containsCredentials} from '../../../lib/admin/service/studioIdentityCommands.mjs';
+import {inspectCollection} from '../utils/studioCollection.js';
+import StudioSecureForm from '../components/StudioSecureForm.vue';
 import AiStudioActions from '../components/AiStudioActions.vue';
+import studioExamples from '../locales/enterprise/studioExamples.js';
 
 defineEmits(['settings']);
 const { t, locale } = useI18n();
@@ -18,11 +22,13 @@ const query = ref(''), model = ref(''), thread = ref([]), pending = ref(false);
 const notice = ref(''), input = ref(), transcript = ref(), picker = ref(), attachment = ref(null);
 const available = ref([]), review = ref(false), imagePicker=ref();
 const actions = ref([]), catalog = ref();
+const advanced = __AIDOT_EDITION__ === 'full' ? studioExamples : null;
+const advancedTools = new Set(advanced?.examples?.map(([tool])=>tool) || []);
 const isImage = f => !!f && /\.(?:png|jpe?g|webp)$/i.test(f.name);
 const tools = computed(() => isAdmin.value ? available.value.filter(tool =>
   ['db','controller','api_test','screen_designer','screen_edit','source_edit','transfer','transfer_test','console'].includes(tool) ||
-  (flags.enterpriseActive && ['enterprise_ops','local_pc','remote_pc','deploy','eai_controller'].includes(tool))) : []);
-const canAttach = computed(() => tools.value.includes('eai_controller'));
+  (advanced && flags.enterpriseActive && (advancedTools.has(tool) || tool===advanced.workbook))) : []);
+const canAttach = computed(() => !!advanced?.workbook && tools.value.includes(advanced.workbook));
 const canUpload = computed(() => tools.value.includes('transfer_test'));
 const hasDraft = computed(() => !!(query.value.trim() || attachment.value));
 // A side question or rejected revision does not supersede the last valid plan.
@@ -48,12 +54,12 @@ const screenExample = computed(() => ({
 }));
 const nextRequest = computed(() => {
   const task = lastTask.value;
-  if (task?.status !== 'done' || task.screen || task.tools?.some(k=>['console','transfer','transfer_test','source_edit','enterprise_ops','remote_pc','local_pc','deploy'].includes(k))) return null;
+  if (task?.status !== 'done' || task.screen || task.tools?.some(k=>['console','transfer','transfer_test','source_edit'].includes(k) || advancedTools.has(k))) return null;
   if (task.apiResult?.method === 'GET' && task.apiResult.statusCode === 200 && tools.value.includes('screen_designer')) {
     return t('aiStudio.showListPrompt');
   }
   if (task.routes?.length && tools.value.includes('api_test')) {
-    return task.tools?.includes('eai_controller')
+    return canAttach.value && task.tools?.includes(advanced.workbook)
       ? t('aiStudio.testEaiPrompt')
       : t('aiStudio.testListPrompt');
   }
@@ -85,7 +91,7 @@ const prompts = computed(() => {
     text:t('aiStudio.workbookPrompt'),
   });
   for (const [tool,key,icon] of [['screen_edit','editScreen','bi-columns-gap'],['transfer','transfer','bi-broadcast'],
-    ['source_edit','editCode','bi-file-diff'],['enterprise_ops','ops','bi-hdd-network'],['local_pc','local','bi-pc-display'],['remote_pc','remote','bi-display'],['deploy','deployMenu','bi-cloud-arrow-up']]) {
+    ['source_edit','editCode','bi-file-diff'],...(advanced?.examples || [])]) {
     if(tools.value.includes(tool)) examples.push({icon,label:t('aiStudio.'+key),text:t('aiStudio.'+key+'Prompt')});
   }
   if (!tools.value.includes('api_test')) examples.push({
@@ -123,7 +129,7 @@ watch([() => flags.studioRevision, () => auth.user?.id, isAdmin], async (_, befo
     model.value = result.model;
     review.value = !!result.confirmBeforeApply;
     available.value = result.enabled && Array.isArray(result.tools) ? result.tools : [];
-    actions.value = result.enabled && isAdmin.value && Array.isArray(result.actions) ? result.actions : [];
+    actions.value = result.enabled && isAdmin.value && Array.isArray(result.actions) ? result.actions.filter(item=>flags.enterpriseActive||item.tier!=='enterprise') : [];
     if (!result.enabled) flags.aiAssistantEnabled = false;
     if (result.clustered) schedule();
   };
@@ -245,7 +251,7 @@ async function readReply(response, answer) {
       throw Error(event.error);
     }
     if (event.progress?.stage === 'review') context.value = null;
-    if (event.text) answer.content += event.text;
+    if (event.text && !(event.task?.action==='edition.enterprise' && isAdmin.value && tools.value.length)) answer.content += event.text;
     if (event.progress) {
       answer.progress=event.progress.message;
       const steps=answer.steps??=[];
@@ -282,13 +288,38 @@ async function readReply(response, answer) {
     await reader.cancel().catch(() => {});
   }
 }
+function finishForm(m,message,done){
+  if(!m.task?.workflow || currentTask.value!==m.task)return;
+  context.value=null;
+  m.task={...m.task,workflow:undefined,status:done?'done':'cancelled',
+    message:done?message:(t('aiStudio.formClosed'))};
+}
+import {requiresEnterprise} from '../../../lib/admin/service/studioEdition.mjs';
 async function send(text=query.value.trim()) {
   if (pending.value || !text || text.length > 4000) return;
+  if(containsCredentials(text)){
+    notice.value=t('aiStudio.formPrivacy');
+    return;
+  }
   const task = lastTask.value, file = (isImage(attachment.value)?canUpload.value:canAttach.value) && attachment.value;
+  if(task?.workflow){
+    notice.value=t('aiStudio.formPending');
+    return;
+  }
+  if((flags.enterpriseActive||!requiresEnterprise(text)) && !file && !currentTask.value && isAdmin.value && !standby.value && actions.value.some(a=>a.id==='tester.collection')){
+    const result=inspectCollection(text,auth.user,thread.value.at(-1)?.collectionContext,locale.value);
+    if(result){
+      query.value=notice.value='';
+      context.value=null;
+      thread.value.push({role:'user',content:text},result);
+      scroll(true);
+      return;
+    }
+  }
   if (task && !file && closesReview(text)) context.value = null;
   const control = new AbortController(), {signal} = control;
   const version = getSessionVersion();
-  const payload = {messages:messagesFor(text)};
+  const payload = {messages:messagesFor(text),locale:locale.value==='en'?'en':'ko'};
   active = control;
   pending.value = true;
   notice.value = query.value = '';
@@ -408,6 +439,9 @@ async function send(text=query.value.trim()) {
               <i class="spinner-border spinner-border-sm" aria-hidden="true"></i>
               {{m.progress || t('aiStudio.thinking')}}
             </span>
+            <StudioSecureForm v-if="m.task?.workflow && isAdmin && !pending && m.task===currentTask && i===thread.length-1"
+              :key="m.task.id+'-'+m.task.version" :workflow="m.task.workflow"
+              @done="finishForm(m,$event,true)" @cancel="finishForm(m,'',false)"/>
             <p v-if="m.error" class="notice" role="alert">{{m.error}}</p>
           </article>
         </div>

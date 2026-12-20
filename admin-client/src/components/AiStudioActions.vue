@@ -9,9 +9,9 @@ const modal=ref(null),search=ref(null),results=ref(null);
 const query=ref(''),filter=ref('all');
 const modes=computed(()=>({
   all:t('aiStudio.actionAll'),develop:t('aiStudio.actionDevelop'),read:t('aiStudio.actionRead'),
-  write:t('aiStudio.actionWrite'),open:t('aiStudio.actionOpen'),
+  write:t('aiStudio.actionWrite'),form:t('aiStudio.actionForm'),open:t('aiStudio.actionOpen'),
 }));
-const icons={develop:'bi-code-slash',read:'bi-search',write:'bi-sliders',open:'bi-window'};
+const icons={form:'bi-shield-lock',develop:'bi-code-slash',read:'bi-search',write:'bi-sliders',open:'bi-window'};
 const normalize=text=>text.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
 const items=computed(()=>props.actions.flatMap(action=>{
   if(!Object.hasOwn(icons,action?.mode)||typeof action.id!=='string')return [];
@@ -20,8 +20,8 @@ const items=computed(()=>props.actions.flatMap(action=>{
   if(typeof example!=='string'||!example.trim()||example.length>4000)return [];
   const label=en?action.labelEn:action.label;
   const title=typeof label==='string'&&label!==example?label:'';
-  return [{id:action.id,mode:action.mode,title,example,
-    index:normalize([title,example,action.exampleEn,action.label,modes.value[action.mode]].join(' '))}];
+  return [{id:action.id,mode:action.mode,title,example,enterprise:action.tier==='enterprise',
+    index:normalize([action.tier==='enterprise'?'Enterprise':'Public',title,example,action.exampleEn,action.label,modes.value[action.mode]].join(' '))}];
 }));
 const visible=computed(()=>{
   const term=normalize(query.value.trim());
@@ -70,7 +70,7 @@ defineExpose({open});
         <button v-for="item in visible" :key="item.id" class="choice" type="button" @click="choose(item)">
           <i class="bi" :class="icons[item.mode]" aria-hidden="true"></i>
           <span class="words"><strong v-if="item.title">{{item.title}}</strong>{{item.example}}</span>
-          <small>{{modes[item.mode]}}</small>
+          <small><b v-if="item.enterprise" class="tier">Enterprise</b>{{modes[item.mode]}}</small>
         </button>
       </div>
     </div>
@@ -99,6 +99,7 @@ input{background:transparent;color:var(--bs-body-color);border:0;min-width:0;fle
 .choice{width:100%;line-height:1.55;padding:13px 10px;text-align:left;border-bottom:1px solid var(--bs-border-color)}
 .words{flex:1;overflow-wrap:anywhere;white-space:pre-line}
 .words strong{display:block;font-weight:650}
+.tier{display:block;font-size:11px;color:var(--bs-primary);margin-bottom:3px}
 .choice i{color:var(--bs-primary);font-size:17px}
 .none{padding:22px 0;text-align:center}
 @media(max-width:535px){.catalog{padding:14px}.filters button{padding:6px 7px}.choice{padding:12px 5px}.choice i{display:none}}

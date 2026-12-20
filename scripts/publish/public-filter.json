@@ -92,6 +92,11 @@
     "data/**",
     "lib/admin/service/mci/**",
     "lib/admin/service/enterprise/**",
+    "admin-client/src/components/enterprise/**",
+    "admin-client/src/locales/enterprise/studioForms.js",
+    "tests/studio-more-tools.test.mjs",
+    "**/.studio-snapshots/**",
+    "**/.studio-snapshot.key",
     "lib/admin/controller/StudioRemoteController.js",
     "tests/studio-remote*.mjs",
     "tests/studio-deploy*.mjs",
@@ -181,6 +186,7 @@
       "All matching scopes apply. Explicit deny rules take precedence over allowOnly; Enterprise and documentation replacements must be declared as stubs."
     ],
     "docs/**": [
+      "docs/AI_QUICKSTART.md",
       "docs/ARCHITECTURE.md",
       "docs/LICENSING.md",
       "docs/BUILD_AND_RELEASE.md",
@@ -298,6 +304,7 @@
       "src/secure"
     ],
     "files": [
+      "admin-client/src/locales/enterprise/studioExamples.js",
       "admin-client/src/locales/enterprise/integration-assistant-en.js",
       "admin-client/src/locales/enterprise/integration-assistant-ko.js",
       "src/core/socketConfig.mjs",

@@ -153,7 +153,7 @@ function changeLabel(change) {
     <p v-if="current && testing && task.status==='ready'" class="caution">
       {{t('aiStudio.approvalWarning')}}
     </p>
-    <footer v-if="current">
+    <footer v-if="current && !task.workflow">
       <span v-if="hasDraft">{{t('aiStudio.draftHint')}}</span>
       <span v-else-if="task.status==='ready'">{{t('aiStudio.editHint')}}</span>
       <span v-else>{{t('aiStudio.detailsHint')}}</span>

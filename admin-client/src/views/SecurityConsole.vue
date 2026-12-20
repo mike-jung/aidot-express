@@ -6,6 +6,7 @@ import {useAuthStore} from '../stores/auth';
 import {useUiFlagsStore} from '../stores/uiFlags';
 import http from '../api/http';
 import AdminPasskeys from '../components/AdminPasskeys.vue';
+import StudioIdentityConsole from '../components/StudioIdentityConsole.vue';
 import { defineAsyncComponent } from 'vue';
 const licenseOpen=ref(false), supportOpen=ref(false);
 const uiFlags=useUiFlagsStore();
@@ -50,6 +51,7 @@ onBeforeUnmount(()=>{document.removeEventListener('pointerdown',activity);docume
       <RemoteSupport v-if="supportOpen && uiFlags.remoteSupportEnabled" class="mb-4" />
       <ProductLicense v-if="licenseOpen" @close="licenseOpen=false" />
       <p>{{t('securityCommon.signedInAs')}} {{auth.user?.name||auth.user?.id}}</p>
+      <StudioIdentityConsole v-if="auth.user?.role==='admin'" />
       <AdminPasskeys v-if="auth.user?.role==='admin'" @ended="logout" />
       <div v-if="error" class="alert alert-danger" role="alert">{{error}}</div><div v-if="message" class="alert alert-success" role="status">{{message}}</div>
       <div v-if="result" class="alert alert-warning text-break"><output>{{result}}</output><button class="btn btn-sm btn-outline-dark ms-3" @click="result=''">{{t('securityCommon.close')}}</button></div>
