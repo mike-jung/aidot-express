@@ -32,6 +32,28 @@ const __dirname = path.dirname(__filename);
 const projectRoot = path.resolve(__dirname, '..');
 const managedByPM2 = process.env.pm_id !== undefined;
 
+// The main app can read a small status sample using its existing IPC pipe.
+// Do not serialize getStatus(): it also contains console output and history.
+function replyDashboard(sup, child, id) {
+  if (!child.connected || typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id)) return;
+  const w = sup.watchdog?.status();
+  const exit = sup.previousExit;
+  const sample = {
+    type: 'aidot:dashboard-status', id, pid: child.pid, startedAt: sup.startedAt,
+    mainPort: sup.mainPort, controlPort: Number(config.control?.port ?? 7902),
+    stopping: !!sup.stoppingPromise || sup.shuttingDown,
+    manual: sup.restartCount.manual, automatic: sup.restartCount.auto,
+    enabled: w?.enabled, halted: w?.halted, restarting: w?.restarting,
+    failures: w?.consecutiveFailures, threshold: w?.failuresThreshold,
+    lastCheckAt: w?.lastCheckAt, lastOkAt: w?.lastOkAt,
+    total: w?.autoRestarts?.total, hour: w?.autoRestarts?.lastHour, day: w?.autoRestarts?.last24h,
+    exitAt: exit?.at, exitCode: exit?.code, expected: exit?.expected,
+    signal: ['SIGTERM','SIGINT','SIGKILL','SIGABRT','SIGSEGV','SIGHUP'].includes(exit?.signal) ? exit.signal : null,
+  };
+  // A disconnect can race both connected and send. Losing a sample is harmless.
+  try { child.send(sample, () => {}); } catch { /* closing */ }
+}
+
 class Supervisor {
   constructor() {
     this.transport = activeTransport;
@@ -172,6 +194,10 @@ class Supervisor {
     let listening = false;
     child.on('message', (message) => {
       if (this.child !== child || this.lastExit) return;
+      if (message?.type === 'aidot:dashboard-query') {
+        replyDashboard(this, child, message.id);
+        return;
+      }
       if (message?.type === 'aidot:db-probe') {
         if (['OK','DB','TIMEOUT'].includes(message.reason) && Number.isSafeInteger(message.ms) && message.ms >= 0)
           this.dbProbe={at:Date.now(),ms:message.ms,reason:message.reason,
@@ -192,6 +218,7 @@ class Supervisor {
       this.healthy = false;
       this.starting = false;
       this.lastExit = { code, signal, at: Date.now(), expected: this.expectedExit };
+      this.previousExit = this.lastExit; // start() clears lastExit for its own lifecycle checks
       logger.info(`[supervisor] main server exited code=${code} signal=${signal}${this.expectedExit ? ' (requested)' : ''}`);
       // child 레퍼런스는 유지 (running=false 로 표시됨)
       // ★ v1.11.0 — 스스로 죽은 것이면 watchdog 이 판단해 다시 띄운다 (restart() 도중이면 restart 가 처리)

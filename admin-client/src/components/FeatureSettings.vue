@@ -1,5 +1,6 @@
 <script setup>
 import copyText from '../locales/ui/FeatureSettings.js';
+import studioExamples from '../locales/enterprise/studioExamples.js';
 import {computed, nextTick, onMounted, ref} from 'vue';
 import http from '../api/http.js';
 import {useUiFlagsStore} from '../stores/uiFlags';
@@ -8,6 +9,9 @@ import BxpScopeEditor from './BxpScopeEditor.vue';
 const props=defineProps({focusKey:String});
 const emit=defineEmits(['saved','ai-tools']);
 const flags=useUiFlagsStore();
+const advanced=__AIDOT_EDITION__==='full'?studioExamples:null;
+const optionNames=new Set(advanced?.examples?.map(([tool])=>tool) || []);
+const showTools=computed(()=>!!advanced && flags.enterpriseActive && Object.keys(connection.value.studioTools||{}).length>0);
 const {locale,t}=useI18n();
 const tr=(ko,en)=>locale.value==='ko'?ko:en;
 const toggles=ref([]), loading=ref(true), busy=ref(''), error=ref(''), feedback=ref('');
@@ -33,9 +37,12 @@ function status(d, refreshBxp=false) {
 const message=e=>e.response?.data?.message || e.message;
 function onStudioToggle(key) {
   feedback.value='';
-  if(key==='remote_pc'&&!connection.value.studioTools.remote_pc)connection.value.studioTools.deploy=false;
+  const options=connection.value.studioTools;
+  if(showTools.value && key===advanced.remote && !options[key] && Object.hasOwn(options,advanced.deployment))
+    options[advanced.deployment]=false;
 }
 function accept(c) {
+  c={...c,studioTools:Object.fromEntries(Object.entries(c.studioTools||{}).filter(([key,value])=>optionNames.has(key)&&typeof value==='boolean'))};
   connection.value=c;original.value=JSON.stringify([c.url,c.model,!!c.confirmBeforeApply,c.studioTools]);
 }
 async function init(){
@@ -67,7 +74,7 @@ async function change(it,enabled){
 }
 async function ollama(save){
   const request={url:connection.value.url.trim(),model:connection.value.model.trim(),confirmBeforeApply:!!connection.value.confirmBeforeApply};
-  if(save&&Object.keys(connection.value.studioTools||{}).length)request.studioTools=connection.value.studioTools;
+  if(save&&showTools.value)request.studioTools=connection.value.studioTools;
   busy.value=save?'save':'check';feedback.value=error.value='';
   try{
     if(save){
@@ -132,10 +139,10 @@ onMounted(init);
             <label for="studio-confirm" class="form-check-label fw-semibold">{{t('aiStudio.confirmBeforeApply')}}</label>
             <div class="small text-body-secondary">{{t('aiStudio.confirmHelp')}}</div>
           </div>
-          <div v-if="Object.keys(connection.studioTools||{}).length" class="border-top pt-2 mt-2">
+          <div v-if="showTools" class="border-top pt-2 mt-2">
             <div class="fw-semibold mb-1">{{t('aiStudio.advanced')}}</div>
             <div v-for="(_,key) in connection.studioTools" :key="key" class="form-check form-switch">
-              <input type="checkbox" role="switch" class="form-check-input" :disabled="!!busy || (key==='deploy' && !connection.studioTools.remote_pc)"
+              <input type="checkbox" role="switch" class="form-check-input" :disabled="!!busy || (key===advanced.deployment && !connection.studioTools[advanced.remote])"
                      :id="'studio-'+key" v-model="connection.studioTools[key]" @change="onStudioToggle(key)"/>
               <label :for="'studio-'+key" class="form-check-label">{{t('aiStudio.'+key)}}</label>
             </div>

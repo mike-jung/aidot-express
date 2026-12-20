@@ -43,7 +43,7 @@ export default defineConfig((env) => {
       /* ⚠ find 는 **경로 전체**와 맞아야 한다.
          `/views/X.vue$` 처럼 뒷부분만 잡으면 앞의 `../` 가 남아
          `../home/...` 같은 경로가 만들어진다 — 실제로 그렇게 실패했다. */
-      alias: [{ find: /^.*[\\/](?:BxpScopeEditor\.vue|bxpFetch\.js)$/, replacement: placeholder }, ...ENTERPRISE_VIEWS.map((v) => ({
+      alias: [{find:/^.*[\\/]components[\\/]enterprise[\\/][^\\/]+\.vue$/,replacement:placeholder}, { find: /^.*[\\/](?:BxpScopeEditor\.vue|bxpFetch\.js)$/, replacement: placeholder }, ...ENTERPRISE_VIEWS.map((v) => ({
         find: new RegExp(`^.*[\\\\/]views[\\\\/]${v.replace('.', '\\.')}$`),
         replacement: placeholder,
       }))],

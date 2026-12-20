@@ -26,6 +26,9 @@ export function globRegex(pattern) {
 }
 
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist-electron', 'dist-server', 'dist-release', 'log', 'data', '.cache', '.tmp', '.build', 'dist-public', '.patch-backups']);
+// A custom server data directory can sit below a source tree or a separately
+// walked console bundle. Exclude backup contents and keys at both boundaries.
+const studioStorage = /(?:^|[\\/])(?:\.studio-snapshots|\.studio-snapshot\.key)(?:[\\/]|$)/i;
 export function walkFiles(root, prefix = '') {
   const out = [];
   let children;
@@ -38,6 +41,7 @@ export function walkFiles(root, prefix = '') {
   }
   for (const item of children) {
     const rel = prefix ? `${prefix}/${item.name}` : item.name;
+    if (studioStorage.test(rel)) continue;
     if (item.isDirectory()) {
       if (rel !== 'dist' && !SKIP_DIRS.has(item.name)) out.push(...walkFiles(root, rel));
     } else out.push(rel);
@@ -46,6 +50,7 @@ export function walkFiles(root, prefix = '') {
 }
 
 export function forbiddenLocalPath(rel) {
+  if (studioStorage.test(rel)) return true;
   if (/(?:^|\/)(?:issuer-private\.[^/]+|[^/]+\.license\.json|[^/]+\.aidot-license)$/i.test(rel)) return true;
   return /(^|\/)(?:\.env(?:\..*)?|\.npmrc|\.git|node_modules|certs|data|log|logs|\.cache|\.tmp)(\/|$)/i.test(rel) && !/\.env(?:\.[a-z]+)?\.example$/.test(rel)
     || /(?:\.__full(?:\/|$)|\.(?:pem|crt|cer|key|p12|pfx|sqlite|sqlite3|db|zip|exe|appimage)$|(?:^|\/)(?:id_rsa|id_ed25519)$)/i.test(rel);

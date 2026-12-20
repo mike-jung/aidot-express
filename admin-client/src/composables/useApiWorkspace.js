@@ -1,3 +1,4 @@
+import {accountCollectionKey} from '../utils/studioCollection.js';
 import copyText from '../locales/ui/useApiWorkspace.js';
 import {computed, reactive, ref, nextTick, onBeforeUnmount, watch} from 'vue';
 import {useAuthStore} from '../stores/auth';
@@ -14,7 +15,7 @@ const keyOf = r => [r.method,r.fullPath,r.controllerName,r.historyId].join(' ');
 const isRule = r => r.status || r.path || r.expected || r.from || r.as || r.checks?.length;
 export function useApiWorkspace(controllers,record,fetchParams) {
   const auth = useAuthStore();
-  const key = computed(()=> 'aidot:requests:v1:'+encodeURIComponent(auth.user?.username || auth.user?.sub || auth.user?.id || 'guest'));
+  const key = computed(()=> accountCollectionKey(auth.user));
   const tabs = ref([]), current = ref(''), active = computed(()=>tabs.value.find(t=>t.id===current.value));
   const forms = new Map(), groups = ref([]), pane = ref(''), notice=ref(''), problem=ref('');
   const vars = ref([]), variables = computed(()=>Object.fromEntries(vars.value.filter(v=>varName(v.key)).map(v=>[v.key,v.value])));

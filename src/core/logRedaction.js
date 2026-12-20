@@ -1,4 +1,4 @@
-const SENSITIVE = /(?:token|ticket|password|passwd|passphrase|secret|api[_-]?key|authorization|recovery|otp|verification[_-]?code|client[_-]?assertion|^code$|code[_-]?verifier|^session$|^state$)/i;
+const SENSITIVE = /(?:private[_-]?key|credential|zipBase64|fileBase64|enrollment|token|ticket|password|passwd|passphrase|secret|api[_-]?key|authorization|recovery|otp|verification[_-]?code|client[_-]?assertion|^code$|code[_-]?verifier|^session$|^state$)/i;
 
 /** Redact encoded query names too; never log an unparseable URL verbatim. */
 export function redactUrl(value) {

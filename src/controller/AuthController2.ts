@@ -100,7 +100,7 @@ export default class AuthController2 {
   @PostMapping('/signup')
   @Validate(signupSchema)
   async signup(params: SignupInput, _req: Request, res: Response): Promise<void> {
-    this.log.info(`AuthController::signup 호출됨 -> params=${JSON.stringify(params)}`);
+    this.log.info(`AuthController::signup 호출됨`);
 
     const result = await this.authService.signup(params);
 
@@ -132,7 +132,7 @@ export default class AuthController2 {
   @PostMapping('/login')
   @Validate(loginSchema)
   async login(params: LoginInput, req: Request, res: Response): Promise<void> {
-    this.log.info(`AuthController::login 호출됨 -> params=${JSON.stringify(params)}`);
+    this.log.info(`AuthController::login 호출됨`);
 
     const pair = await this.authService.login(params, {
       userAgent: req.get('user-agent') ?? undefined,
@@ -161,7 +161,7 @@ export default class AuthController2 {
   // POST /api/auth/refresh
   @PostMapping('/refresh')
   async refresh(params: any, req: Request, res: Response): Promise<void> {
-    this.log.info(`AuthController::refresh 호출됨 -> params=${JSON.stringify(params)}`);
+    this.log.info(`AuthController::refresh 호출됨`);
 
     const raw = req.cookies?.[REFRESH_COOKIE_NAME];
     if (!raw || typeof raw !== 'string') {
@@ -195,7 +195,7 @@ export default class AuthController2 {
   // POST /api/auth/logout
   @PostMapping('/logout')
   async logout(params: any, req: Request, res: Response): Promise<void> {
-    this.log.info(`AuthController::logout 호출됨 -> params=${JSON.stringify(params)}`);
+    this.log.info(`AuthController::logout 호출됨`);
 
     const raw = req.cookies?.[REFRESH_COOKIE_NAME];
     await this.authService.logout(raw);
@@ -217,7 +217,7 @@ export default class AuthController2 {
   @PostMapping('/logout-all')
   @Auth()
   async logoutAll(params: any, req: Request, res: Response): Promise<void> {
-    this.log.info(`AuthController::logoutAll 호출됨 -> params=${JSON.stringify(params)}`);
+    this.log.info(`AuthController::logoutAll 호출됨`);
 
     await this.authService.logoutAll(Number(req.user!.id));
     res.clearCookie(REFRESH_COOKIE_NAME, { path: '/api/auth2' });
@@ -238,7 +238,7 @@ export default class AuthController2 {
   @GetMapping('/me')
   @Auth()
   async me(params: any, req: Request): Promise<unknown> {
-    this.log.info(`AuthController::me 호출됨 -> params=${JSON.stringify(params)}`);
+    this.log.info(`AuthController::me 호출됨`);
 
     return {
       code: 200,
