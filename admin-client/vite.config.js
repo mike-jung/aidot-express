@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
+import { enterpriseTransport } from './src/generator/screens/enterpriseTransport.js';
 import editionPlugin from './edition-plugin.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,12 +10,13 @@ import net from 'node:net';
 import { createRequire } from 'node:module';
 const load = createRequire(import.meta.url);
 
-export default defineConfig(({ command }) => {
+export default defineConfig(({ command, publicConsole = false }) => {
   const config = {
     plugins: [vue(), editionPlugin()],
     define: { __AIDOT_EDITION__: JSON.stringify('full') },
   };
   if (command !== 'serve') return config;
+  const devTransport = publicConsole ? null : enterpriseTransport;
   const transport = load('../src/core/transport.cjs');
   const settingsFile = load('../src/core/httpsConfig.cjs');
   const root = fileURLToPath(new URL('..', import.meta.url));
@@ -51,14 +53,13 @@ export default defineConfig(({ command }) => {
   }
   console.log(`[vite] Console: ${devOrigins[0]}; API: ${apiTarget}`);
   return { ...config, server: { port: 5174, host: '127.0.0.1', strictPort: true,
-    fs: { allow: ['admin-client', 'src/core/requestRules.js', 'client/bxp/scope.mjs',
-      'client/socket-rest.mjs', 'src/core/socketCodec.mjs'].map(item => path.join(root, item)) },
+    fs: { allow: ['admin-client', 'src/core/requestRules.js',
+      ...(devTransport?.devFiles || [])].map(item => path.join(root, item)) },
     allowedHosts: transport.certificateHosts(prepared),
     https: prepared.enabled ? prepared.options : undefined,
     proxy: {
       '/api/control': proxyOptions(controlTarget), '/api': proxyOptions(apiTarget), '/health': proxyOptions(apiTarget),
-      '^/_bxp/scope$': proxyOptions(apiTarget),
-      '^/_bxp$': { ...proxyOptions(apiTarget), ws: true, rewriteWsOrigin: false },
+      ...devTransport?.devProxy(() => proxyOptions(apiTarget)),
     },
   } };
 });

@@ -146,6 +146,9 @@ export function verifyPublicAssets(root, version, folder = 'dist-public') {
   for (const file of entries) {
     if (/\.map$|(?:^|\/)enterprise\//i.test(file)) throw new Error('Private build input in public assets: ' + file);
     if (/(?:SecurityReview|RemoteSupport|BoardDesktop|BoardNative|BoardPanel|board-novnc|board-attended|HaPage|BackupPage|SecureColumnsPage|MciController|MciTemplate|MciAbbreviations|MciIntegrationAssistant|MciAiSetup)/i.test(file)) throw new Error('Enterprise view found in public assets');
+    if (file.endsWith('.js') && /createBxpAdapter|VITE_BXP_BASE_URL|VITE_API_TRANSPORT=bxp|\/api\/admin\/screen-wizard\/bxp-sdk|HA_MAX_LAG_SEC/.test(fs.readFileSync(path.join(dir, file), 'utf8'))) {
+      throw new Error('Enterprise settings or client transport found in public assets: ' + file);
+    }
     if (file.endsWith('.js') && /console_settings_(?:preview|apply)|workspace_controller_apply|\/api\/admin\/mci-lab\/(?:call|mcp)|gemma\s*4/i.test(fs.readFileSync(path.join(dir,file),'utf8'))) {
       throw new Error('Enterprise assistant code found in public assets: ' + file);
     }

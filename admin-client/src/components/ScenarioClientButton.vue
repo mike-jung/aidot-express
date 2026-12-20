@@ -6,6 +6,8 @@ import { locale } from '../composables/useI18n.js';
 import { useUiFlagsStore } from '../stores/uiFlags.js';
 import http, { getSessionVersion } from '../api/http.js';
 import { getScenario } from '../utils/scenarioStore.js';
+import { canExportBxp, requestBxpSdk } from '../generator/screens/transportGen.js';
+import transportText from '../locales/ui/ClientOptions.js';
 import { generateScenarioClient } from '../generator/scenarios/generateScenarioClient.js';
 import { ScenarioExportError } from '../generator/scenarios/contract.js';
 
@@ -28,7 +30,7 @@ const downloading = ref(false);
 const error = ref('');
 const copied = ref('');
 const plan = shallowRef(null);
-const canSocket = computed(() => ui.enterpriseActive);
+const canSocket = computed(() => canExportBxp && ui.enterpriseActive);
 const label = computed(() => tr(...copyText.msgClientCode));
 const preview = computed(() => files.value.find(f=>f.path === chosen.value));
 const canDownload = computed(() => !loading.value && !downloading.value && !!files.value.length && !error.value);
@@ -71,11 +73,8 @@ function close() {
   routes = [];
 }
 onBeforeUnmount(close);
-watch(canSocket, allowed => {
-  if (!allowed && protocol.value === 'bxp') {
-    protocol.value = 'http';
-    if (open.value) refresh();
-  }
+watch(canSocket, () => {
+  if (open.value && current && protocol.value === 'bxp') refresh();
 },{ flush:'sync' });
 
 async function start() {
@@ -95,7 +94,7 @@ async function start() {
     current = scenario;
     routes = catalog;
     framework.value = scenario.config?.clientFramework === 'react' ? 'react' : 'vue';
-    protocol.value = canSocket.value && scenario.config?.apiTransport === 'bxp' ? 'bxp' : 'http';
+    protocol.value = scenario.config?.apiTransport === 'bxp' ? 'bxp' : 'http';
     chosen.value = 'src/run.js';
     await refresh();
   } catch (e) {
@@ -113,12 +112,11 @@ async function refresh() {
     if (!current || session !== getSessionVersion()) throw new ScenarioExportError('unavailable');
     let sdk;
     if (socket) {
-      if (!canSocket.value) throw new ScenarioExportError('unavailable');
+      if (!canSocket.value) { error.value = tr(...transportText.msgBxpUnavailable); return; }
       request = new AbortController();
-      const response = await http.get('/api/admin/screen-wizard/bxp-sdk', {signal:request.signal, timeout:12000});
+      sdk = await requestBxpSdk(http, request.signal);
       if (id !== sequence) return;
       if (session !== getSessionVersion() || !canSocket.value) throw new ScenarioExportError('unavailable');
-      sdk = response.data.data;
     }
     const config = {clientFramework:framework.value, apiTransport:protocol.value};
     const list = generateScenarioClient({scenario:current, routes, config, enterprise:canSocket.value, bxpSdk:sdk}, locale.value);
@@ -182,10 +180,10 @@ async function copy() {
         </select>
       </label>
       <label>{{ tr(...copyText.msgTransport) }}
-        <select v-model="protocol" :disabled="!canSocket || loading || downloading || !current"
+        <select v-model="protocol" :disabled="(!canSocket && protocol !== 'bxp') || loading || downloading || !current"
                 class="form-select form-select-sm" data-testid="scenario-transport" @change="refresh">
           <option value="http">HTTP / HTTPS</option>
-          <option v-if="canSocket" value="bxp">BXP · Enterprise</option>
+          <option v-if="canSocket || protocol === 'bxp'" :disabled="!canSocket" value="bxp">BXP · Enterprise</option>
         </select>
       </label>
     </div>

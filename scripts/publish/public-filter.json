@@ -188,6 +188,8 @@
       "All matching scopes apply. Explicit deny rules take precedence over allowOnly; Enterprise and documentation replacements must be declared as stubs."
     ],
     "docs/**": [
+      "docs/USAGE_FAQ.md",
+      "docs/ai-studio-product.svg",
       "docs/AI_QUICKSTART.md",
       "docs/ARCHITECTURE.md",
       "docs/LICENSING.md",
@@ -309,11 +311,13 @@
     ],
     "files": [
       "admin-client/src/locales/enterprise/studioExamples.js",
+      "admin-client/src/generator/screens/enterpriseTransport.js",
       "admin-client/src/locales/enterprise/integration-assistant-en.js",
       "admin-client/src/locales/enterprise/integration-assistant-ko.js",
       "src/core/socketConfig.mjs",
       "src/core/socketTransport.mjs",
       "lib/admin/service/BackupService.js",
+      "lib/admin/service/haSettings.mjs",
       "docs/BUILD_AND_RELEASE.md",
       "docs/UPGRADE.md",
       "docs/WINDOWS_OPERATIONS.md",
@@ -374,6 +378,11 @@
     "test:loading"
   ],
   "requiredFiles": [
+    "docs/USAGE_FAQ.md",
+    "docs/ai-studio-product.svg",
+    "src/core/ha/settings.mjs",
+    "lib/admin/service/haSettings.mjs",
+    "admin-client/src/generator/screens/enterpriseTransport.js",
     "LICENSE",
     "NOTICE",
     "THIRD_PARTY_NOTICES.txt",

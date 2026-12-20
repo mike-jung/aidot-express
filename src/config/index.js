@@ -164,6 +164,7 @@ function readEnvFileDecoded(filePath) {
 })();
 
 import defaultConfig from './default.js';
+import { haEnvironment, configureHa } from '../core/ha/settings.mjs';
 import { validateServerLimits, rateLimitOverrides, validateRateLimits } from '../core/httpLimits.js';
 import { socketConfiguration } from '../core/socketConfig.mjs';
 import transport from '../core/transport.cjs';
@@ -282,48 +283,13 @@ const dotenvOverrides = {
       ? Number(process.env.METRICS_RETENTION_DAYS)
       : undefined,
   },
-  /* ★ v1.25.0 — 엔터프라이즈 기능 켜기/끄기.
-   *  백업/복원 · DB 컬럼 암호화 · 이중화는 모든 설치에 필요한 것이 아니다.
-   *  기본은 **감춤**이고, 쓰겠다고 설정한 곳에서만 메뉴에 나타난다 (MCI 와 같은 방식).
-   *  ⚠ 이 플래그는 메뉴를 가릴 뿐이다 — 이중화 에이전트 자체는 HA_MODE 로 켜고 끈다. */
+  // These flags control menu visibility only.
   features: {
     backup:        process.env.FEATURE_BACKUP === 'true' || process.env.FEATURE_BACKUP === '1',
     secureColumns: process.env.FEATURE_SECURE_COLUMNS === 'true' || process.env.FEATURE_SECURE_COLUMNS === '1',
     ha:            process.env.FEATURE_HA === 'true' || process.env.FEATURE_HA === '1',
   },
-  ha: {
-    mode: process.env.HA_MODE || (['true', '1'].includes(process.env.HA_ENABLED) ? 'active-standby' : undefined),
-    enabled: process.env.HA_ENABLED === 'true' || process.env.HA_ENABLED === '1',
-    nodeId: process.env.HA_NODE_ID || undefined,
-    preferred: process.env.HA_PREFERRED === 'true' || process.env.HA_PREFERRED === '1',
-    peerUrl: process.env.HA_PEER_URL || undefined,
-    secret: process.env.HA_SECRET || undefined,
-    roleHook: process.env.HA_ROLE_HOOK || undefined,
-    topology: process.env.HA_TOPOLOGY || 'embedded',
-    peerNodeId: process.env.HA_PEER_NODE_ID,
-    localControlUrl: process.env.HA_DB_LOCAL_CONTROL_URL,
-    peerControlUrl: process.env.HA_DB_PEER_CONTROL_URL,
-    localDbHost: process.env.HA_DB_LOCAL_HOST,
-    peerDbHost: process.env.HA_DB_PEER_HOST,
-    peerDbPort: Number(process.env.HA_DB_PEER_PORT || 3306),
-    localServerId: Number(process.env.HA_DB_LOCAL_SERVER_ID || 0),
-    peerServerId: Number(process.env.HA_DB_PEER_SERVER_ID || 0),
-    databaseUser: process.env.HA_DB_USER || undefined,
-    databasePassword: process.env.HA_DB_PASSWORD || undefined,
-    anchors: process.env.HA_ANCHORS ? process.env.HA_ANCHORS.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
-    witness: {
-      mode: process.env.HA_WITNESS_MODE || undefined,
-      url: process.env.HA_WITNESS_URL || undefined,
-      path: process.env.HA_WITNESS_PATH || undefined,
-    },
-    timings: {
-      tickMs: process.env.HA_TICK_MS ? Number(process.env.HA_TICK_MS) : undefined,
-      demoteMs: process.env.HA_DEMOTE_MS ? Number(process.env.HA_DEMOTE_MS) : undefined,
-      takeoverMs: process.env.HA_TAKEOVER_MS ? Number(process.env.HA_TAKEOVER_MS) : undefined,
-      minHoldMs: process.env.HA_MIN_HOLD_MS ? Number(process.env.HA_MIN_HOLD_MS) : undefined,
-      maxReplicaLagSec: process.env.HA_MAX_LAG_SEC ? Number(process.env.HA_MAX_LAG_SEC) : undefined,
-    },
-  },
+  ha: haEnvironment(process.env),
 
   control: {
     enabled: process.env.CONTROL_ENABLED !== undefined
@@ -563,14 +529,7 @@ if (!process.env.ALLOWED_HOSTS && process.env.ELECTRON_USER_DATA && activeTransp
 if (config.server.allowedHosts.some((host) => !/^[a-z0-9.-]+$/.test(host) && !(host.startsWith('[') && host.endsWith(']') && isIP(host.slice(1, -1)) === 6))) throw new Error('ALLOWED_HOSTS must contain exact hostnames without schemes or ports');
 const editionPackage = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 config.edition = editionPackage.aidotEdition || 'full';
-// initDb runs before initHa. Select the verified writer pool even if an old
-// HA_ENABLED flag disagrees with the explicit application mode.
-if (String(config.ha.mode).trim().toLowerCase()==='active-active') {
-  if (config.edition!=='full' || config.ha.topology!=='independent' || !['mysql','mariadb'].includes(config.db.type))
-    throw Error('HA_MODE=active-active requires Full, HA_TOPOLOGY=independent and MariaDB');
-  config.ha.mode='active-active';
-  config.ha.enabled=true;
-}
+configureHa(config);
 if(config.edition==='full'){
   const {applyDefaults}=await import('../../lib/admin/service/security-review/protection.mjs');
   applyDefaults(config);
@@ -590,8 +549,6 @@ if (config.edition === 'public') {
   config.mci.enabled = false;
   config.mci.generatorEnabled = false;
   config.features = { backup: false, secureColumns: false, ha: false };
-  config.ha.enabled = false;
-  config.ha.mode = 'standalone';
   config.secure.enabled = false;
   if (config.mciGenerator) config.mciGenerator.enabled = false;
 }

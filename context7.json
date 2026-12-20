@@ -16,6 +16,10 @@
   ],
   "rules": [
     "Check package.json for the source version. Start with README.md and docs/AI_QUICKSTART.md.",
+    "Use the current public source for the AI Studio walkthrough. The v1.50.0 desktop release predates it.",
+    "Read docs/USAGE_FAQ.md for edition boundaries, existing MariaDB setup, security options, download approval and high availability. Distinguish the Windows server launcher, desktop app and source checkout.",
+    "Active/Active requires an authenticated witness in an independent topology. Both Enterprise modes have one writable MariaDB server.",
+    "For a fresh interactive Windows server setup with no preset database, choose 2 for existing MariaDB or MySQL (usually 3306). Confirm reuse and review pending migrations. Back up before approving an upgrade. See docs/SERVER_INSTALL.md.",
     "Use Public features unless the developer confirms they have Enterprise Full. Check the edition before suggesting a tool.",
     "Use a fresh development database for examples. Review generated changes before modifying files or data. Keep credentials out of prompts.",
     "AI Studio uses a separate Ollama runtime. Select a compatible installed model. For tool actions check tool support. On CPU-only machines, Gemma 4 E2B is one option."

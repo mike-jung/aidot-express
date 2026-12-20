@@ -71,11 +71,28 @@ bash ./start.sh --data-dir /var/lib/aidot-express-server-public --prepare-only
 bash ./start.sh --data-dir /var/lib/aidot-express-server-public
 ~~~
 
-Defaults are SQLite, samples disabled, HTTPS, loopback binding, distinct main/control ports 7901/7902, and closed registration. --data-dir, --prepare-only and --no-install also work with runtime/node[.exe] app/scripts/server/run.mjs.
+First launch uses HTTPS, loopback binding and separate application and control ports (7901 and 7902). Samples and open registration are disabled. You can also use `--data-dir`, `--prepare-only` and `--no-install` with `runtime/node[.exe] app/scripts/server/run.mjs`.
 
 --hosts, --port, --control-port, --bind and --database apply only when generating a new configuration. Later starts preserve existing .env, secret, database, certificates and workspace; initialization arguments do not overwrite them. A nonempty data directory without a valid .env is rejected rather than replaced. Invalid existing certificates produce an error rather than silent rotation.
 
-For MariaDB, initially select --database mariadb --prepare-only. Edit DB_HOST, DB_PORT, DB_USER, DB_PASSWORD and DB_DATABASE in the generated .env, then start again. Bootstrap does not install MariaDB or create database accounts, and does not fall back to SQLite.
+### Connect to an existing MariaDB or MySQL server
+
+Run `.\start.cmd` in a terminal in the extracted Windows server directory. With a new data directory and no preset database choice, the launcher asks which database to use.
+
+| Choice | Use it for | Default database port |
+|---|---|---|
+| 1 | Start a new MariaDB instance in Docker | 13306 on the host |
+| 2 | Connect to an existing MariaDB or MySQL instance | 3306 |
+| 3 | Try SQLite locally | No database port |
+
+1. Choose **2** for an existing database. For a local MariaDB instance, the usual address is `127.0.0.1` and the port is `3306`. The console uses a separate port, usually `7901`.
+2. Enter the system database name, database account and password at the prompts. Provide the database CA path if needed, or press Enter to use the default trust store.
+3. Confirm reuse of the existing schemas when prompted. The launcher compares the system schema with the bundled migrations. If the schema is current, keep it. If changes are listed, review them and back up the database before approving the upgrade. Confirm any missing schema creation separately when prompted.
+4. On later starts, use the same data directory. The saved configuration is reused. For a reused system database, sign in with your existing console account.
+
+For an unattended first run, supply a protected `--db-config` file or the required environment settings. Without a database selection, a noninteractive first run selects SQLite. The `--prepare-only` option can still connect to the database during setup. It stops before opening the application listeners.
+
+### Network and source settings
 
 For remote clients, initialize with the actual DNS name/IP in --hosts and --bind 0.0.0.0 or a specific interface. Set HTTPS_SERVER_NAME to the client-facing certificate name. Update existing configuration/certificates explicitly. Apply narrowly scoped firewall rules according to your network policy; launchers and installers do not open ports. The control API stays on loopback.
 
@@ -85,7 +102,7 @@ From a source checkout, npm start runs the development workflow; `node scripts/s
 
 Open the HTTPS URL printed during startup. Trust only the public ca.crt on authorized client devices using your organization or browser/OS certificate settings. Never distribute server.key, .env or bootstrap credentials. Do not disable TLS verification.
 
-On first application startup, read initial-admin-credentials.json in the protected data directory, sign in and change the password. The bootstrap file is removed after that password change. Browser API tests use the current HTTPS origin and authenticated routes; clients need neither a desktop process nor the server private key.
+For a newly created administrator account, read initial-admin-credentials.json in the protected data directory, sign in and change the password. The bootstrap file is removed after that password change. Browser API tests use the current HTTPS origin and authenticated routes; clients need neither a desktop process nor the server private key.
 
 The console HTTPS settings screen can rotate certificates and save TLS settings. Restart the complete service after changing TLS; restarting only the worker does not update supervisor TLS. Service mode rejects disabling HTTPS.
 
@@ -94,6 +111,17 @@ The console HTTPS settings screen can rotate certificates and save TLS settings.
 ~~~
 
 Health verifies CA trust, certificate name and readiness. It reads the public CA, never the private key. The local .env identifies the service; this is an operator diagnostic.
+
+## Optional Public security settings
+
+These settings are available in the Public source. Test policy changes in a separate environment and keep a recovery path for administrators.
+
+| Setting | What it controls |
+|---|---|
+| `AUTH_CREDENTIAL_POLICY=strict` | Applies stricter checks to new passwords. |
+| `AUTH_ACCOUNT_IP_RANGES` | Restricts the source networks allowed for specific accounts. |
+| `AUTH_ACCESS_HISTORY_ENABLED=true` | Records supported administrator and vendor account changes. |
+| `ACCESS_MIN_RETENTION_DAYS` | Sets a lower bound in days for access log retention. |
 
 ## Windows service installation
 

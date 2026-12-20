@@ -1,6 +1,5 @@
 <script setup>
 import { useI18n } from '../composables/useI18n';
-const { t } = useI18n();
 /**
  * RequestDotPlot — 요청 하나를 점 하나로 그린다.
  *
@@ -32,6 +31,7 @@ import { ref, computed } from 'vue';
 
 // ★ v1.10.9 — 언어에 맞춘 날짜/숫자 표기
 import { useFormat } from '../composables/useFormat';
+const { t } = useI18n();
 
 const fmt = useFormat();
 const props = defineProps({

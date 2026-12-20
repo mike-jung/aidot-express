@@ -10,6 +10,7 @@ import config, { activeTransport, loadedEnvFiles } from '../config/index.js';
 import envFiles from './httpsConfig.cjs';
 import {socketConfiguration, socketScope} from './socketConfig.mjs';
 import {enterpriseEnabled} from './license/license.js';
+import { saveHaTimingSetting as saveTiming } from './ha/settings.mjs';
 
 // Installed code and the current entitlement can differ after a mode change.
 // Runtime listeners are attached to an existing server only on process start.
@@ -216,14 +217,11 @@ function checkBxp(input, saved, pairs) {
   pairs.SOCKET_API_PREFIXES=policy.scope==='all' ? '' : policy.prefixes.join(',');
 }
 
-// Only an already validated timing may be persisted here. Do not rewrite the
-// current HA mode, credentials, peer, witness or role hook for a single edit.
-export function saveHaTimingSetting(key,value) {
-  if(!hasEnterprise()||config.ha?.topology==='independent')fail(403,'이 설치본에서 변경할 수 없습니다.');
-  const names={tickMs:'HA_TICK_MS',demoteMs:'HA_DEMOTE_MS',takeoverMs:'HA_TAKEOVER_MS',
-    minHoldMs:'HA_MIN_HOLD_MS',maxReplicaLagSec:'HA_MAX_LAG_SEC'};
-  if(!Object.hasOwn(names,key)||!Number.isSafeInteger(value)||value<0)fail(400,'이중화 시간을 확인합니다.');
-  saveFile(readFile(),{[names[key]]:String(value)});
+export function saveHaTimingSetting(key, value) {
+  return saveTiming(key, value, {
+    config, hasEnterprise,
+    writeEnvPairs: pairs => saveFile(readFile(), pairs),
+  });
 }
 
 // The MCI controller performs a separate sandbox readiness check. Never

@@ -1,5 +1,5 @@
 import { genApiClient, genTransportFiles } from '../screens/commonGen.js';
-import { transportEnv, transportProxy, transportReadme } from '../screens/transportGen.js';
+import { canExportBxp, transportEnv, transportProxy, transportReadme } from '../screens/transportGen.js';
 import { scenarioContract, ScenarioExportError } from './contract.js';
 import { vueApp, reactApp, style } from './appSource.js';
 import { runnerSource } from './runnerSource.js';
@@ -12,8 +12,8 @@ const json = (path, value) => file(path, JSON.stringify(value, null, 2) + '\n');
 export function generateScenarioClient({ scenario, routes, config, bxpSdk, enterprise = false }, lang='ko') {
   const plan = scenarioContract(scenario, routes);
   const react = config?.clientFramework === 'react';
-  const socket = config?.apiTransport === 'bxp';
-  if (socket && (!enterprise || !bxpSdk)) throw new ScenarioExportError('unavailable');
+  const socket = (config?.apiTransport ?? scenario.config?.apiTransport) === 'bxp';
+  if (socket && (!canExportBxp || !enterprise || !bxpSdk)) throw new ScenarioExportError('unavailable');
   const framework = react ? 'react' : 'vue';
   const project = { config: { clientFramework:framework, apiTransport:socket ? 'bxp' : 'http' } };
   if (socket) project.bxpSdk = bxpSdk;

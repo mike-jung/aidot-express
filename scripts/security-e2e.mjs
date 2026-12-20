@@ -222,9 +222,10 @@ try {
     const ca = await expectStatus('only public CA material can be downloaded', '/api/admin/config/https/ca', 200, current);
     assert.match(ca.body.data.pem, /BEGIN CERTIFICATE/); assert.doesNotMatch(ca.body.data.pem, /PRIVATE KEY/);
     await expectStatus('invalid SAN input is rejected', '/api/admin/config/https/certificate', 400, { ...current, method: 'POST', body: { hosts: 'https://example.test' } });
-    await expectStatus(serviceMode ? 'Service cannot disable HTTPS' : 'HTTPS change is saved for complete restart', '/api/admin/config/https', serviceMode ? 400 : 200, { ...current, method: 'PUT', body: { enabled: false } });
+    await expectStatus(serviceMode ? 'Service cannot disable HTTPS' : 'Production desktop rejects disabling HTTPS', '/api/admin/config/https', serviceMode ? 400 : 403, { ...current, method: 'PUT', body: { enabled: false } });
     const pending = await request('/api/admin/config/https', current);
-    assert.equal(pending.body.data.restartRequired, !serviceMode); assert.equal(pending.body.data.active.enabled, true);
+    assert.deepEqual(fs.readFileSync(envFile), before);
+    assert.equal(pending.body.data.restartRequired, false); assert.equal(pending.body.data.active.enabled, true);
   }
   await expectStatus('restart main process', '/api/control/restart', 200, { ...current, controlApi: true, method: 'POST' });
   await ready();

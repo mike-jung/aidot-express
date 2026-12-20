@@ -5,7 +5,8 @@ import http from '../../api/http';
 import ClientOptions from './ClientOptions.vue';
 import { useUiFlagsStore } from '../../stores/uiFlags';
 import { useScreenProjectsStore } from '../../stores/screenProjects';
-import { needsBxpSdk } from '../../generator/screens/commonGen';
+import { canExportBxp, isSdkPath, needsBxpSdk, requestBxpSdk } from '../../generator/screens/transportGen.js';
+import transportText from '../../locales/ui/ClientOptions.js';
 import { onBeforeUnmount } from 'vue';
 import { ref, computed, watch, defineComponent, h } from 'vue';
 import { generateProject } from '../../generator/screens/generateProject';
@@ -31,7 +32,7 @@ const flags=useUiFlagsStore();
 const tr=(ko,en)=>locale.value==='ko'?ko:en;
 const saved=computed(()=>({
   clientFramework:props.project.config?.clientFramework==='react'?'react':'vue',
-  apiTransport:flags.enterpriseActive && props.project.config?.apiTransport==='bxp'?'bxp':'http',
+  apiTransport:props.project.config?.apiTransport==='bxp'?'bxp':'http',
 }));
 const override=ref(null);
 const target=computed(()=>override.value || saved.value);
@@ -45,7 +46,6 @@ const editKey=computed(()=> {
   // Preserve previous Vue/HTTP edits but never share edited code across targets.
   return clientFramework==='vue' && apiTransport==='http' ? id.value : [id.value,clientFramework,apiTransport].join(':');
 });
-const sdkPath=path=>path.startsWith('src/api/bxp/');
 let revision=0;
 let pending;
 function choose(next){
@@ -70,10 +70,10 @@ async function regenerate() {
   rawFiles.value=[];
   try {
     if(needsBxpSdk(spec)){
-      if(!flags.enterpriseActive)throw Error('Enterprise required');
-      const res=await http.get('/api/admin/screen-wizard/bxp-sdk',{signal:pending.signal});
+      if(!canExportBxp || !flags.enterpriseActive)throw Error(tr(...transportText.msgBxpUnavailable));
+      const sdk=await requestBxpSdk(http,pending.signal);
       if(version!==revision || !flags.enterpriseActive)return;
-      spec.bxpSdk=res.data.data;
+      spec.bxpSdk=sdk;
     }
     const result=generateProject(spec,locale.value);
     if(version!==revision)return;
@@ -277,8 +277,8 @@ function makeZipFilename(name) {
 }
 
 /* ─── 통계 ─── */
-watch([id,()=>flags.enterpriseActive],()=>{
-  override.value=null;
+watch([id,()=>flags.enterpriseActive],([nextId],[previousId])=>{
+  if (nextId !== previousId) override.value=null;
   editingPath.value=null;
   editDraft.value='';
   notice.value='';
@@ -393,7 +393,7 @@ const totalBytes = computed(() =>
             <!-- 편집 모드 아닐 때 -->
             <template v-if="!editingPath">
               <button class="btn btn-sm btn-outline-primary ms-2"
-                      v-if="!sdkPath(selectedFile.path)" @click="startEdit">
+                      v-if="!isSdkPath(selectedFile.path)" @click="startEdit">
                 <i class="bi bi-pencil"></i> {{ t('codeExportPanel.k9') }}
               </button>
               <button v-if="isEdited(selectedFile.path)"

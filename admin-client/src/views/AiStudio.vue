@@ -11,6 +11,7 @@ import {containsCredentials} from '../../../lib/admin/service/studioIdentityComm
 import {inspectCollection} from '../utils/studioCollection.js';
 import StudioSecureForm from '../components/StudioSecureForm.vue';
 import AiStudioActions from '../components/AiStudioActions.vue';
+import {requiresEnterprise} from '../../../lib/admin/service/studioEdition.mjs';
 import studioExamples from '../locales/enterprise/studioExamples.js';
 
 defineEmits(['settings']);
@@ -294,7 +295,6 @@ function finishForm(m,message,done){
   m.task={...m.task,workflow:undefined,status:done?'done':'cancelled',
     message:done?message:(t('aiStudio.formClosed'))};
 }
-import {requiresEnterprise} from '../../../lib/admin/service/studioEdition.mjs';
 async function send(text=query.value.trim()) {
   if (pending.value || !text || text.length > 4000) return;
   if(containsCredentials(text)){

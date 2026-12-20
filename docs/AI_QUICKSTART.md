@@ -4,7 +4,11 @@ aidot-express is a lightweight Node.js web server with Spring-like modules. Its 
 
 Which product should appear first in the list? Insert a pen first and a more expensive bottle second. Sorting by newest ID and sorting by lowest price now give different answers.
 
-This walkthrough targets the public source of [aidot-express](https://github.com/mike-jung/aidot-express). Check [package.json](../package.json) for the version and supported Node.js releases. The v1.50.0 desktop release predates the AI Studio workflow below.
+This walkthrough targets the public source of [aidot-express](https://github.com/mike-jung/aidot-express). Check [package.json](../package.json) for the version and supported Node.js releases. Use the source checkout for the commands below. To try the console on your desktop, use the [latest desktop release](https://github.com/mike-jung/aidot-express/releases/latest). The v1.50.0 installer predates this workflow.
+
+For help in a Context7-enabled editor, select [`/mike-jung/aidot-express`](https://context7.com/mike-jung/aidot-express) and try this prompt.
+
+> Use the Public source of aidot-express. Show me how to preview the product findAll SQL without starting a server. Explain which row comes first. Do not change any files or run the query.
 
 ## 1. Preview the generated SQL
 
@@ -34,6 +38,8 @@ npm ci
 npm --prefix admin-client ci
 npm start -- --database sqlite
 ```
+
+If the first install fails on Windows x64 during a native SQLite rebuild, see the [Windows build fallback](USAGE_FAQ.md#windows-source-installation).
 
 Follow [first sign-in](../README.md#first-sign-in) using the address printed at startup. For the public development defaults, open `http://127.0.0.1:7901/login` locally. Keep the generated credentials private and rotate the initial password. On later runs, use `npm start`.
 

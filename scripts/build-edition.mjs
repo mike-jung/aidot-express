@@ -64,6 +64,12 @@ for (const entry of remapped) {
   groups.get(key).filter.push(path.posix.basename(entry.source));
 }
 const build = structuredClone(pkg.build);
+// Windows x64 uses the locked N-API prebuilds. Check both before packaging.
+if (target === 'win' && !args.includes('--ia32') && !args.includes('--plan')) {
+  const { verifyNativeDependencies } = await import('./startup-dependencies.mjs');
+  verifyNativeDependencies(root, { includeDev: false });
+  build.npmRebuild = false;
+}
 if (namedOutput) {
   const parent = path.resolve(root, build.directories?.output || 'dist-electron');
   build.directories = { ...build.directories, output: path.join(parent,namedOutput.slice('--output-name='.length)) };

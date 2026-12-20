@@ -164,7 +164,7 @@ for (const file of files) {
      선언(const { t } = useI18n())이 있는지 확인한다. */
   if (file.endsWith('.vue')
       && /(?<![.\w$])t\(\s*['"]/.test(raw)
-      && !/const \{[^}]*\bt\b[^}]*\} = useI18n\(\)/.test(raw)) {
+      && !/\bconst\s*\{[^}]*\bt\b[^}]*\}\s*=\s*useI18n\(\)/.test(raw)) {
     problems.push({ file: path.relative(ROOT, file), name: "t() 를 쓰는데 선언(const { t } = useI18n())이 없음" });
   }
 

@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1152 402" width="1152" height="402" role="img" aria-labelledby="title desc">
+  <title id="title">From a prompt to a product list</title>
+  <desc id="desc">Example workflow in aidot-express Public. Ask AI Studio for a product API. Insert Pen for 1500 and Bottle for 7000. Both POST requests return 201. GET returns 200. A sample list shows the newer Bottle first.</desc>
+  <defs>
+    <linearGradient id="paper" x2="1" y2="1">
+      <stop stop-color="#eef4fc"/>
+      <stop offset="1" stop-color="#e1f2f0"/>
+    </linearGradient>
+    <style>
+      text {font-family: "Segoe UI", Arial, sans-serif; fill:#172e4b}
+      .title {font-size:32px;font-weight:700;letter-spacing:-.7px}
+      .section {font-size:22px;font-weight:650}
+      .number {font-size:16px;font-weight:700;fill:white;text-anchor:middle}
+      .body {font-size:18px}
+      .small {font-size:16px;fill:#425e78}
+      .label {font-size:14px;font-weight:700;letter-spacing:1px}
+      .code {font-family:Consolas,"Liberation Mono",monospace;font-size:17px}
+      .white {fill:#f8fbff}
+      .mint {fill:#84ebd3}
+      .green {fill:#006a55}
+      .end {text-anchor:end}
+    </style>
+  </defs>
+  <rect width="1152" height="402" rx="20" fill="url(#paper)"/>
+  <text x="30" y="49" class="title">From a prompt to a product list</text>
+  <text x="1120" y="45" class="label end" fill="#355871">AIDOT EXPRESS  /  PUBLIC EXAMPLE</text>
+  <g transform="translate(26 76)">
+    <rect width="366" height="300" rx="16" fill="#142e4e"/>
+    <circle cx="37" cy="37" r="16" fill="#97e8d9"/>
+    <text x="37" y="43" class="number" style="fill:#142e4e">1</text>
+    <text x="65" y="44" class="section white">Ask AI Studio</text>
+    <text class="body white">
+      <tspan x="23" y="89">“Create a product table with</tspan>
+      <tspan x="23" y="115">name, price and memo columns</tspan>
+      <tspan x="23" y="141">and a CRUD controller.”</tspan>
+    </text>
+    <path d="M23 165H343" stroke="#3d5873"/>
+    <text x="23" y="193" class="label mint">GENERATED FILES</text>
+    <path d="M30 209v55m0-49h12m-12 25h12m-12 24h12" fill="none" stroke="#84ebd3" stroke-width="1.8"/>
+    <text class="code white">
+      <tspan x="53" y="221">ProductController.js</tspan>
+      <tspan x="53" y="246">ProductService.js</tspan>
+      <tspan x="53" y="271">product.sql</tspan>
+    </text>
+  </g>
+  <g transform="translate(424 76)">
+    <rect width="335" height="300" rx="16" fill="#fff"/>
+    <circle cx="37" cy="37" r="16" fill="#305c99"/>
+    <text x="37" y="43" class="number">2</text>
+    <text x="65" y="44" class="section">Test the API</text>
+    <text x="23" y="88" class="code" style="font-weight:bold">POST /api/product</text>
+    <text x="23" y="122" class="body">Pen · 1500</text>
+    <text x="23" y="155" class="body">Bottle · 7000</text>
+    <g fill="#e2f6ef">
+      <rect x="191" y="100" width="122" height="29" rx="7"/>
+      <rect x="191" y="133" width="122" height="29" rx="7"/>
+      <rect x="23" y="232" width="89" height="30" rx="7"/>
+    </g>
+    <g text-anchor="middle" font-weight="600">
+      <text x="252" y="120" class="small green">201 Created</text>
+      <text x="252" y="153" class="small green">201 Created</text>
+      <text x="67" y="253" class="small green">200 OK</text>
+    </g>
+    <path d="M23 182H312" stroke="#d6e1eb"/>
+    <text x="23" y="217" class="code" style="font-weight:bold">GET /api/product</text>
+    <text x="125" y="253" class="small">2 products returned</text>
+  </g>
+  <g transform="translate(791 76)">
+    <rect width="335" height="300" rx="16" fill="#fff"/>
+    <circle cx="37" cy="37" r="16" fill="#087d70"/>
+    <text x="37" y="43" class="number">3</text>
+    <text x="65" y="44" class="section">Preview the list</text>
+    <rect x="22" y="70" width="291" height="167" rx="10" fill="#fff" stroke="#ccdce6"/>
+    <path d="M22 80q0-10 10-10h271q10 0 10 10v32H22Z" fill="#eaf2f9"/>
+    <text x="38" y="98" class="body" font-weight="650">Products</text>
+    <text x="297" y="97" class="small end">Sample</text>
+    <text x="38" y="139" class="small">Name</text>
+    <text x="297" y="139" class="small end">Price</text>
+    <path d="M23 150H312M23 193H312" stroke="#dbe5ed"/>
+    <text x="38" y="178" class="body">Bottle</text>
+    <text x="297" y="178" class="code end">7000</text>
+    <text x="38" y="221" class="body">Pen</text>
+    <text x="297" y="221" class="code end">1500</text>
+    <text x="23" y="273" class="small">The newest product appears first.</text>
+  </g>
+  <g fill="none" stroke="#447588" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M400 226h15m-6-6 6 6-6 6"/>
+    <path d="M767 226h15m-6-6 6 6-6 6"/>
+  </g>
+</svg>

@@ -1,3 +1,5 @@
+import { defaultHaSettings } from '../core/ha/settings.mjs';
+
 // 기본 설정값. config/{NODE_ENV}.js 또는 .env 로 오버라이드 가능.
 export default {
   server: {
@@ -14,6 +16,8 @@ export default {
     //   접속 로그의 IP 를 속일 수 있다.
     trustProxy: false,
   },
+  ha: defaultHaSettings(),
+
   /**
    * Supervisor / Control 서버 설정.
    * supervisor 는 메인 서버를 자식 프로세스로 spawn 하고 별도 포트로 control API 를 제공한다.
@@ -21,47 +25,6 @@ export default {
    *   - POST /api/control/start | stop | restart
    * 이 API 는 메인 서버와 동일한 JWT 로 인증하며, admin role 만 허용한다.
    */
-  /**
-   * ★ v1.14.0 — 이중화(Active/Standby). 기본은 **꺼짐** — 한 대로 쓰는 곳에 영향이 없어야 한다.
-   *   서버 2대가 각각 앱 + MariaDB 를 갖고, 평시에는 한쪽만 쓰기를 받는 구성을 위한 것.
-   *   판단 논리는 src/core/ha/state.js 에 있고 그 설명이 곧 설계 문서다.
-   */
-  ha: {
-    /**
-     * ★ v1.14.2 — 운영 모드. **기본은 standalone(한 대)** 이다.
-     *   standalone      한 대로 운영. 이중화 판정을 하지 않고 언제나 액티브처럼 동작한다.
-     *   active-standby  두 대. 평시 한쪽만 쓰기를 받고, 장애 시 반대쪽이 인수한다.
-     *   active-active   분리형에서 두 앱이 하나의 검증된 쓰기 DB를 사용한다. 작업 리더는 한 곳이다.
-     *  옛 이름 HA_ENABLED=true 도 그대로 받는다 — 쓰던 설치본이 깨지면 안 된다.
-     */
-    mode: 'standalone',
-    enabled: false,
-    /** 이 서버 이름 (양쪽이 달라야 한다) */
-    nodeId: 'node',
-    /** 평시 액티브로 지정된 쪽인가 — 애매한 상황에서 이 쪽이 이긴다 */
-    preferred: false,
-    /** 상대 서버 주소 (예: http://10.0.0.12:7901) */
-    peerUrl: '',
-    /** 상대·witness 와 주고받을 때 쓰는 비밀문자열 */
-    secret: '',
-    /**
-     * 바깥 기준점 — 'host:port' 목록. 게이트웨이·EMR·DNS 등 **이미 있는 것**을 쓴다.
-     * 과반에 닿지 못하면 "고립된 쪽은 나다" 로 보고 스스로 물러난다.
-     */
-    anchors: [],
-    /** 역할이 바뀔 때 부를 스크립트 (Windows NLB 조종 등). 비우면 부르지 않는다 */
-    roleHook: '',
-    /** 심판. mode: none | http | file  (없으면 시간 규칙만으로 간다) */
-    witness: { mode: 'none', url: '', path: '' },
-    timings: {
-      tickMs: 1_000,
-      demoteMs: 5_000,      // 자격을 잃으면 이 안에 스스로 멈춘다
-      takeoverMs: 15_000,   // 반드시 demoteMs 의 2배 이상 (겹치면 양쪽이 쓴다)
-      minHoldMs: 300_000,   // 전환 후 최소 유지 (플래핑 방지)
-      maxReplicaLagSec: 30, // 이보다 밀렸으면 승격하지 않는다 (오래된 데이터 금지)
-    },
-  },
-
   control: {
     enabled: true,
     port: 7902,               // control server listen port

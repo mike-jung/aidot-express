@@ -14,11 +14,17 @@ Ask AI Studio to build a product API. Inspect the generated service and SQL, sen
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Node](https://img.shields.io/badge/node-24.24.0%20LTS-brightgreen)
-![Version](https://img.shields.io/badge/version-1.57.1-orange)
+![Version](https://img.shields.io/badge/version-1.57.2-orange)
 
 </div>
 
-[AI Studio](#ai-studio) · [Quick start](#quick-start) · [Build a snack catalog](#build-a-snack-catalog) · [Compare editions](#public-and-enterprise) · [Enterprise HA](#enterprise-high-availability) · [Public downloads](https://github.com/mike-jung/aidot-express/releases)
+[AI Studio](#ai-studio) · [Quick start](#quick-start) · [Build a snack catalog](#build-a-snack-catalog) · [Compare editions](#public-and-enterprise) · [Enterprise HA](#enterprise-high-availability) · [Desktop releases](https://github.com/mike-jung/aidot-express/releases) · [Context7](https://context7.com/mike-jung/aidot-express)
+
+**Trying AI Studio?** Choose a [Public desktop app](https://github.com/mike-jung/aidot-express/releases/latest) or use the [source checkout](#quick-start) for the [product API demo](docs/AI_QUICKSTART.md). The SQL preview command runs from the source directory.
+
+[Installation and feature questions](docs/USAGE_FAQ.md) · [AI Studio walkthrough](docs/AI_QUICKSTART.md)
+
+![AI Studio generates a product API. Both inserts return 201. The list shows Bottle before Pen.](docs/ai-studio-product.svg)
 
 ## Why aidot-express?
 
@@ -85,7 +91,7 @@ The framework registers the route and injects `SnackService`. Change the query o
 
 **Public** includes the application framework, console, API tester, request tracing, screen designer, Vue and React export, and [AI Studio](#ai-studio) for conversation and supervised development with an Ollama model. You can build the catalog below with Public.
 
-**Enterprise Full** adds external middleware integration, AI-assisted message design, BXP transport, attended remote support, column encryption, application backup and restore, and [two-node operation](#enterprise-high-availability). Applications can run in Active/Standby or Active/Active mode with a single MariaDB writer. Operators can compare what the servers report with what clients can actually reach.
+**Enterprise Full** adds security review, business download approvals, external middleware integration, AI-assisted message design, BXP transport, attended remote support, column encryption, application backup and restore, and [two-node operation](#enterprise-high-availability). Applications can run in Active/Standby or Active/Active mode with a single MariaDB writer. Operators can compare what the servers report with what clients can actually reach.
 
 ## Quick start
 
@@ -109,6 +115,8 @@ npm ci
 npm --prefix admin-client ci
 npm start -- --database sqlite
 ```
+
+On Windows x64, if `npm ci` fails while `node-gyp` extracts SQLite build dependencies, see [Windows installation help](docs/USAGE_FAQ.md#windows-source-installation) for the tested fallback.
 
 SQLite runs locally. Startup prepares a development `.env` and authentication secret, builds the console if needed and applies pending migrations. For later starts or an existing installation, run `npm start` without the database option. To use MariaDB, follow the [database setup instructions](docs/SERVER_INSTALL.md) before connecting your application to an existing database.
 
@@ -263,11 +271,13 @@ Allow additional RAM for the OS, web server, database and other applications. Mo
 
 **Enterprise** adds middleware interface generation and testing, HA checks, local PC tasks, paired server management and deployment of eligible workspace APIs. Use a simulator for middleware tests. Enable each advanced tool separately under **Settings → Features → AI Studio**. Pairing and deployment require authorization on both servers. The model cannot choose an arbitrary network destination or run shell text.
 
-The supervisor checks the current account, enabled tools and target state. Plans belong to the current session, expire after 15 minutes and stay on one server process. Keep a conversation on the same node. Use a development console for code generation and retain your production access controls.
+The supervisor checks the current account, enabled tools and target state. Session plans stay on one server process for up to 15 minutes. Individual approvals can expire sooner. Approve an application handoff within 60 seconds and a supervised login-limit change within two minutes of review. Keep a conversation on the same node. Use a development console for code generation and retain your production access controls.
 
 ## Database and administrator setup
 
 On a new installation choose SQLite for a local exercise, an existing MariaDB server or the Docker workflow where supported. See [server installation](docs/SERVER_INSTALL.md) for the prerequisites. Keep existing database settings when upgrading.
+
+**Public security options.** Limit sign-ins by account and network, apply stricter password checks, record administrator account changes and set a minimum retention period for access logs. See [operator settings](docs/SERVER_INSTALL.md#optional-public-security-settings).
 
 For passkeys, first configure the mandatory identity profile, MFA enrollment and a trusted HTTPS origin. Register a passkey using a compatible device and test recovery before enforcing access for operators. A passkey is bound to the relying party. Changing the client-facing hostname during failover can prevent sign-in.
 
@@ -276,6 +286,20 @@ The license verifier supports ML-DSA-65 and policies for migrating existing Ed25
 ## Enterprise edition
 
 Enterprise Full adds remote support, column encryption, application backup and restore, and high availability. Test database backups separately from exported application files.
+
+### Business downloads and security review
+
+For example, a team can let staff export an order list under the API’s existing access rules and require one-time approval for a more sensitive report. Declare authenticated routes in `AIDOT_DISCLOSURE_ROUTES`. List the permitted fields for row exports. For file downloads, the handler supplies the file. Purpose and audit checks still apply.
+
+| Business download policy | Who can download? |
+|---|---|
+| Default (`all`) | Anyone who already has access to that API can download without an extra approval. |
+| Role restriction (`allowed`) | The caller must also have an allowed role. |
+| One-time approval (`approval`) | Another administrator approves the request. The caller repeats the same request within 10 minutes of approval. |
+
+Approval covers one matching request. The report is generated when the caller downloads it. To check coverage in AI Studio, ask **Show protected business APIs for security review** with Enterprise operations enabled. The security review ZIP has its own purpose and audit checks.
+
+For an existing column, schedule encryption offline on a standalone server. Verify a backup and run the preflight check before applying the change. Verify the result afterward.
 
 ### Middleware
 
@@ -287,7 +311,7 @@ The Full deployment kit includes **aidot-gateway**, a monitored TCP gateway for 
 
 **Aidot Monitor** (`aidot-monitor`) runs on an operator's PC. Its console and wallboard compare node reports with independent HTTPS checks from the client network. They show application and gateway health, database connectivity and replication status, middleware checks and security signals. Email and SMS delivery are opt-in.
 
-A two-node site runs an application and a MariaDB instance on **each** computer. A witness coordinates automatic takeover and prevents conflicting ownership. Use a manual takeover procedure when there is no witness. Keep backups independent from both nodes.
+A two-node site runs an application and a MariaDB instance on **each** computer. A witness coordinates automatic takeover and prevents conflicting ownership. Active/Active requires an independent topology and an authenticated witness. Use HTTPS for the witness in production. Without a witness, use Active/Standby with a manual takeover procedure. Both modes keep a single MariaDB writer. Keep backups independent from both nodes.
 
 | Application mode | Which application accepts new work? | Which database accepts writes? |
 |---|---|---|

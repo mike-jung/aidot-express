@@ -1,11 +1,12 @@
 <script setup>
 import copyText from '../../locales/ui/ClientOptions.js';
+import { canExportBxp } from '../../generator/screens/transportGen.js';
 import { computed } from 'vue';
 import { useUiFlagsStore } from '../../stores/uiFlags';
 import { locale } from '../../composables/useI18n';
 const props=defineProps({ options: {type:Object, required:true}, disabled:Boolean });
 const emit=defineEmits(['change']);
-const enterprise=computed(()=>useUiFlagsStore().enterpriseActive);
+const enterprise=computed(()=>canExportBxp && useUiFlagsStore().enterpriseActive);
 const tr=(ko,en)=>locale.value==='ko'?ko:en;
 const groups=computed(()=>[
   {key:'clientFramework',label:tr(...copyText.msgClient),items:[['vue','Vue 3'],['react','React']]},

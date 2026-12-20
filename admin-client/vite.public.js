@@ -34,16 +34,23 @@ const ENTERPRISE_VIEWS = [
 
 const placeholder = path.resolve(HERE, 'src/views/_NotInThisEdition.vue');
 
+// Use the same reviewed replacement while building from Full or exported Public sources.
+const transportStub = path.resolve(HERE, '../stubs/admin-client/src/generator/screens/enterpriseTransport.js');
+
 export default defineConfig((env) => {
-  const baseCfg = typeof base === 'function' ? base(env) : base;
+  const baseCfg = typeof base === 'function' ? base({ ...env, publicConsole: true }) : base;
   return mergeConfig(baseCfg, {
     esbuild: { supported: { 'top-level-await': false } },
     build: { outDir: 'dist-public', emptyOutDir: true },
+    server: { fs: { allow: [transportStub] } },
     resolve: {
       /* ⚠ find 는 **경로 전체**와 맞아야 한다.
          `/views/X.vue$` 처럼 뒷부분만 잡으면 앞의 `../` 가 남아
          `../home/...` 같은 경로가 만들어진다 — 실제로 그렇게 실패했다. */
-      alias: [{find:/^.*[\\/]components[\\/]enterprise[\\/][^\\/]+\.vue$/,replacement:placeholder}, { find: /^.*[\\/](?:BxpScopeEditor\.vue|bxpFetch\.js)$/, replacement: placeholder }, ...ENTERPRISE_VIEWS.map((v) => ({
+      alias: [{
+        find: /^.*[\\/]enterpriseTransport\.js$/,
+        replacement: transportStub,
+      }, {find:/^.*[\\/]components[\\/]enterprise[\\/][^\\/]+\.vue$/,replacement:placeholder}, { find: /^.*[\\/](?:BxpScopeEditor\.vue|bxpFetch\.js)$/, replacement: placeholder }, ...ENTERPRISE_VIEWS.map((v) => ({
         find: new RegExp(`^.*[\\\\/]views[\\\\/]${v.replace('.', '\\.')}$`),
         replacement: placeholder,
       }))],

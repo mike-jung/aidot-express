@@ -136,7 +136,7 @@ export async function main(args = process.argv.slice(2)) {
   }
   console.log(`[bootstrap] ${cfg.created ? 'Created' : 'Preserved'} service configuration: ${cfg.envFile}`);
   console.log(`[bootstrap] ${mode} dependencies verified; HTTPS console: ${cfg.url}`);
-  if (cfg.created) console.log(`[bootstrap] Trust the public CA ${cfg.env.HTTPS_CA_FILE}; web console sign-in help: docs/FIRST-LOGIN-KO.md.`);
+  if (cfg.created) console.log(`[bootstrap] Trust the public CA ${cfg.env.HTTPS_CA_FILE}; web console sign-in help: docs/SERVER_INSTALL.md#browser-console.`);
   if (values['prepare-only'] && edition !== 'public' &&
       (await import('../../src/core/license/license.js')).enterpriseEnabled()) {
     const {prepareBoard} = await import('../../lib/admin/board/prepare.mjs');

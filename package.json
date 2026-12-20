@@ -1,7 +1,7 @@
 {
   "name": "aidot-express",
   "productName": "Aidot Express",
-  "version": "1.57.1",
+  "version": "1.57.2",
   "description": "Lightweight, AI-native Node.js web server with Spring-like controllers and services, live API testing and Vue or React screen generation",
   "type": "module",
   "engines": {
@@ -211,7 +211,7 @@
   "aidotSecurityRevision": "superapp-stage17-common-20261116",
   "allowScripts": {
     "argon2@0.45.1": true,
-    "better-sqlite3@13.0.3": true,
+    "better-sqlite3@13.0.3": false,
     "esbuild@0.28.2": true,
     "electron-winstaller@5.4.0": false
   }
