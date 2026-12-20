@@ -20,11 +20,15 @@
     },
     {
       "path": "NOTICE",
-      "sha256": "8608d5e282db47bf62661be5e7bdf600ba9d6f528bc153949facf9ee33adfd6c"
+      "sha256": "f7285d8c371c6ea7f0f7bb26da6a5ba533bfee7c477820654f0e1039b45a73af"
     },
     {
       "path": "README.md",
-      "sha256": "133e26aebbc6433367c83254ce79552b3a6cd353b4d36ba9562a73c9eab66462"
+      "sha256": "acfa4bc185bd265905a8a0707efb36a2bd90423c46313e83ace1c03d53dbc412"
+    },
+    {
+      "path": "THIRD_PARTY_NOTICES.txt",
+      "sha256": "77d8b02499e2d59d5730f9396d45fca6bfadbe2eb98dbbcfeb1ced936ea4c541"
     },
     {
       "path": "admin-client/.gitignore",
@@ -49,6 +53,18 @@
     {
       "path": "admin-client/public/favicon.svg",
       "sha256": "551331296a7c80231f578e5eaa14f5f719a1685593a4ee77a192781c0d950749"
+    },
+    {
+      "path": "admin-client/public/fonts/Bootstrap-Icons-MIT.txt",
+      "sha256": "0fb3e11bd57e896c5a512afd64864d28a37de45d19835016c87ca1ad19ead969"
+    },
+    {
+      "path": "admin-client/public/fonts/JetBrainsMono-OFL.txt",
+      "sha256": "403581b69dac5cff4079205e01c6b467e56af449ecbd7247693ddb1baafa005b"
+    },
+    {
+      "path": "admin-client/public/fonts/Pretendard-OFL.txt",
+      "sha256": "d31ddd9f2bed32fd7e302a205cf2380ba0de6529152d239ef99cfb6f261bfc04"
     },
     {
       "path": "admin-client/public/fonts/SUIT-OFL.txt",
@@ -827,8 +843,12 @@
       "sha256": "f3402043360e92d0ee43f19588bb01de841a5678220015b7adafb927da6dff70"
     },
     {
+      "path": "context7.json",
+      "sha256": "ce6032fdeecde19869af2b647fccb276e2409d832aacc6b6a68be0af0b3a762b"
+    },
+    {
       "path": "docs/AI_QUICKSTART.md",
-      "sha256": "de88da5ecc424c980d1c0cc80d372a7e2f5f55d447bcc9a648907c44628f91ef"
+      "sha256": "ac346dba5fcb3dc85d180e395a649e6989d5c047616cddf57c3499f4c81099a6"
     },
     {
       "path": "docs/ARCHITECTURE.md",
@@ -848,7 +868,7 @@
     },
     {
       "path": "docs/LICENSING.md",
-      "sha256": "496cbfa6a82ef4287e2feefd27d361cd9f8375af4bd6588771005b78ec3b98ab"
+      "sha256": "6876241192bd89853185e704726f9ff4480fdf7f8230ac21f2a45eeb775f464a"
     },
     {
       "path": "docs/SECURITY_OPERATIONS.md",
@@ -1564,7 +1584,7 @@
     },
     {
       "path": "scripts/build-edition.mjs",
-      "sha256": "f59831cb118306553065ed27c664558dfaa39623a62534a33f3fc2d504fbc749"
+      "sha256": "76ab903de1cc5a8b441c3e14777cd1dfaac06f8d4e99cce4764c15dc14edf05b"
     },
     {
       "path": "scripts/build-linux.mjs",
@@ -1640,11 +1660,11 @@
     },
     {
       "path": "scripts/publish/policy.mjs",
-      "sha256": "673641d1b99efb6b7c794bbf07064974fc34e15cad13900f08af5d974d026601"
+      "sha256": "576702d08514c693c29dfda9c4f027031b897a023ac27ffb508e157920ffabcc"
     },
     {
       "path": "scripts/publish/public-filter.json",
-      "sha256": "683ac5cb03d50543c112f22ab17bc7837025205d11b5980f19d248598bcb73ae"
+      "sha256": "32a4a926a44de338f273d1c83ba76e3a68d1024287d0d642174e335bc969699a"
     },
     {
       "path": "scripts/security-e2e.mjs",
@@ -1692,7 +1712,7 @@
     },
     {
       "path": "scripts/server/package.mjs",
-      "sha256": "49577a596a54c8068bef50ee6844be084956488c6b58e0c08d2128cc21b2bfc6"
+      "sha256": "c0c5a4a8bbb472bed51b4aad926777dbec8cef83bf65ca6d7f231cf030d8159c"
     },
     {
       "path": "scripts/server/run.mjs",
@@ -2512,7 +2532,7 @@
     },
     {
       "path": "tests/server-package.test.mjs",
-      "sha256": "3d4a83f9bf0be9faed7d6f145709def70e41708d2e122eea562f339f047eead9"
+      "sha256": "316448069611b9a009acb09d14150daf438233f991975591c9842537917dbbaf"
     },
     {
       "path": "tests/sqlite-dialect.test.mjs",
@@ -3039,6 +3059,18 @@
       "sha256": "551331296a7c80231f578e5eaa14f5f719a1685593a4ee77a192781c0d950749"
     },
     {
+      "path": "admin-client/dist/fonts/Bootstrap-Icons-MIT.txt",
+      "sha256": "0fb3e11bd57e896c5a512afd64864d28a37de45d19835016c87ca1ad19ead969"
+    },
+    {
+      "path": "admin-client/dist/fonts/JetBrainsMono-OFL.txt",
+      "sha256": "403581b69dac5cff4079205e01c6b467e56af449ecbd7247693ddb1baafa005b"
+    },
+    {
+      "path": "admin-client/dist/fonts/Pretendard-OFL.txt",
+      "sha256": "d31ddd9f2bed32fd7e302a205cf2380ba0de6529152d239ef99cfb6f261bfc04"
+    },
+    {
       "path": "admin-client/dist/fonts/SUIT-OFL.txt",
       "sha256": "30d101ee3c35ef629d622d933d261a27b2f60223e0a3b0f36791e569c2b9daa9"
     },
@@ -3152,7 +3184,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "9254c6c4e224f71714268ca7086ce08620bbdbdadfe1674af7ab184388d34bd1"
+      "sha256": "66e51cf904911d89a5395e4a1449036ff78177fed73891dd1c14b8f42f35928d"
     },
     {
       "path": "admin-client/package.json",

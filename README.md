@@ -513,6 +513,6 @@ Build a standalone Node.js service with `npm run dist:server:win` or `npm run di
 
 ## License
 
-See [LICENSE](LICENSE), [NOTICE](NOTICE) and the [licensing guide](docs/LICENSING.md) for the Apache 2.0 terms, notices and trademark information.
+The Public edition is available under [Apache 2.0](LICENSE), including for commercial use. Enterprise Full is distributed separately. See the [licensing guide](docs/LICENSING.md) for redistribution, third-party components and use of the project name. See [NOTICE](NOTICE) for attribution.
 
 © 2026 Aidot Link Co., Ltd.

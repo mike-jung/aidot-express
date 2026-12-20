@@ -19,9 +19,11 @@ limitations under the License.
 --------------------------------------------------------------------
 TRADEMARKS
 
-"aidot-express" and "Aidot Express" are trademarks of Aidot Link Co., Ltd..
+"aidot-express" and "Aidot Express" are marks of Aidot Link Co., Ltd.
+Section 6 of the Apache License allows customary identification of origin
+and reproduction of this notice. It does not grant a general trademark
+license. Identify the publisher of independent builds clearly and avoid
+implying official sponsorship or endorsement.
 
-The Apache License grants rights to the code, not to the name. You may
-use, modify and redistribute this software — including in commercial
-products — but a fork or derivative may not be distributed under the
-"aidot-express" name in a way that suggests it is the official version.
+Third-party components retain their own licenses and notices.
+See THIRD_PARTY_NOTICES.txt and the accompanying font notices.

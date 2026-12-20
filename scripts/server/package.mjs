@@ -8,12 +8,12 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import AdmZip from 'adm-zip';
-import { publicEntries, readPolicy, verifyPublicAssets, scanEntries, walkFiles, forbiddenFullPath } from '../publish/policy.mjs';
+import { assertDistributionNotices, publicEntries, readPolicy, verifyPublicAssets, scanEntries, walkFiles, forbiddenFullPath } from '../publish/policy.mjs';
 import { installedDependenciesMatch, npmCommand } from '../startup-dependencies.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const hash = b => crypto.createHash('sha256').update(b).digest('hex');
-const runtime = name => ['package.json', 'package-lock.json', 'LICENSE', 'NOTICE', '.env.example'].includes(name)
+const runtime = name => ['package.json', 'package-lock.json', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.txt', '.env.example'].includes(name)
   || /^(src|lib|public|mci-server)\//.test(name)
   || ['client/socket-rest.mjs', 'client/bxp/axios-adapter.mjs', 'client/bxp/scope.mjs', 'scripts/bxp-adapter.mjs', 'scripts/bxp-inspect.mjs', 'scripts/https-cert.mjs'].includes(name)
   || name === 'scripts/startup-dependencies.mjs'
@@ -126,7 +126,12 @@ export async function main(args=process.argv.slice(2)) {
   const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));
   if (values.full && pkg.aidotEdition === 'public') throw new Error('Full sources are not present');
   const trust=buildLicenseTrust(values['license-public-key'],values['license-policy']);
-  if (values.plan) { console.log(JSON.stringify({edition,platform,licensePolicy:trust?.policy??'compatible',licenseKeyId:trust?.keyId,version:pkg.version,dependenciesMode,bundledNode:true,bundledNpm:true,files:selectFiles(root,edition,platform).map(e=>e.destination),electron:false},null,2)); return; }
+  const checkedFiles = () => {
+    const files = selectFiles(root, edition, platform);
+    assertDistributionNotices(root, files);
+    return files;
+  };
+  if (values.plan) { console.log(JSON.stringify({edition,platform,licensePolicy:trust?.policy??'compatible',licenseKeyId:trust?.keyId,version:pkg.version,dependenciesMode,bundledNode:true,bundledNpm:true,files:checkedFiles().map(e=>e.destination),electron:false},null,2)); return; }
   assertSecureNode();
   if (platform !== process.platform) throw new Error('Build on the target OS so native modules match Node.js; use Windows for win32 and Linux/WSL for linux');
   if (values.installer && platform !== 'win32') throw new Error('--installer requires a Windows builder with standalone NSIS installed');
@@ -135,7 +140,7 @@ export async function main(args=process.argv.slice(2)) {
     if (!installedDependenciesMatch(admin,{includeDev:true})) npm(['ci','--include=dev','--no-audit','--no-fund'],admin);
     npm(['exec','--','vite','build','--config',edition==='full'?'vite.config.js':'vite.public.js'],admin);
   }
-  const files=selectFiles(root,edition,platform);
+  const files=checkedFiles();
   const parent=values.output?path.resolve(values.output):path.join(root,'dist-server');
   const inside=path.relative(root,parent);
   if (parent===root || parent===path.parse(parent).root || (parent!==path.join(root,'dist-server') && inside!=='..' && !inside.startsWith('..'+path.sep) && !path.isAbsolute(inside))) throw new Error('Use dist-server or an output directory outside the source tree');

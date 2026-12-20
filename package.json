@@ -96,7 +96,7 @@
   "build": {
     "appId": "com.aidot.express",
     "productName": "Aidot Express",
-    "copyright": "Copyright © 2026 Aidot",
+    "copyright": "Copyright © 2026 Aidot Link Co., Ltd.",
     "directories": {
       "output": "dist-electron",
       "buildResources": "electron/build"

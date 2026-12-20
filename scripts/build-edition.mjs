@@ -5,7 +5,7 @@ import { checkedFile, vendor } from '../src/core/serverRuntime.cjs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { publicEntries, verifyPublicAssets, scanEntries, walkFiles, forbiddenFullPath, entryManifest } from './publish/policy.mjs';
+import { assertDistributionNotices, publicEntries, verifyPublicAssets, scanEntries, walkFiles, forbiddenFullPath, entryManifest } from './publish/policy.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -25,7 +25,7 @@ const fullTools = new Set(['client/socket-rest.mjs', 'client/bxp/axios-adapter.m
   'scripts/server/start-mci-lab.mjs','scripts/server/gemma-setup.mjs','scripts/server/mci-mcp-check.mjs',
   'scripts/server/ha-gemma-model.py','examples/mci-assistant/darwin-login.json']);
 const dbSetupFiles = ['scripts/server/db-choice.mjs', 'scripts/server/db-docker.mjs', 'admin-client/src/assets/SUIT-Variable.woff2'];
-const runtimePath = (rel) => !rel.startsWith('electron/build/') && (rel === 'package.json' || rel === '.env.example' || dbSetupFiles.includes(rel)
+const runtimePath = (rel) => !rel.startsWith('electron/build/') && (['package.json', '.env.example', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.txt'].includes(rel) || dbSetupFiles.includes(rel)
   || /^(electron|src|lib|public|docs|mci-server)\//.test(rel) || (full && fullTools.has(rel)));
 const localSecurityEvidence = rel => rel.startsWith('docs/security/') && rel !== 'docs/security/APPLY-SECURITY-KO.md';
 // Training decks, offline archives and local test evidence are distributed separately.
@@ -50,6 +50,7 @@ if (full) {
   scanEntries(root, assets);
   entries = [...all.filter((entry) => runtimePath(entry.destination) && !separatelyDelivered(entry.destination)), ...assets];
 }
+assertDistributionNotices(root, entries);
 for (const required of dbSetupFiles) if (!entries.some(entry => entry.destination === required)) throw new Error('Missing first-run DB setup resource: ' + required);
 for (const entry of entries) if (fs.lstatSync(path.join(root, entry.source)).isSymbolicLink()) throw new Error(`Symlink in package: ${entry.destination}`);
 const unchanged = entries.filter((entry) => entry.source === entry.destination).map((entry) => entry.source);
