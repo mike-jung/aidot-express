@@ -327,3 +327,21 @@ export function saveLoginSetting(key,value,expected,core) {
   else config.auth[rule.field]=value;
   return getLoginSetting(key,core);
 }
+
+// Self-registration can be closed without changing existing identities.
+// This operation cannot open enrollment or change authentication providers.
+const enrollmentKeys={members:'AUTH_SIGNUP_OPEN',admin:'ADMIN_SIGNUP_OPEN'};
+export function enrollmentSetting(realm){
+  if(!hasEnterprise()||!Object.hasOwn(enrollmentKeys,realm))fail(403,'가입 설정 범위를 확인합니다.');
+  const effective=realm==='members'?config.auth.registrationOpen:config.auth.adminSignupOpen;
+  const saved=dotenv.parse(readFile())[enrollmentKeys[realm]];
+  return {effective,configured:saved===undefined?effective:/^(true|1)$/.test(saved)?true:/^(false|0)$/.test(saved)?false:null};
+}
+export function closeEnrollment(realm){
+  const original=readFile(),state=enrollmentSetting(realm);
+  if(state.effective!==true||state.configured!==true)fail(409,'가입 허용 상태가 다릅니다.');
+  saveFile(original,{[enrollmentKeys[realm]]:'false'});
+  if(realm==='members')config.auth.registrationOpen=false;
+  else config.auth.adminSignupOpen=false;
+  return enrollmentSetting(realm);
+}

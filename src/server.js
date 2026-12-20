@@ -19,7 +19,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import config from './config/index.js';
+import config, { accountSources } from './config/index.js';
 import {initializeSecureHost} from './secure/hostBootstrap.js';
 import {initializeIdentityRuntime} from './security/runtime.js';
 import {renderSampleTokens} from './database/tablePrefix.js';
@@ -109,6 +109,7 @@ export async function createServer({includeApplicationRoutes=true}={}) {
     app.use((_req,res,next)=>{ res.setHeader('X-Aidot-Node',node); next(); });
   }
   app.use(requireHttps(config));
+  if (accountSources.enabled) app.use(accountSources.middleware);
 
   // CONSOLE_ACCESS=local 이면 관리 콘솔은 이 기기에서만 열린다.
   // 라우트와 정적 파일보다 앞에 둬야 콘솔 API 와 화면을 함께 막을 수 있다.

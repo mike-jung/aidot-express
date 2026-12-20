@@ -1,7 +1,7 @@
 {
   "name": "aidot-express",
   "productName": "Aidot Express",
-  "version": "1.56.0",
+  "version": "1.57.0",
   "description": "Lightweight, AI-native Node.js web server with Spring-like controllers and services, live API testing and Vue or React screen generation",
   "type": "module",
   "engines": {
@@ -117,6 +117,7 @@
       "!admin-client/node_modules/**",
       "!tests/**",
       "!**/.env*",
+      "!**/.admin-access-history/**",
       "!**/.studio-snapshots/**",
       "!**/.studio-snapshot.key",
       ".env.example",

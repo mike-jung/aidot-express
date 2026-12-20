@@ -1,4 +1,5 @@
 import {adminLoginProfile} from '../core/loginPolicy.mjs';
+import {accountSources} from '../config/index.js';
 import {ConsoleAccounts} from './console-accounts.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -54,7 +55,7 @@ export async function initializeIdentityRuntime({db,config,sqlRegistry,logger}) 
   const store=new SqlIdentityStore({db,accounts,readSql:sql});await store.verifySchema();
   const profiles=Object.fromEntries(['admin','user','superapp'].map(realm=>[realm,{profile:config.identity.profile,...config.identity.policies?.[realm]}]));
   profiles.admin=adminLoginProfile(profiles.admin,process.env);
-  const core=new IdentitySecurityService({store,hasher,vault,policies:profiles,
+  const core=new IdentitySecurityService({store,hasher,vault,policies:profiles,sourceAllowed:accountSources.allows,
     async issue({account,session,realm,tx}){
       const rt=createRefreshToken();await tx.execute(sqlRegistry.getFile(realm==='admin'?'admin_auth':'auth').get('insertRefreshToken'),{
         user_id:account.id,token_hash:rt.tokenHash,token_version:Number(account.token_version||0),family_id:session.id,user_agent:null,ip_address:null,

@@ -28,7 +28,8 @@ export function parseIdentityChallenge(token,realm){
 }
 /** One account lock serializes failures, MFA replay consumption and session admission across processes. */
 export class IdentitySecurityService {
-  constructor({store,hasher,vault,issue,policies={}}){
+  constructor({store,hasher,vault,issue,policies={},sourceAllowed=()=>true}){
+    this.sourceAllowed=sourceAllowed;
     this.store=store;this.hasher=hasher;this.vault=vault;this.issue=issue;
     this.policies=Object.fromEntries(['admin','user','superapp'].map(r=>[r,identityPolicy(r,policies[r])]));
     this.publisherPolicy=identityPolicy('user',{...this.policies.user,mfaRequired:true,manualUnlock:true,maxSessions:1,inactiveDays:90});
@@ -36,11 +37,14 @@ export class IdentitySecurityService {
   policy(realm,account){if(!Object.hasOwn(this.policies,realm))reject('INVALID_REALM',400);return realm==='user'&&['admin','vendor','miniapp_vendor'].includes(account?.role)?this.publisherPolicy:this.policies[realm];}
   _ready(c,p){
     const {state:s,account:a,now}=c;
-    if(a.status!=='active')return false;
+    if(a.status!=='active'||!this.sourceAllowed(p.realm,a.id))return false;
     if(s.manualLock)return false;
     if(s.lockedUntil!==null&&s.lockedUntil>now)return false;
     if(s.lockedUntil!==null){s.lockedUntil=null;s.failures=0;c.event('account.cooldown_expired');}
-    if(p.inactiveDays&&s.lastAuthAt!==null&&s.lastAuthAt+p.inactiveDays*86400000<=now&&!(s.inactiveExemptionUntil>now)){s.manualLock=true;c.event('account.inactive','denied');return false;}
+    // Accounts that have never signed in age from their identity provisioning
+    // time. Preserve the temporary exception granted by an explicit unlock.
+    const lastActivity=s.lastAuthAt??s.createdAt;
+    if(p.inactiveDays&&lastActivity+p.inactiveDays*86400000<=now&&!(s.inactiveExemptionUntil>now)){s.manualLock=true;c.event('account.inactive','denied');return false;}
     return true;
   }
   _fail(c,p,event='login.failed'){
@@ -78,7 +82,7 @@ export class IdentitySecurityService {
     this.policy(realm);
     if(typeof input?.username!=='string'||input.username.length>200||typeof input.password!=='string'||Buffer.byteLength(input.password)>1024)reject('INVALID_CREDENTIALS');
     const account=await this.store.find(realm,input.username);
-    if(!account){await this.hasher.verifyDummy(input.password);reject('INVALID_CREDENTIALS');}
+    if(!account||!this.sourceAllowed(realm,account.id)){await this.hasher.verifyDummy(input.password);reject('INVALID_CREDENTIALS');}
     return this.store.transact(realm,String(account.id),async c=>{
       const p=this.policy(realm,c.account);
       if(!this._ready(c,p))return denied();

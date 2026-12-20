@@ -13,9 +13,12 @@ import { confirmDelete } from '../composables/useConfirm';
 import { notifyError, notifySuccess } from '../composables/useNotify';
 import { useFormat } from '../composables/useFormat';
 import { useI18n } from '../composables/useI18n';
+import { maskAccount } from '../composables/accountListPrivacy';
+import { useAccountPrivacy } from '../composables/useAccountPrivacy';
 
 const fmt = useFormat();
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const privacy = useAccountPrivacy(locale);
 
 const rows = ref([]);
 const header = ref({ total: 0, page: 1, perPage: 20, totalPages: 1 });
@@ -34,6 +37,7 @@ const pwdReset = reactive({ open: false, id: null, username: '', newPassword: ''
 /* ------------------------------------------------------------ 목록 */
 
 async function load() {
+  privacy.hide();
   loading.value = true;
   error.value = null;
   try {
@@ -67,6 +71,7 @@ const parseOrgs = text =>
   String(text || '').split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
 
 function openCreate() {
+  privacy.hide();
   editor.mode = 'create';
   editor.id = null;
   editor.error = null;
@@ -75,6 +80,7 @@ function openCreate() {
 }
 
 function openEdit(row) {
+  privacy.hide();
   editor.mode = 'edit';
   editor.id = row.id;
   editor.error = null;
@@ -104,7 +110,7 @@ async function save() {
         status: editor.form.status,
         orgIds,
       });
-      notifySuccess(t('apiUsers.created', { username: created.data?.data?.username }));
+      notifySuccess(t('apiUsers.created', { username: maskAccount(created.data?.data?.username) }));
     } else {
       await http.put(`/api/admin/api-users/${editor.id}`, {
         name: editor.form.name, email: editor.form.email, status: editor.form.status,
@@ -124,6 +130,7 @@ async function save() {
 /* ------------------------------------------------------------ 개별 동작 */
 
 function openPasswordReset(row) {
+  privacy.hide();
   Object.assign(pwdReset, { open: true, id: row.id, username: row.username, newPassword: '', error: null });
 }
 
@@ -148,6 +155,7 @@ async function submitPasswordReset() {
 }
 
 async function revoke(row) {
+  privacy.hide();
   if (!await confirmDelete(t('apiUsers.confirmRevoke', { username: row.username }))) return;
   try {
     const r = await http.post(`/api/admin/api-users/${row.id}/revoke`);
@@ -157,6 +165,7 @@ async function revoke(row) {
 }
 
 async function unlock(row) {
+  privacy.hide();
   try {
     await http.post(`/api/admin/api-users/${row.id}/unlock`);
     notifySuccess(t('apiUsers.unlocked'));
@@ -165,6 +174,7 @@ async function unlock(row) {
 }
 
 async function remove(row) {
+  privacy.hide();
   if (!await confirmDelete(t('apiUsers.confirmDelete', { username: row.username }))) return;
   try {
     await http.delete(`/api/admin/api-users/${row.id}`);
@@ -190,7 +200,7 @@ const statusClass = s => ({ active: 'bg-success', locked: 'bg-warning text-dark'
     <div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
 
     <div class="table-responsive">
-      <table class="table table-sm table-hover align-middle">
+      <table @copy.prevent @dragstart.prevent @keydown.esc="privacy.hide" class="account-list table table-sm table-hover align-middle">
         <thead>
           <tr>
             <th style="width:5rem">ID</th>
@@ -207,8 +217,18 @@ const statusClass = s => ({ active: 'bg-success', locked: 'bg-warning text-dark'
           <tr v-else-if="!rows.length"><td colspan="7" class="text-center text-muted py-4">{{ t('apiUsers.empty') }}</td></tr>
           <tr v-for="row in rows" :key="row.id">
             <td class="text-muted">{{ row.id }}</td>
-            <td><code>{{ row.username }}</code></td>
-            <td>{{ row.name }}</td>
+            <td class="account-detail">
+              <div class="d-flex gap-2 align-items-center">
+                <code dir="auto">{{ privacy.text(row, 'username') }}</code>
+                <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap py-0"
+                        data-testid="account-reveal" :aria-pressed="privacy.shown(row)"
+                        :aria-label="privacy.accessibilityLabel(row)" @click="privacy.toggle(row)">
+                  <i class="bi me-1" :class="privacy.shown(row) ? 'bi-eye-slash' : 'bi-eye'" aria-hidden="true"></i>
+                  {{ privacy.label(row) }}
+                </button>
+              </div>
+            </td>
+            <td class="account-detail">{{ privacy.text(row, 'name') }}</td>
             <td><span class="badge" :class="statusClass(row.status)">{{ statusLabel(row.status) }}</span></td>
             <td>
               <span v-if="!row.orgIds?.length" class="text-danger small">{{ t('apiUsers.noOrgAccess') }}</span>
@@ -313,3 +333,8 @@ const statusClass = s => ({ active: 'bg-success', locked: 'bg-warning text-dark'
     </div>
   </div>
 </template>
+
+<style scoped>
+.account-list { -webkit-user-select: none; user-select: none; }
+@media print { .account-list .account-detail { visibility: hidden; } }
+</style>

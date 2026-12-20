@@ -4,6 +4,7 @@ import { notifyError, notifySuccess } from '../composables/useNotify';
 import { ref, reactive, onMounted } from 'vue';
 // ★ v1.10.8 — 다국어
 import { useI18n } from '../composables/useI18n';
+import { useAccountPrivacy } from '../composables/useAccountPrivacy';
 
 import { useFormat } from '../composables/useFormat';
 const fmt = useFormat();
@@ -13,7 +14,8 @@ import { useAuthStore } from '../stores/auth';
 /* ★ v1.20.0 — import 뒤에 선언한다.
    import 는 끌어올려지지만 이 줄은 아니어서, 사이에 끼면 나중 코드가 먼저 실행돼
    "t is not defined" 로 화면이 통째로 죽는다(화면 디자이너 목록에서 실제로 겪었다). */
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const privacy = useAccountPrivacy(locale);
 
 const auth = useAuthStore();
 const rows = ref([]);
@@ -36,6 +38,7 @@ const myPwd = reactive({ open: false, currentPassword: '', newPassword: '', newP
   saving: false, error: null, message: null });
 
 async function load() {
+  privacy.hide();
   loading.value = true;
   error.value = null;
   try {
@@ -57,6 +60,7 @@ function goPage(p) {
 }
 
 function openCreate() {
+  privacy.hide();
   editor.mode = 'create';
   editor.id = null;
   editor.form = { name: '', username: '', email: '', role: 'admin', status: 'active', password: '' };
@@ -65,6 +69,7 @@ function openCreate() {
 }
 
 async function openEdit(row) {
+  privacy.hide();
   editor.mode = 'edit';
   editor.id = row.id;
   editor.form = {
@@ -95,6 +100,7 @@ async function saveEditor() {
 }
 
 async function removeRow(row) {
+  privacy.hide();
   if (!await confirmDelete(row.username, { title: t('userList.k16'), detail: '이 계정의 세션도 모두 종료됩니다.', requireText: row.username })) return;
   try {
     await http.delete(`/api/admin/users/${row.id}`);
@@ -105,6 +111,7 @@ async function removeRow(row) {
 }
 
 async function unlockRow(row) {
+  privacy.hide();
   try {
     await http.post(`/api/admin/users/${row.id}/unlock`);
     await load();
@@ -114,6 +121,7 @@ async function unlockRow(row) {
 }
 
 function openPwdReset(row) {
+  privacy.hide();
   pwdReset.id = row.id;
   pwdReset.username = row.username;
   pwdReset.newPassword = '';
@@ -133,6 +141,7 @@ async function savePwdReset() {
 }
 
 function openMyPwd() {
+  privacy.hide();
   myPwd.currentPassword = '';
   myPwd.newPassword = '';
   myPwd.newPasswordConfirm = '';
@@ -197,7 +206,7 @@ onMounted(load);
 
     <div class="card">
       <div class="table-responsive">
-        <table class="table table-hover mb-0 align-middle">
+        <table @copy.prevent @dragstart.prevent @keydown.esc="privacy.hide" class="account-list table table-hover mb-0 align-middle">
           <thead class="table-light">
             <tr>
               <th style="width: 60px;">ID</th>
@@ -219,9 +228,19 @@ onMounted(load);
             </td></tr>
             <tr v-for="r in rows" :key="r.id">
               <td class="text-muted">{{ r.id }}</td>
-              <td>{{ r.name }}</td>
-              <td><code>{{ r.username }}</code></td>
-              <td class="small">{{ r.email }}</td>
+              <td class="account-detail">{{ privacy.text(r, 'name') }}</td>
+              <td class="account-detail">
+                <div class="d-flex gap-2 align-items-center">
+                  <code dir="auto">{{ privacy.text(r, 'username') }}</code>
+                  <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap py-0"
+                          data-testid="account-reveal" :aria-pressed="privacy.shown(r)"
+                          :aria-label="privacy.accessibilityLabel(r)" @click="privacy.toggle(r)">
+                    <i class="bi me-1" :class="privacy.shown(r) ? 'bi-eye-slash' : 'bi-eye'" aria-hidden="true"></i>
+                    {{ privacy.label(r) }}
+                  </button>
+                </div>
+              </td>
+              <td class="small account-detail">{{ privacy.text(r, 'email') }}</td>
               <td><span class="badge bg-primary-subtle text-primary">{{ r.role }}</span></td>
               <td>
                 <span class="badge" :class="badgeForStatus(r.status)">{{ r.status }}</span>
@@ -392,6 +411,9 @@ onMounted(load);
 </template>
 
 <style scoped>
+.account-list { -webkit-user-select: none; user-select: none; }
+@media print { .account-list .account-detail { visibility: hidden; } }
+
 .modal.d-block { z-index: 1055; }
 .modal-backdrop.show { opacity: 0.5; }
 .user-list-page { padding-bottom: 24px; }
