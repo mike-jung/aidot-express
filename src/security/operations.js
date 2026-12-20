@@ -9,7 +9,7 @@ const allowed={
   UiFlagsController:new Set(['list','get','getAll','getFlags','myFlags']),
   SystemInfoController:new Set(['health','uiFlags']),
   SecureColumnController:new Set(['discovery','storedSamples']),
-  SecurityReviewController:new Set(['catalog','collect','check','download','save','saved','reuse','probe','setProtection']),
+  SecurityReviewController:new Set(['catalog','collect','check','download','save','saved','reuse','probe','setProtection','approvals']),
   ProductLicenseController:new Set(['status','check','apply','mode']),
 };
 /** Production business operators do not receive the development console's code/SQL/file tools. */

@@ -54,6 +54,7 @@ watch(()=>props.workflow,close,{deep:true});
 watch(()=>auth.user?.id,()=>{if(String(auth.user?.id)!==actor)dispose();});
 onBeforeUnmount(dispose);
 function problem(e) {
+  if (e.credentialCode) return e.response.data.message;
   const code=e.response?.data?.error||e.message;
   if(code==='SESSION'||e.response?.status===401||code==='REAUTHENTICATION_REQUIRED')
     return msg(...phrases.signInAgainAndStartANew);
@@ -235,6 +236,7 @@ const fields=computed(()=>({
         <label v-if="api&&create||action==='apiGrants'">{{msg(...phrases.separateOrganizationIdsWithCommasLeaveBlank)}}<input class="form-control" v-model="form.orgs" maxlength="4100" placeholder="ORG001, ORG002"></label>
         <label v-if="task.current">{{msg(...phrases.currentPassword)}}<input type="password" class="form-control" v-model="form.current" autocomplete="current-password" maxlength="512" required></label>
         <template v-if="task.newSecret">
+          <small class="text-secondary">{{msg(...phrases.strictCredentialHint)}}</small>
           <label>{{msg(...phrases.newPassword)}}<input type="password" class="form-control" v-model="form.password" autocomplete="new-password" :minlength="secure?15:api?12:10" maxlength="128" required></label>
           <label>{{msg(...phrases.repeatNewPassword)}}<input type="password" class="form-control" v-model="form.repeat" autocomplete="new-password" maxlength="128" required></label>
         </template>

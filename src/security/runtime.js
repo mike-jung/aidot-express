@@ -1,5 +1,5 @@
 import {adminLoginProfile} from '../core/loginPolicy.mjs';
-import {accountSources} from '../config/index.js';
+import {accountSources,credentialPolicy} from '../config/index.js';
 import {ConsoleAccounts} from './console-accounts.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -55,7 +55,7 @@ export async function initializeIdentityRuntime({db,config,sqlRegistry,logger}) 
   const store=new SqlIdentityStore({db,accounts,readSql:sql});await store.verifySchema();
   const profiles=Object.fromEntries(['admin','user','superapp'].map(realm=>[realm,{profile:config.identity.profile,...config.identity.policies?.[realm]}]));
   profiles.admin=adminLoginProfile(profiles.admin,process.env);
-  const core=new IdentitySecurityService({store,hasher,vault,policies:profiles,sourceAllowed:accountSources.allows,
+  const core=new IdentitySecurityService({store,hasher,vault,policies:profiles,sourceAllowed:accountSources.allows,credentialProblem:credentialPolicy.problem,
     async issue({account,session,realm,tx}){
       const rt=createRefreshToken();await tx.execute(sqlRegistry.getFile(realm==='admin'?'admin_auth':'auth').get('insertRefreshToken'),{
         user_id:account.id,token_hash:rt.tokenHash,token_version:Number(account.token_version||0),family_id:session.id,user_agent:null,ip_address:null,
@@ -73,9 +73,11 @@ export async function initializeIdentityRuntime({db,config,sqlRegistry,logger}) 
   }
   active={core,store,hasher,directory,
     async run(fn){try{return await fn(core);}catch(e){if(e instanceof IdentityError)throw e;logger?.warn?.('[identity] Operation unavailable');reject('AUTHENTICATION_UNAVAILABLE',503);}},
-    checkPassword(realm,value,account){const problem=passwordProblem(value,account,core.policy(realm));if(problem)reject(problem,400);},
+    checkPassword(realm,value,account){credentialPolicy.check(value,account);const problem=passwordProblem(value,account,core.policy(realm));if(problem)reject(problem,400);},
     async provisionPublisher(input,tx,actor){
-      const temporaryPassword=randomPassword(24,input.username);this.checkPassword('user',temporaryPassword,input);
+      const size=Math.max(24,credentialPolicy.length(),core.policy('user').minPasswordLength);
+      const temporaryPassword=credentialPolicy.generate(()=>randomPassword(size,input.username),input);
+      this.checkPassword('user',temporaryPassword,input);
       const password_hash=await hasher.hash(temporaryPassword),enrollmentTicket=crypto.randomBytes(32).toString('base64url');
       const inserted=await directory.create('user',{name:[...input.name].slice(0,50).join(''),username:input.username,email:input.email,password_hash,role:'miniapp_vendor'},tx);
       const id=String(inserted.insertId),state=await store.provision('user',{id,password_hash},tx,{mustChange:true});

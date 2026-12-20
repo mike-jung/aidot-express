@@ -34,7 +34,7 @@ function getAccessLog() {
     return container.has('AccessLogService') ? container.resolve('AccessLogService') : null;
   } catch { return null; }
 }
-import config, { accountSources } from '../config/index.js';
+import config, { accountSources, credentialPolicy } from '../config/index.js';
 
 // OWASP 2026 Argon2id 최소 파라미터
 const ARGON2_OPTS = {
@@ -68,6 +68,7 @@ export default class AuthService {
   /* ==================== 회원가입 ==================== */
   async signup(input) {
     if(config.auth.registrationOpen===false)throw Object.assign(new Error('Registration is disabled'),{status:403});
+    credentialPolicy.check(input.password,input);
     const runtime=identityRuntime();
     if(runtime){
       runtime.checkPassword('user',input.password,input);

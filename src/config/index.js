@@ -18,6 +18,7 @@ import dotenv from 'dotenv';
 import path from 'node:path';
 import fs from 'node:fs';
 import { isIP } from 'node:net';
+import { compileCredentialPolicy } from '../security/credentialPolicy.js';
 import { compileAccountSources } from '../core/accountSources.js';
 import { fileURLToPath } from 'node:url';
 import { normalizeCorsOrigins } from '../core/corsConfig.js';
@@ -533,6 +534,9 @@ function prune(obj) {
 const config = deepMerge(deepMerge(defaultConfig, envConfig), prune(dotenvOverrides));
 // Validate only after the complete .env chain is loaded. Keep account rules
 // out of configuration snapshots, diagnostics and API responses.
+// Do not expose organization-specific terms in config snapshots or policy responses.
+export const credentialPolicy = compileCredentialPolicy(process.env.AUTH_CREDENTIAL_POLICY,
+  () => config.auth.minPasswordLength, process.env.AUTH_CREDENTIAL_BLOCKED_TERMS);
 export const accountSources = compileAccountSources(process.env.AUTH_ACCOUNT_IP_RANGES);
 config.env = env;
 config.server.tls = transport.tlsFromEnv(process.env, config.server.tls);

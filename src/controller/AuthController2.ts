@@ -41,6 +41,7 @@ import type { AppLogger } from '../types/index.js';
 
 /* ================ Zod 스키마 ================ */
 import { z } from 'zod';
+import { credentialPolicy } from '../config/index.js';
 
 const signupSchema = z
   .object({
@@ -48,6 +49,8 @@ const signupSchema = z
       .string()
       .trim()
       .min(3),
+    // Validate the supplied profile before the schema strips unknown fields.
+    name: credentialPolicy.strict ? z.string().trim().min(1).max(50) : z.string().trim().max(50).optional(),
     username: z
       .string()
       .trim()

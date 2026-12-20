@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { credentialMessage } from '../locales/ui/credentialMessages.js';
 
 const http = axios.create({ baseURL: '/', withCredentials: true, timeout: 15_000 });
 const authHttp = axios.create({ baseURL: '/', withCredentials: true, timeout: 5_000 });
@@ -58,6 +59,14 @@ export function installAuthentication(client) {
   });
   client.interceptors.response.use(response => response, async error => {
     const original = error.config;
+    if (error.response?.status === 400 && /^\/api\/(?:admin\/)?(?:auth2?|users|api-users|security)\//.test(original?.url || '')) {
+      const raw = error.response.data?.message;
+      const translated = credentialMessage(raw,globalThis.document?.documentElement?.lang);
+      if (translated) {
+        error.credentialCode = raw;
+        error.response.data = { ...error.response.data, message:translated };
+      }
+    }
     if (!original || error.response?.status !== 401 || original._retry || original.signal?.aborted
         || original._sessionVersion !== sessionVersion
         || /\/api\/admin\/auth\/(login|continue|refresh|logout|signup)(?:[/?]|$)/.test(original.url || '')) {

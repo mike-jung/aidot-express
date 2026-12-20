@@ -179,7 +179,26 @@ function joinPath(base, sub) {
 
 /* 단일 컨트롤러 클래스 → router 생성.
  * sourceFile 은 admin 여부 판단용 (admin 컨트롤러면 Response 디버그 로그를 config.log.admin 에 따라 억제) */
-function _buildRouter(Ctor, sourceFile = null) {
+export function disclosureCoverage(){
+  let files=0,lists=0,candidates=0;
+  for(const info of registeredControllers.values()){
+    if(isAdminService(info.file))continue;
+    for(const route of info.ctor[META.ROUTES]||[]){
+      const mode=info.protection?.get(info.ctor.name+'.'+route.handler)?.mode;
+      if(mode==='file')files++;
+      else if(mode==='rows')lists++;
+      else if(/download|export|extract|excel|csv|attachment/i.test(route.handler+' '+route.path))candidates++;
+    }
+  }
+  return {files,lists,candidates};
+}
+async function disclosureMapping(source) {
+  if(source===undefined||source==='')return null;
+  if(!enterpriseEnabled())throw new Error('AIDOT_DISCLOSURE_ROUTES requires Enterprise');
+  const policy=await import('../../lib/admin/service/security-review/disclosureRoutes.mjs');
+  return {policy,rules:policy.parsePolicies(source)};
+}
+function _buildRouter(Ctor, sourceFile = null, disclosure=null) {
   const basePath = Ctor[META.BASE_PATH] || '';
   const routes = Ctor[META.ROUTES] || [];
   if (!Array.isArray(routes) || routes.length === 0) throw new Error(`[Controller] no routes on: ${Ctor.name}`);
@@ -209,6 +228,9 @@ function _buildRouter(Ctor, sourceFile = null) {
     }
     if (typeof instance[r.handler] !== 'function') throw new Error(`[Controller] handler is not a function: ${Ctor.name}.${r.handler}`);
     const handler = instance[r.handler].bind(instance);
+    const protectedRoute=disclosure?.rules.get(Ctor.name+'.'+r.handler);
+    if(protectedRoute&&(Ctor.__guards?.[r.handler]?.type!=='auth'||Ctor.__sse?.[r.handler]))
+      throw Error('Protected handlers require authenticated, non-streaming routes');
     const contract=handlerContract(Ctor,r,fullPath);
     contracts.set(r,contract);
 
@@ -314,6 +336,7 @@ function _buildRouter(Ctor, sourceFile = null) {
           const {requireLabRequest} = await import('./mci/labTools.js');
           requireLabRequest(req);
         }
+        if(protectedRoute&&!enterpriseEnabled())throw Object.assign(new Error('Enterprise required'),{status:403});
         // 2) params 병합
         let params = mergeParams(req);
 
@@ -386,7 +409,9 @@ function _buildRouter(Ctor, sourceFile = null) {
           detail: `${(r.method || 'get').toUpperCase()} ${r.path || '/'}`,
         });
         const __handlerStart = Date.now();
-        const result = await handler(params, req, res, next);
+        const result = protectedRoute ?
+          await disclosure.policy.runMapping(protectedRoute,disclosure.policy.authorizeMapping(protectedRoute,req,params),handler,params,req,res) :
+          await handler(params, req, res, next);
         addStep('controller', `${Ctor.name}.${r.handler} 완료`, {
           ms: Date.now() - __handlerStart,
         });
@@ -609,6 +634,8 @@ export async function loadControllers(app) {
   for (const dir of existingDirs('controllers')) {
     await loadControllersFromDir(app, dir);
   }
+  const mapped=await disclosureMapping(process.env.AIDOT_DISCLOSURE_ROUTES);
+  if(mapped)mapped.policy.validateMappings(mapped.rules,[...registeredControllers.values()].filter(v=>!isAdminService(v.file)).map(v=>v.ctor),META);
 }
 
 /* 단일 파일을 (재)로딩하고 라우터에 등록 */
@@ -625,11 +652,20 @@ export async function loadSingleControllerFile(app, file, { replacesFile = file,
       const Ctor = mod.default;
       if (typeof Ctor !== 'function') throw new Error(`[Controller] the default export is not a class: ${file}`);
       if (!Ctor[META.IS_CONTROLLER]) throw new Error(`[Controller] @Controller is missing on: ${Ctor.name}`);
-      const built = _buildRouter(Ctor, file);
+      const mapping=isAdminService(file)?null:await disclosureMapping(process.env.AIDOT_DISCLOSURE_ROUTES);
+      // Do not let a hot reload rename or replace a protected action without
+      // an explicit change to the deployment's policy and a clean restart.
+      if(mapping){
+        const affected=new Map([...mapping.rules].filter(([,rule])=>
+          [Ctor.name,registeredControllers.get(file)?.ctor.name,registeredControllers.get(replacesFile)?.ctor.name].includes(rule.controller)));
+        mapping.policy.validateMappings(affected,[Ctor],META);
+      }
+      const built = _buildRouter(Ctor, file, mapping);
       // Validate the mount path too, without touching the live router stack.
       const candidate = express.Router();
       candidate.use(built.basePath || '/', built.router);
       container.validateReplacements();
+      built.protection=mapping?.rules;
       return { Ctor, built, layer: candidate.stack[0] };
     });
     const basePath = built.basePath;
@@ -651,7 +687,7 @@ export async function loadSingleControllerFile(app, file, { replacesFile = file,
       registeredControllers.delete(base);
     }
     targetRouter.stack.splice(index, 0, layer);
-    registeredControllers.set(file, { router: built.router, ctor: Ctor, file, basePath, contracts:built.contracts });
+    registeredControllers.set(file, { router: built.router, ctor: Ctor, file, basePath, contracts:built.contracts, protection:built.protection });
     if (verifyRegistration) {
       try {
         if (verifyRegistration() !== true) throw Error('Live registration verification failed');

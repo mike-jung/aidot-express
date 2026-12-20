@@ -8,6 +8,7 @@
   "deny": [
     "lib/admin/controller/SecurityReviewController.js",
     "lib/admin/service/security-review/**",
+    "lib/admin/database/migrations/**/015_download_approvals.sql",
     "admin-client/src/views/SecurityReview.vue",
     "admin-client/src/components/security-review/**",
     "tests/review-*.mjs",

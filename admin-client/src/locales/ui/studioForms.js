@@ -1,5 +1,6 @@
 // Paired Korean and English labels for protected Studio forms.
 export default {
+  strictCredentialHint: ["엄격 정책을 적용한 서버에서는 영문과 숫자를 포함해 16자 이상으로 정합니다. 아이디·이름·개인정보·기관 금칙어와 반복·연속 문자를 피합니다.","Strict policy requires at least 16 characters with letters and digits. Avoid names, account details, personal data, blocked words and repeated or sequential characters."],
   completed: [" 작업을 완료했습니다.", " completed."],
   signInAgainAndStartANew: ["다시 로그인한 후 새 요청을 시작합니다.", "Sign in again and start a new request."],
   theAccountChangedCheckItAgain: ["조회 후 계정이 바뀌었습니다. 대상을 다시 확인합니다.", "The account changed. Check it again."],

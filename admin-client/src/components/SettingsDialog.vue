@@ -354,6 +354,7 @@ function close() { emit('close'); }
                   <label class="form-check-label small" for="pwdShow">{{ t('account.showTyped') }}</label>
                 </div>
 
+                <div class="form-text small">{{ t('securityCommon.strictCredentialHint') }}</div>
                 <ul class="list-unstyled small mb-3">
                   <li :class="pwdRule.length ? 'text-success' : 'text-secondary'">
                     <i class="bi" :class="pwdRule.length ? 'bi-check-circle-fill' : 'bi-circle'"></i>

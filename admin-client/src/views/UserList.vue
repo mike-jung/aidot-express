@@ -4,6 +4,7 @@ import { notifyError, notifySuccess } from '../composables/useNotify';
 import { ref, reactive, onMounted } from 'vue';
 // ★ v1.10.8 — 다국어
 import { useI18n } from '../composables/useI18n';
+import { accountTicket } from '../composables/accountTicket';
 import { useAccountPrivacy } from '../composables/useAccountPrivacy';
 
 import { useFormat } from '../composables/useFormat';
@@ -16,6 +17,7 @@ import { useAuthStore } from '../stores/auth';
    "t is not defined" 로 화면이 통째로 죽는다(화면 디자이너 목록에서 실제로 겪었다). */
 const { t, locale } = useI18n();
 const privacy = useAccountPrivacy(locale);
+let ticketRequired = false;
 
 const auth = useAuthStore();
 const rows = ref([]);
@@ -46,6 +48,7 @@ async function load() {
       params: { page: page.value, perPage: perPage.value },
     });
     const d = r.data?.data || r.data || {};
+    ticketRequired = d.approvalTicketRequired === true;
     rows.value = d.rows || [];
     header.value = d.header || header.value;
   } catch (e) {
@@ -86,11 +89,13 @@ async function saveEditor() {
   editor.saving = true;
   editor.error = null;
   try {
+    const approval = await accountTicket(ticketRequired, locale.value);
+    if (!approval) return;
     if (editor.mode === 'create') {
-      await http.post('/api/admin/users', editor.form);
+      await http.post('/api/admin/users', editor.form, approval);
     } else {
       const { name, email, role, status } = editor.form;
-      await http.put(`/api/admin/users/${editor.id}`, { name, email, role, status });
+      await http.put(`/api/admin/users/${editor.id}`, { name, email, role, status }, approval);
     }
     editor.open = false;
     await load();
@@ -103,7 +108,9 @@ async function removeRow(row) {
   privacy.hide();
   if (!await confirmDelete(row.username, { title: t('userList.k16'), detail: '이 계정의 세션도 모두 종료됩니다.', requireText: row.username })) return;
   try {
-    await http.delete(`/api/admin/users/${row.id}`);
+    const approval = await accountTicket(ticketRequired, locale.value);
+    if (!approval) return;
+    await http.delete(`/api/admin/users/${row.id}`, approval);
     await load();
   } catch (e) {
     notifyError('삭제 실패', e);
@@ -113,7 +120,9 @@ async function removeRow(row) {
 async function unlockRow(row) {
   privacy.hide();
   try {
-    await http.post(`/api/admin/users/${row.id}/unlock`);
+    const approval = await accountTicket(ticketRequired, locale.value);
+    if (!approval) return;
+    await http.post(`/api/admin/users/${row.id}/unlock`, undefined, approval);
     await load();
   } catch (e) {
     notifyError('잠금 해제 실패', e);
@@ -319,6 +328,7 @@ onMounted(load);
                      :placeholder="t('userList.k13')" required />
               <!-- ★ v1.11.8 — 만들 때도 바꿀 때와 같은 규칙. 이 비밀번호는 본인이 첫 로그인에 바꾸게 된다 -->
               <div class="form-text small">{{ t('users.passwordPolicyHint') }}</div>
+              <div class="form-text small">{{ t('securityCommon.strictCredentialHint') }}</div>
             </div>
             <div class="row g-2">
               <div class="col-6">
@@ -362,6 +372,7 @@ onMounted(load);
             <p class="small"><code>{{ pwdReset.username }}</code> {{ t('userList.k2') }}</p>
             <input v-model="pwdReset.newPassword" type="password" class="form-control"
                    :placeholder="t('userList.k13')" autocomplete="new-password" />
+            <div class="form-text small">{{ t('securityCommon.strictCredentialHint') }}</div>
           </div>
           <div class="modal-footer">
             <button class="btn btn-outline-secondary btn-sm" @click="pwdReset.open = false">{{ t('userList.k3') }}</button>
@@ -392,6 +403,7 @@ onMounted(load);
             <div class="mb-2">
               <label class="form-label small">{{ t('userList.k5') }}</label>
               <input v-model="myPwd.newPassword" type="password" class="form-control" autocomplete="new-password" />
+              <div class="form-text small">{{ t('securityCommon.strictCredentialHint') }}</div>
             </div>
             <div class="mb-2">
               <label class="form-label small">{{ t('userList.k6') }}</label>

@@ -19,7 +19,7 @@ import {
   safeEqualHex,
 } from '../core/tokens.js';
 import db from '../database/db.js';
-import config, { accountSources } from '../config/index.js';
+import config, { accountSources, credentialPolicy } from '../config/index.js';
 import crypto from 'node:crypto';
 import type { SqlFile } from '../core/sqlLoader.js';
 
@@ -58,10 +58,11 @@ export default class AuthService2 {
     if (config.auth.registrationOpen === false) {
       throw Object.assign(new Error('Registration is disabled'), { status: 403 });
     }
+    credentialPolicy.check(input.password,input);
     const passwordHash = await argon2.hash(input.password, ARGON2_OPTS);
     try {
       const res = await db.execute(this.authSql.get('insertUser'), {
-        name: (input as any).name,
+        name: input.name || input.username,
         username: input.username,
         email: input.email,
         password_hash: passwordHash,

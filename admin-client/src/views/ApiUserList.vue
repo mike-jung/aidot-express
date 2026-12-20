@@ -14,11 +14,13 @@ import { notifyError, notifySuccess } from '../composables/useNotify';
 import { useFormat } from '../composables/useFormat';
 import { useI18n } from '../composables/useI18n';
 import { maskAccount } from '../composables/accountListPrivacy';
+import { accountTicket } from '../composables/accountTicket';
 import { useAccountPrivacy } from '../composables/useAccountPrivacy';
 
 const fmt = useFormat();
 const { t, locale } = useI18n();
 const privacy = useAccountPrivacy(locale);
+let ticketRequired = false;
 
 const rows = ref([]);
 const header = ref({ total: 0, page: 1, perPage: 20, totalPages: 1 });
@@ -45,6 +47,7 @@ async function load() {
       params: { page: page.value, perPage: perPage.value },
     });
     const data = r.data?.data ?? {};
+    ticketRequired = data.approvalTicketRequired === true;
     rows.value = data.rows ?? [];
     header.value = {
       total: data.total ?? 0, page: data.page ?? 1,
@@ -100,6 +103,8 @@ async function save() {
   editor.saving = true;
   editor.error = null;
   try {
+    const approval = await accountTicket(ticketRequired, locale.value);
+    if (!approval) return;
     const orgIds = parseOrgs(editor.form.orgText);
     if (editor.mode === 'create') {
       const created = await http.post('/api/admin/api-users', {
@@ -109,13 +114,13 @@ async function save() {
         password: editor.form.password,
         status: editor.form.status,
         orgIds,
-      });
+      }, approval);
       notifySuccess(t('apiUsers.created', { username: maskAccount(created.data?.data?.username) }));
     } else {
       await http.put(`/api/admin/api-users/${editor.id}`, {
         name: editor.form.name, email: editor.form.email, status: editor.form.status,
-      });
-      await http.put(`/api/admin/api-users/${editor.id}/orgs`, { orgIds });
+      }, approval);
+      await http.put(`/api/admin/api-users/${editor.id}/orgs`, { orgIds }, approval);
       notifySuccess(t('apiUsers.updated'));
     }
     closeEditor();
@@ -143,7 +148,9 @@ async function submitPasswordReset() {
   pwdReset.saving = true;
   pwdReset.error = null;
   try {
-    await http.put(`/api/admin/api-users/${pwdReset.id}/password`, { newPassword: pwdReset.newPassword });
+    const approval = await accountTicket(ticketRequired, locale.value);
+    if (!approval) return;
+    await http.put(`/api/admin/api-users/${pwdReset.id}/password`, { newPassword: pwdReset.newPassword }, approval);
     closePasswordReset();
     notifySuccess(t('apiUsers.passwordReset'));
     await load();
@@ -158,7 +165,9 @@ async function revoke(row) {
   privacy.hide();
   if (!await confirmDelete(t('apiUsers.confirmRevoke', { username: row.username }))) return;
   try {
-    const r = await http.post(`/api/admin/api-users/${row.id}/revoke`);
+    const approval = await accountTicket(ticketRequired, locale.value);
+    if (!approval) return;
+    const r = await http.post(`/api/admin/api-users/${row.id}/revoke`, undefined, approval);
     notifySuccess(t('apiUsers.revoked', { count: r.data?.data?.revoked ?? 0 }));
     await load();
   } catch (e) { notifyError(e?.response?.data?.message || e.message); }
@@ -167,7 +176,9 @@ async function revoke(row) {
 async function unlock(row) {
   privacy.hide();
   try {
-    await http.post(`/api/admin/api-users/${row.id}/unlock`);
+    const approval = await accountTicket(ticketRequired, locale.value);
+    if (!approval) return;
+    await http.post(`/api/admin/api-users/${row.id}/unlock`, undefined, approval);
     notifySuccess(t('apiUsers.unlocked'));
     await load();
   } catch (e) { notifyError(e?.response?.data?.message || e.message); }
@@ -177,7 +188,9 @@ async function remove(row) {
   privacy.hide();
   if (!await confirmDelete(t('apiUsers.confirmDelete', { username: row.username }))) return;
   try {
-    await http.delete(`/api/admin/api-users/${row.id}`);
+    const approval = await accountTicket(ticketRequired, locale.value);
+    if (!approval) return;
+    await http.delete(`/api/admin/api-users/${row.id}`, approval);
     notifySuccess(t('apiUsers.deleted'));
     await load();
   } catch (e) { notifyError(e?.response?.data?.message || e.message); }
@@ -284,6 +297,7 @@ const statusClass = s => ({ active: 'bg-success', locked: 'bg-warning text-dark'
               <label class="form-label small">{{ t('login.password') }} <span class="text-muted">{{ t('apiUsers.passwordPolicy') }}</span></label>
               <input v-model="editor.form.password" type="password" autocomplete="new-password" class="form-control form-control-sm mb-2"
                      :placeholder="t('apiUsers.passwordDelivery')">
+              <div class="form-text small">{{ t('securityCommon.strictCredentialHint') }}</div>
             </template>
 
             <label class="form-label small">{{ t('apiUsers.status') }}</label>
@@ -320,6 +334,7 @@ const statusClass = s => ({ active: 'bg-success', locked: 'bg-warning text-dark'
             <div v-if="pwdReset.error" class="alert alert-danger py-2">{{ pwdReset.error }}</div>
             <input v-model="pwdReset.newPassword" type="password" autocomplete="new-password" class="form-control form-control-sm"
                    :placeholder="t('apiUsers.newPasswordPlaceholder')">
+            <div class="form-text small">{{ t('securityCommon.strictCredentialHint') }}</div>
             <div class="form-text">{{ t('apiUsers.resetPasswordHelp') }}</div>
           </div>
           <div class="modal-footer">

@@ -28,7 +28,8 @@ export function parseIdentityChallenge(token,realm){
 }
 /** One account lock serializes failures, MFA replay consumption and session admission across processes. */
 export class IdentitySecurityService {
-  constructor({store,hasher,vault,issue,policies={},sourceAllowed=()=>true}){
+  constructor({store,hasher,vault,issue,policies={},sourceAllowed=()=>true,credentialProblem=()=>null}){
+    this.credentialProblem=credentialProblem;
     this.sourceAllowed=sourceAllowed;
     this.store=store;this.hasher=hasher;this.vault=vault;this.issue=issue;
     this.policies=Object.fromEntries(['admin','user','superapp'].map(r=>[r,identityPolicy(r,policies[r])]));
@@ -177,7 +178,7 @@ export class IdentitySecurityService {
       }
       if(ch.stage==='change_password'){
         if(input?.action!=='change_password'||p.mfaRequired&&!ch.mfaSatisfied)return denied('INVALID_CHALLENGE');
-        const problem=passwordProblem(input.newPassword,c.account,p);if(problem)return denied(problem,400);
+        const problem=this.credentialProblem(input.newPassword,c.account)||passwordProblem(input.newPassword,c.account,p);if(problem)return denied(problem,400);
         for(const old of [...new Set([c.account.password_hash,...c.state.history])].slice(0,p.passwordHistory))
           if(await this.hasher.verify(old,input.newPassword))return denied('PASSWORD_REUSED',400);
         const hash=await this.hasher.hash(input.newPassword);
@@ -258,7 +259,7 @@ export class IdentitySecurityService {
       const session=this.validateSessionContext(c,p,proof,{recentMfa:p.mfaRequired&&!authorized});
       if(session.denied)return session;
       if(typeof input?.currentPassword!=='string'||!await this.hasher.verify(c.account.password_hash,input.currentPassword))return this._fail(c,p,'password.current_failed');
-      const problem=passwordProblem(input.newPassword,c.account,p);if(problem)return denied(problem,400);
+      const problem=this.credentialProblem(input.newPassword,c.account)||passwordProblem(input.newPassword,c.account,p);if(problem)return denied(problem,400);
       for(const old of [...new Set([c.account.password_hash,...c.state.history])].slice(0,p.passwordHistory))if(await this.hasher.verify(old,input.newPassword))return denied('PASSWORD_REUSED',400);
       const hash=await this.hasher.hash(input.newPassword);await this.store.updatePassword(realm,id,hash,c.tx);
       c.state.history=[hash,...c.state.history].slice(0,p.passwordHistory);c.state.passwordChangedAt=c.now;c.state.mustChange=false;

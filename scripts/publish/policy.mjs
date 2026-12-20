@@ -28,7 +28,7 @@ export function globRegex(pattern) {
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist-electron', 'dist-server', 'dist-release', 'log', 'data', '.cache', '.tmp', '.build', 'dist-public', '.patch-backups']);
 // A custom server data directory can sit below a source tree or a separately
 // walked console bundle. Exclude backup contents and keys at both boundaries.
-const studioStorage = /(?:^|[\\/])(?:\.admin-access-history|\.studio-snapshots|\.studio-snapshot\.key)(?:[\\/]|$)/i;
+const studioStorage = /(?:^|[\\/])(?:\.admin-access-history|\.offline-review|\.studio-snapshots|\.studio-snapshot\.key)(?:[\\/]|$)/i;
 export function walkFiles(root, prefix = '') {
   const out = [];
   let children;

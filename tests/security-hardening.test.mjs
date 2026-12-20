@@ -263,3 +263,9 @@ test('standard account SQL evaluates the lock threshold before changing the coun
     assert.match(block,/SET\s+locked_until\s*=\s*CASE\s+WHEN failed_attempts \+ 1 >= :max_attempts[\s\S]*END,\s*failed_attempts = failed_attempts \+ 1\s+WHERE id = :id/);
   }
 });
+
+test('URL logging removes opaque IDs and email-like path segments before storage',()=>{
+ for(const path of ['343','test%40example.org','person@example.org','010-2153-0000','225021a3-3302-420d-87ec-8af4681b3f20'])
+   assert.equal(redactUrl('/people/'+path+'?page=2'),'/people/:redacted?page=2');
+ assert.equal(redactUrl('/verify/abc/'),'/verify/:redacted/');
+});
