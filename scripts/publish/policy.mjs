@@ -71,6 +71,7 @@ export function forbiddenFullPath(rel) {
 export function internalPublicPath(rel) {
   return rel.split('/').some((name) =>
     /^(?:\.claude|\.codex|\.cursor|\.agents|\.patch-backups|\.idea|\.vscode|\.history|__pycache__|\.pytest_cache|\.nyc_output|coverage|playwright-report|test-results)$/i.test(name)
+    || /\.map$/i.test(name)
     || /^(?:AGENTS|CLAUDE|GEMINI|COPILOT)(?:[._-].*)?\.md$/i.test(name)
     || /^(?:\.DS_Store|desktop\.ini)$/i.test(name)
     || /(?:\.(?:log|tmp|bak|orig|rej)|~)$/i.test(name)
@@ -88,6 +89,8 @@ export function publicPathDecision(rel, policy) {
   if (rel.includes('/') && policy.sourceRoots && !policy.sourceRoots.includes(rel.split('/')[0])) return { included: false, reason: 'unreviewed-root-directory' };
   const stubbed = (policy.stubs?.dirs || []).some((d) => rel.startsWith(`${d}/`)) || (policy.stubs?.files || []).includes(rel);
   if (stubbed) return { included: true, source: `stubs/${rel}`, reason: 'reviewed-replacement' };
+  // Only the reviewed replacements above may cross the Enterprise boundary.
+  if (/(?:^|\/)enterprise(?:\/|$)/i.test(rel)) return { included: false, reason: 'enterprise-directory' };
   if ((policy.deny || []).some((pattern) => globRegex(pattern).test(rel))) return { included: false, reason: 'edition-or-internal-deny' };
   for (const [scope, patterns] of Object.entries(policy.allowOnly || {})) {
     if (!scope.startsWith('_') && globRegex(scope).test(rel) && !patterns.some((pattern) => globRegex(pattern).test(rel))) return { included: false, reason: `not-allowlisted:${scope}` };
@@ -100,6 +103,7 @@ export function assertPublicOutputPaths(names, policy) {
     if (forbiddenLocalPath(name) || internalPublicPath(name)) throw new Error(`Internal or local file in Public output: ${name}`);
     if (name === 'PUBLIC_MANIFEST.json') continue;
     if (name.startsWith('admin-client/dist/')) {
+      if (/\/enterprise\//i.test(name)) throw new Error('Enterprise directory in public assets: ' + name);
       if (/(?:SecurityReview|RemoteSupport|BoardDesktop|BoardNative|BoardPanel|board-novnc|board-attended|HaPage|BackupPage|SecureColumnsPage|MciController|MciTemplate|MciAbbreviations|MciIntegrationAssistant|MciAiSetup)/i.test(name)) throw new Error(`Enterprise asset in Public output: ${name}`);
       continue;
     }
@@ -140,6 +144,7 @@ export function verifyPublicAssets(root, version, folder = 'dist-public') {
   if (marker.edition !== 'public' || marker.version !== version) throw new Error('Rebuild the public console for this version');
   const entries = walkFiles(dir);
   for (const file of entries) {
+    if (/\.map$|(?:^|\/)enterprise\//i.test(file)) throw new Error('Private build input in public assets: ' + file);
     if (/(?:SecurityReview|RemoteSupport|BoardDesktop|BoardNative|BoardPanel|board-novnc|board-attended|HaPage|BackupPage|SecureColumnsPage|MciController|MciTemplate|MciAbbreviations|MciIntegrationAssistant|MciAiSetup)/i.test(file)) throw new Error('Enterprise view found in public assets');
     if (file.endsWith('.js') && /console_settings_(?:preview|apply)|workspace_controller_apply|\/api\/admin\/mci-lab\/(?:call|mcp)|gemma\s*4/i.test(fs.readFileSync(path.join(dir,file),'utf8'))) {
       throw new Error('Enterprise assistant code found in public assets: ' + file);
@@ -171,6 +176,22 @@ export function scanEntries(root, entries, policy = readPolicy(root)) {
     for (const [key, re] of patterns) if (re.test(text)) { problems.push(`${destination}: ${key}`); break; }
   }
   if (problems.length) throw new Error(`Public content scan failed:\n${problems.join('\n')}`);
+}
+
+// Keep the runtime notices alongside the components they describe.
+export function assertDistributionNotices(root, entries) {
+  const sources = new Map(entries.map(({ source, destination }) => [destination, source]));
+  for (const file of ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.txt']) {
+    if (sources.get(file) !== file || !fs.statSync(path.join(root, file)).size) throw new Error('Missing distribution notice: ' + file);
+  }
+  const text = file => fs.readFileSync(path.join(root, file), 'utf8').replaceAll('\r\n', '\n');
+  for (const name of ['SUIT-OFL.txt', 'JetBrainsMono-OFL.txt', 'Pretendard-OFL.txt', 'Bootstrap-Icons-MIT.txt']) {
+    const source = sources.get('admin-client/dist/fonts/' + name);
+    const original = text('admin-client/public/fonts/' + name);
+    if (!source || !original.trim() || text(source) !== original) {
+      throw new Error('Rebuild the console to include the current font notice: ' + name);
+    }
+  }
 }
 
 export function entryManifest(root, entries) {

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { configure, readServiceConfig, absoluteDirectory } from '../scripts/server/config.mjs';
+import { assertDistributionNotices, publicPathDecision, readPolicy, assertPublicOutputPaths } from '../scripts/publish/policy.mjs';
 import { selectFiles } from '../scripts/server/package.mjs';
 import { checkHealth } from '../scripts/server/health.mjs';
 import transport from '../src/core/transport.cjs';
@@ -15,6 +16,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 test('both server editions exclude desktop code, authoring assets, local state and internal reports', () => {
   for(const edition of JSON.parse(fs.readFileSync(path.join(root,'package.json'))).aidotEdition==='public'?['public']:['public','full']) {
     const files=selectFiles(root,edition);
+    assertDistributionNotices(root, files);
+    assert.throws(() => assertDistributionNotices(root, files.filter(f => f.destination !== 'NOTICE')), /Missing distribution notice/);
+    assert.throws(() => assertDistributionNotices(root, files.filter(f => !f.destination.endsWith('JetBrainsMono-OFL.txt'))), /font notice/);
     assert.ok(files.some(e=>e.destination==='scripts/server/run.mjs'));
     assert.ok(files.some(e=>e.destination==='src/database/migrationCatalog.js'));
     assert.ok(files.some(e=>e.destination==='admin-client/dist/index.html'));
@@ -27,6 +31,20 @@ test('both server editions exclude desktop code, authoring assets, local state a
     }
   }
 });
+test('public export keeps the guides and reviewed replacements, excluding private inputs', () => {
+  const policy = readPolicy(root);
+  for (const file of ['docs/LICENSING.md', 'docs/AI_QUICKSTART.md', 'context7.json', 'THIRD_PARTY_NOTICES.txt']) {
+    assert.equal(publicPathDecision(file, policy).included, true, file);
+  }
+  for (const file of ['src/Enterprise/feature.js', 'lib/admin/enterprise/new.mjs', 'admin-client/src/locales/enterprise/private.js', 'src/app.js.map']) {
+    assert.equal(publicPathDecision(file, policy).included, false, file);
+  }
+  for (const file of ['admin-client/dist/debug.js.map', 'admin-client/dist/enterprise/private.js']) {
+    assert.throws(() => assertPublicOutputPaths([...policy.requiredFiles, file], policy));
+  }
+  for (const file of policy.stubs.files) assert.equal(publicPathDecision(file, policy).source, 'stubs/' + file);
+});
+
 test('Full server packages reject missing or mismatched build metadata', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidot-build-info-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
