@@ -1,3 +1,4 @@
+import { streamClient } from './streamClient.js';
 import { PAGE_ROWS_CODE } from '../pageRows.js';
 import { transportClient } from './transportGen.js';
 export { genTransportFiles, needsBxpSdk } from './transportGen.js';
@@ -121,6 +122,8 @@ export function apiPath(path) {
 
   return value;
 }
+
+export ${streamClient}
 
 // EventSource처럼 절대 주소가 필요한 클라이언트도 같은 서버 설정을 사용한다.
 export function apiUrl(path) {

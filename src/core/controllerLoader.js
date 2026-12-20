@@ -612,7 +612,7 @@ export async function loadControllers(app) {
 }
 
 /* 단일 파일을 (재)로딩하고 라우터에 등록 */
-export async function loadSingleControllerFile(app, file, { replacesFile = file } = {}) {
+export async function loadSingleControllerFile(app, file, { replacesFile = file, verifyRegistration } = {}) {
   file = path.resolve(file);
   replacesFile = path.resolve(replacesFile);
   const baseName = path.basename(file).replace(/\.(m?js|ts)$/i, '');
@@ -639,6 +639,10 @@ export async function loadSingleControllerFile(app, file, { replacesFile = file 
     const indexes = previous.map(([, info]) => targetRouter.stack.findIndex(item => item.handle === info.router))
       .filter(index => index >= 0);
     const index = indexes.length ? Math.min(...indexes) : targetRouter.stack.length;
+    // The optional verification runs in this same turn. Keep the exact old
+    // layers, including their position, until the whole registration passes.
+    const stacks = verifyRegistration ? [...new Set([dynamicRouter.stack,applicationRouter.stack,
+      app?.router?.stack || app?._router?.stack || app?.stack].filter(Array.isArray))].map(stack=>[stack,stack.slice()]) : [];
     // No await between validation and publication. Preserve route precedence on replacement.
     for (const [base, info] of previous) {
       _unregisterRouter(dynamicRouter, info.router);
@@ -648,6 +652,16 @@ export async function loadSingleControllerFile(app, file, { replacesFile = file 
     }
     targetRouter.stack.splice(index, 0, layer);
     registeredControllers.set(file, { router: built.router, ctor: Ctor, file, basePath, contracts:built.contracts });
+    if (verifyRegistration) {
+      try {
+        if (verifyRegistration() !== true) throw Error('Live registration verification failed');
+      } catch (error) {
+        for (const [stack, saved] of stacks) stack.splice(0,stack.length,...saved);
+        registeredControllers.delete(file);
+        for (const [base, entry] of previous) registeredControllers.set(base,entry);
+        throw error;
+      }
+    }
     return { Ctor, basePath, file };
   });
 }

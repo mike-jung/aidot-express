@@ -78,7 +78,7 @@ function safeName(value) {
   return name;
 }
 
-function imageFormat(bytes, mime) {
+export function imageFormat(bytes, mime) {
   let format;
   if (
     bytes.length >= 24 &&
@@ -141,7 +141,7 @@ async function saveFile(name, bytes, image = false) {
   throw fail(409, '같은 이름의 파일이 너무 많습니다.');
 }
 
-export async function saveMultipart(req, { profile } = {}) {
+async function prepareMultipart(req, profile) {
   if (profile !== undefined && profile !== 'image')
     throw fail(400, '지원하지 않는 업로드 profile입니다.');
   const image = profile === 'image';
@@ -182,6 +182,19 @@ export async function saveMultipart(req, { profile } = {}) {
       name: image ? `${randomUUID()}.${format.extension}` : safeName(file.name),
     });
   }
+  return prepared;
+}
+
+// A private controller validates the same single image without writing anything
+// into the public uploads directory. The original filename is never reused.
+export async function parseImageUpload(req) {
+  const [image] = await prepareMultipart(req, 'image');
+  return image;
+}
+
+export async function saveMultipart(req, { profile } = {}) {
+  const prepared = await prepareMultipart(req, profile);
+  const image = profile === 'image';
   const written = [];
   try {
     for (const file of prepared)

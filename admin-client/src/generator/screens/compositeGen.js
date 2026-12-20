@@ -660,7 +660,7 @@ function widgetMarkup(widget, binding, fallbackPrefix, refreshAfterSave, fieldsN
     case 'stat':
       return `<StatWidget label="${title}" :value="${binding.primary}" format="${escapeAttr(cfg.format || 'number')}" color="${escapeAttr(cfg.color || 'primary')}" />`;
     case 'list': {
-      return `<ListWidget title="${title}" :rows="${binding.rowsExpr}" :loading="${binding.loading}" :error="${binding.error}" :max-rows="${Number(cfg.maxRows) || 5}"${rtAttr}${rowClickAttrs(widget)} />`;
+      return `<ListWidget title="${title}" ${Array.isArray(cfg.columns)&&cfg.columns.length ? `:columns="${escapeAttr(JSON.stringify(cfg.columns))}"` : ''} :rows="${binding.rowsExpr}" :loading="${binding.loading}" :error="${binding.error}" :max-rows="${Number(cfg.maxRows) || 5}"${rtAttr}${rowClickAttrs(widget)} />`;
     }
     case 'listPaged': {
       // Phase 33 (patch-12): store 가 fetchList({page, perPage}) 을 이미 지원하므로
@@ -675,8 +675,8 @@ function widgetMarkup(widget, binding, fallbackPrefix, refreshAfterSave, fieldsN
         ? String(binding.rowsExpr).replace(/Rows$/, '')
         : null;
       const storePrefix = binding.storePrefix || fromRows || fallbackPrefix;
-      if (!storePrefix) return `<ListPagedWidget title="${title}" :rows="${binding.rowsExpr}" :default-per-page="${perPage}" />`;
-      return `<ListPagedWidget title="${title}" :rows="${binding.rowsExpr}" :loading="${binding.loading}" :error="${binding.error}" :page="${storePrefix}Page" :per-page="${storePrefix}PerPage" :total-pages="${storePrefix}TotalPages" :total="${storePrefix}Total" :default-per-page="${perPage}" @change-page="(p) => ${storePrefix}Store.fetchList({ page: p, perPage: ${storePrefix}PerPage })"${rtAttr}${rowClickAttrs(widget)} />`;
+      if (!storePrefix) return `<ListPagedWidget title="${title}" ${Array.isArray(cfg.columns)&&cfg.columns.length ? `:columns="${escapeAttr(JSON.stringify(cfg.columns))}"` : ''} :rows="${binding.rowsExpr}" :default-per-page="${perPage}" />`;
+      return `<ListPagedWidget title="${title}" ${Array.isArray(cfg.columns)&&cfg.columns.length ? `:columns="${escapeAttr(JSON.stringify(cfg.columns))}"` : ''} :rows="${binding.rowsExpr}" :loading="${binding.loading}" :error="${binding.error}" :page="${storePrefix}Page" :per-page="${storePrefix}PerPage" :total-pages="${storePrefix}TotalPages" :total="${storePrefix}Total" :default-per-page="${perPage}" @change-page="(p) => ${storePrefix}Store.fetchList({ page: p, perPage: ${storePrefix}PerPage })"${rtAttr}${rowClickAttrs(widget)} />`;
     }
     case 'detail':
       return `<DetailWidget title="${title}" :record="${binding.primary}" :loading="${binding.loading}" :error="${binding.error}" />`;

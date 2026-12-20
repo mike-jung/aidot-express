@@ -64,7 +64,7 @@ ${skinCss}
 <div id="app"></div>
 ${tokenScript}
 <script type="module">
-import { createApp, ref, computed, reactive, inject, provide, watch, onMounted, h } from '${VUE_CDN}'
+import { createApp, ref, computed, reactive, inject, provide, watch, onMounted, onBeforeUnmount, h } from '${VUE_CDN}'
 
 // ---- Widget components (inlined) ----
 ${WIDGET_PREVIEW_CODE}
@@ -194,6 +194,7 @@ function buildPreviewContext(spec) {
     if (!s || s.type !== 'endpoint' || !s.path) return null;
     const name = 'ep_' + String(widget.id).replace(/[^a-zA-Z0-9_]/g, '_');
     const ep = { method: s.method || 'GET', path: s.path };
+    if (s.realtime && s.streamPath) ep.streamPath = s.streamPath;
     if (s.resultKey) ep.resultKey = s.resultKey;
     mockDeclarations.push(`const ${name} = ${JSON.stringify(ep).replaceAll('<', '\\u003c')}`);
     exposedBindings.add(name);
@@ -428,6 +429,8 @@ function widgetMarkup(widget, binding, endpointVar) {
   // Phase 8b: endpoint 소스면 설치된 endpoint 변수를 :endpoint="ep_xyz" 로 참조.
   // Vue 가 이걸 expression 으로 평가해 setup() 이 노출한 실제 객체를 prop 으로 전달.
   const hasEndpoint = !!(s && s.type === 'endpoint' && s.path && endpointVar);
+  const columnsAttr = Array.isArray(cfg.columns) && cfg.columns.length
+    ? ':columns=' + attr(JSON.stringify(cfg.columns).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')) : '';
   const resultKeyAttr = (s && s.resultKey) ? `result-key=${attr(s.resultKey)}` : '';
   const paginatedAttr = (hasEndpoint && /\/paged\b/.test(s.path)) ? ':paginated="true"' : '';
 
@@ -445,17 +448,14 @@ function widgetMarkup(widget, binding, endpointVar) {
     case 'list':
       if (hasEndpoint) {
         const maxRows = Number(cfg.maxRows) || 20;
-        return `<ListWidget title=${attr(title)} :endpoint="${endpointVar}" ${resultKeyAttr} ${paginatedAttr} :max-rows="${maxRows}" ${widgetIdAttr}${previewClick(widget)} />`;
+        return `<ListWidget title=${attr(title)} :endpoint="${endpointVar}" ${columnsAttr} ${resultKeyAttr} ${paginatedAttr} :max-rows="${maxRows}" ${widgetIdAttr}${previewClick(widget)} />`;
       }
       return `<ListWidget title=${attr(title)} :rows="${binding.rowsExpr}" :loading="${binding.loading}" :error="${binding.error}" :max-rows="${Number(cfg.maxRows) || 5}"${previewClick(widget)} />`;
 
     case 'listPaged':
       if (hasEndpoint) {
         const perPage = Number(cfg.perPage) || 10;
-        const columnsAttr = (Array.isArray(cfg.columns) && cfg.columns.length)
-          ? `:columns='${JSON.stringify(cfg.columns).replace(/'/g, "\\'")}'`
-          : '';
-        return `<ListPagedWidget title=${attr(title)} :endpoint="${endpointVar}" ${resultKeyAttr} :per-page="${perPage}" ${columnsAttr} ${widgetIdAttr}${previewClick(widget)} />`;
+        return `<ListPagedWidget title=${attr(title)} :endpoint="${endpointVar}" ${columnsAttr} ${resultKeyAttr} :per-page="${perPage}" ${widgetIdAttr}${previewClick(widget)} />`;
       }
       return `<ListPagedWidget title=${attr(title)} :endpoint="null" :per-page="${Number(cfg.perPage) || 10}" />`;
 

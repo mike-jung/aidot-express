@@ -28,7 +28,7 @@ import api, {
   errorMessage,
   isCanceled,
   requestPath,
-  resultValue,${hasRealtime ? '\n  apiUrl,' : ''}
+  resultValue,${hasRealtime ? '\n  apiUrl, getAccessToken, watchChanges,' : ''}
 } from '@/api/axios';
 
 // 서버 주소와 인증 처리는 공통 Axios 클라이언트에서 담당한다.
@@ -238,7 +238,9 @@ ${hasRealtime ? `
     }
 
     try {
-      eventSource = new EventSource(apiUrl(${JSON.stringify(streamPath)}), {
+      eventSource = getAccessToken()
+        ? watchChanges(apiUrl(${JSON.stringify(streamPath)}), getAccessToken)
+        : new EventSource(apiUrl(${JSON.stringify(streamPath)}), {
         withCredentials: true,
       });
 

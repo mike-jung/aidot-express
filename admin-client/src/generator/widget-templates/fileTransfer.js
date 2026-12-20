@@ -1,5 +1,14 @@
 import { escapeAttr } from '../screens/helpers.js';
 
+
+const managedRoute = /^\/api\/([a-z][a-z0-9]*(?:_[a-z0-9]+)*)\/files$/;
+const reservedRoute = /^(?:admin|aidot|auth|oauth|internal|system|config|health|metrics|workspace|api|mci|eai|uploads?|events|users?|security|secure|session|backup|license|lab|sse|ai_studio|constructor|prototype)(?:_|$)/;
+export function validTransferApi(value) {
+  if (value === '/api/note-files' || value === '/api/uploads') return true;
+  const table = typeof value === 'string' && value.length <= 59 && managedRoute.exec(value)?.[1];
+  return !!table && table.length <= 48 && !reservedRoute.test(table);
+}
+
 export const hasFileTransfer = project => (project?.screens || []).some(screen =>
   screen?.rows?.some(row=>row?.widgets?.some(widget=>widget?.kind==='fileTransfer')));
 
@@ -34,19 +43,30 @@ function transferSourceFor(lang) {
   // Quotes in a translation must remain data in the generated JavaScript.
   const tr = (ko, en) => JSON.stringify(english(lang) ? en : ko);
   return String.raw`
-const IMAGE_PATH = /^\/uploads\/images\/[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.(?:jpg|png|webp)$/;
+const MANAGED_ROUTE = ${managedRoute};
+const RESERVED_ROUTE = ${reservedRoute};
+const IMAGE_NAME = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.(?:jpg|png|webp)$/;
 const MAX_BYTES = 5 * 1024 * 1024;
 const types = ['image/jpeg', 'image/png', 'image/webp'];
 
-function imageUrl(value, origin) {
-  const input=String(value || '').trim();
-  const path=input.startsWith(origin+'/') ? input.slice(origin.length) : input;
-  if (!IMAGE_PATH.test(path)) throw Error(${tr('이 서버의 /uploads/images/ 이미지 주소를 입력하세요.', 'Enter an image URL under /uploads/images/ on this server.')});
-  return path;
-}
-
 function transferPanel(root, config, endpoint, session, canLogin) {
-  const api = config.api === '/api/uploads' ? '/api/uploads' : '/api/note-files';
+  const api = config.api ?? '/api/note-files';
+  const table = typeof api==='string' && api.length<=59 && MANAGED_ROUTE.exec(api)?.[1];
+  const managed = !!table && table.length<=48 && !RESERVED_ROUTE.test(table);
+  if (!managed && api !== '/api/note-files' && api !== '/api/uploads') {
+    root.textContent=${tr('파일 전송 API 경로를 확인합니다. 예시 /api/product/files', 'Check the file transfer API path, for example /api/product/files.')};
+    return ()=>root.replaceChildren();
+  }
+  const folder = managed ? api+'/' : '/uploads/images/';
+  function validImage(path){
+    return typeof path==='string' && path.startsWith(folder) && IMAGE_NAME.test(path.slice(folder.length));
+  }
+  function imageUrl(value, origin){
+    const input=String(value || '').trim();
+    const path=input.startsWith(origin+'/') ? input.slice(origin.length) : input;
+    if(!validImage(path)) throw Error(${tr('이 서버의 ', 'Enter an image URL under ')}+folder+${tr(' 이미지 주소를 입력합니다.', ' on this server.')});
+    return path;
+  }
   const url = path => new URL(endpoint(path), document.baseURI);
   const base = url(api);
   const local = ['127.0.0.1','localhost','[::1]'].includes(base.hostname);
@@ -117,7 +137,10 @@ function transferPanel(root, config, endpoint, session, canLogin) {
   authState();
   const choose=field(panel,config.chooseLabel || ${tr('이미지 선택', 'Choose an image')},'file');
   choose.accept=types.join(',');
-  const hint=node(panel,'small',${tr('PNG · JPEG · WebP 한 장, 최대 ', 'One PNG, JPEG or WebP image, up to ')}+maxMB+${tr(' MB. 공개 주소로 저장되므로 개인정보가 없는 이미지만 선택하세요.', ' MB. The image URL will be public. Choose a file with no personal information.')},'text-body-secondary');
+  const privacy=managed
+    ? ${tr(' MB. 목록, 미리보기와 내려받기에는 관리자 인증이 필요합니다.', ' MB. The list, preview and download all require administrator access.')}
+    : ${tr(' MB. 공개 주소로 저장되므로 개인정보가 없는 이미지만 선택합니다.', ' MB. The image URL will be public. Choose a file with no personal information.')};
+  const hint=node(panel,'small',${tr('PNG · JPEG · WebP 한 장, 최대 ', 'One PNG, JPEG or WebP image, up to ')}+maxMB+privacy,'text-body-secondary');
   hint.id='image-hint-'+Math.random().toString(36).slice(2);
   choose.setAttribute('aria-describedby',hint.id);
   const pics=node(panel,'div','','d-grid gap-2');
@@ -134,7 +157,7 @@ function transferPanel(root, config, endpoint, session, canLogin) {
   status.setAttribute('aria-atomic','true');
   const row=node(panel,'div','','d-flex flex-wrap align-items-end gap-2');
   const location=field(row,${tr('이미지 주소', 'Image URL')});
-  location.placeholder='/uploads/images/…';
+  location.placeholder=folder+'…';
   location.autocomplete='off';
   const view=button(row,${tr('주소로 조회', 'View by URL')},()=>run(signal=>retrieve(location.value,signal)));
   const download=node(row,'a',${tr('내려받기', 'Download')},'btn btn-sm btn-success');
@@ -219,20 +242,25 @@ function transferPanel(root, config, endpoint, session, canLogin) {
       if(!stopped)busy(false);
     }
   }
-  async function request(path, signal, body, sign=false){
+  async function request(path,signal,body,sign=false,binary=false){
     const authToken=session()||token;
     if(!authToken && !sign) {
       authState();
       throw Error(${tr('관리자 권한이 있는 업무 계정으로 먼저 로그인하세요.', 'Sign in with an application account that has the admin role.')});
     }
+    const target=url(path);
+    if(target.origin!==base.origin || target.username || target.password || target.hash ||
+       (binary && (!managed || !validImage(path))))throw Error(${tr('파일 서버 주소를 확인합니다.', 'Check the file server address.')});
     const headers=sign ? {'Content-Type':'application/json'} : {Authorization:'Bearer '+authToken};
-    const response=await fetch(url(path),{method:body?'POST':'GET',headers,body,signal,redirect:'error',credentials:'omit',cache:'no-store'});
-    if(response.status===401){token='';authState();throw Error(sign?${tr('로그인 정보를 확인하세요.', 'Check your username and password.')}:${tr('로그인을 다시 확인하세요.', 'Sign in again.')});}
+    const response=await fetch(target,{method:body?'POST':'GET',headers,body,signal,redirect:'error',credentials:'omit',cache:'no-store'});
+    if(response.status===401){token='';resetPrivate();authState();throw Error(sign?${tr('로그인 정보를 확인하세요.', 'Check your username and password.')}:${tr('로그인을 다시 확인하세요.', 'Sign in again.')});}
     if(response.status===403)throw Error(sign?${tr('로그인하려면 이 앱과 API를 같은 HTTPS 주소에서 여세요.', 'To sign in, serve the app and API from the same HTTPS origin.')}:${tr('관리자 권한과 서버의 허용 출처를 확인하세요.', 'Check your admin role and the allowed origins on the server.')});
+    if(response.status===404 && managed)throw Error(${tr('등록한 파일 전송 주소와 파일 이름을 확인합니다.', 'Check the registered file API path and file name.')});
     if(response.status===404)throw Error(${tr('API 경로를 확인하세요. NoteFileController 또는 내장 업로드 API가 필요합니다.', 'Check the API path. Enable NoteFileController or the built-in upload API.')});
     if(response.status===413)throw Error(${tr('서버의 허용 용량을 초과했습니다.', 'The file exceeds the server size limit.')});
     if(response.status===415)throw Error(${tr('이미지 형식과 파일 내용을 확인하세요.', 'Check the image format and file contents.')});
     if(!response.ok)throw Error(${tr('요청 실패 (HTTP ', 'Request failed (HTTP ')}+response.status+')');
+    if(binary)return response;
     const value=await response.json();
     return value?.data?.data ?? value?.data ?? value;
   }
@@ -256,8 +284,9 @@ function transferPanel(root, config, endpoint, session, canLogin) {
     clearServer();
     location.value=path;
     message(${tr('서버에서 이미지 확인 중…', 'Checking the image on the server…')});
-    // Only a public image path on the same API server is allowed. Never forward credentials.
-    const response=await fetch(new URL(path,base.origin),{signal,redirect:'error',credentials:'omit',cache:'no-store'});
+    // Authenticate only the validated path under this specific private file API.
+    // Public images never receive credentials.
+    const response=managed ? await request(path,signal,undefined,false,true) : await fetch(new URL(path,base.origin),{signal,redirect:'error',credentials:'omit',cache:'no-store'});
     const mime=response.headers.get('content-type')?.split(';')[0];
     if(!response.ok || !types.includes(mime) || +response.headers.get('content-length')>MAX_BYTES)
       throw Error(${tr('서버 이미지 경로와 파일 형식을 확인하세요.', 'Check the server image path and file type.')});
@@ -302,7 +331,7 @@ function transferPanel(root, config, endpoint, session, canLogin) {
     message(${tr('서버 목록 조회 중…', 'Loading the server list…')});
     const rows=await request(api+'/?profile=image',signal);
     if(!Array.isArray(rows))throw Error(${tr('서버 목록 응답을 확인하세요.', 'Check the server list response.')});
-    const images=rows.filter(row=>IMAGE_PATH.test(row?.url) && row.size>0 && row.size<=MAX_BYTES);
+    const images=rows.filter(row=>validImage(row?.url) && (!managed || row.url===folder+row.fileName) && Number.isSafeInteger(row.size) && row.size>0 && row.size<=MAX_BYTES);
     for(const row of images){
       const el=button(items,'',()=>run(task=>retrieve(row.url,task)));
       el.className='list-group-item list-group-item-action small text-break';
@@ -324,10 +353,13 @@ function transferPanel(root, config, endpoint, session, canLogin) {
 }
 
 export const transferSource = transferSourceFor('ko');
-export const transferModuleFor = lang => `import { apiUrl, getAccessToken } from '@/api/axios';
+export const transferModuleFor = lang => `import { apiUrl, getAccessToken, onAccessTokenChange } from '@/api/axios';
 ${transferSourceFor(lang)}
 export function attachImageTransfer(root,config){
-  return transferPanel(root, config, apiUrl, getAccessToken, true);
+  const attach=()=>transferPanel(root,config,apiUrl,getAccessToken,true);
+  let dispose=attach();
+  const unsubscribe=onAccessTokenChange(()=>{ dispose(); dispose=attach(); });
+  return ()=>{ unsubscribe(); dispose(); };
 }
 `;
 
@@ -376,8 +408,29 @@ export const transferProxy=project=>hasFileTransfer(project)
 export function transferHelp(project, lang) {
   if (!hasFileTransfer(project)) return '';
   const en = english(lang);
+  const privateApis = [...new Set((project.screens || []).flatMap(screen => (screen.rows || []).flatMap(row =>
+    (row.widgets || []).filter(w => w.kind === 'fileTransfer' && validTransferApi(w.config?.api) &&
+      managedRoute.test(w.config.api)).map(w => w.config.api))))];
+  const endpoints=privateApis.join(', ');
+  const safety = !privateApis.length ? '' : en ? `
+## Private image API
+
+The following paths require administrator access for uploads, lists and downloads: ${endpoints}.
+Sign in using an application account with the admin role. Upload one PNG, JPEG or WebP image within the widget limit.
+Compare the server preview to the selected image. Download the verified image using the widget.
+The image address alone does not grant access. The public image examples below use different endpoints.
+` : `
+## 비공개 이미지 전송
+
+업로드, 목록, 내려받기에 관리자 인증이 필요한 주소는 ${endpoints}입니다.
+관리자 역할의 업무 계정으로 로그인하고 설정한 용량 안에서 PNG, JPEG, WebP 중 한 장을 올립니다.
+서버 미리보기와 원본이 일치하는지 확인한 다음 위젯에서 내려받습니다.
+주소만으로는 이미지를 열 수 없습니다. 아래 공개 이미지 예시는 다른 주소를 사용합니다.
+`;
   const instructions = en ? `
 ## File transfer
+
+### Public image examples (/api/note-files, /api/uploads)
 
 Use only test images that are safe to share. Image URLs are public.
 
@@ -395,6 +448,8 @@ from a separate development port. On a Windows test server, use a new directory
 to serve the app and API from the same HTTPS origin.
 ` : `
 ## 파일 전송
+
+### 공개 이미지 실습 (/api/note-files, /api/uploads)
 
 내부 시험용 이미지만 사용하세요. 이미지 주소는 공개됩니다.
 
@@ -438,5 +493,5 @@ Route only app pages to index.html. Keep the original admin console files intact
 운영 배포는 같은 HTTPS 주소의 /api/와 /uploads/images/를 Aidot Express로 전달하고,
 앱 화면 경로만 index.html로 연결합니다. 관리자 콘솔의 원래 파일은 교체하지 마세요.
 `;
-  return instructions + script + after;
+  return safety + instructions + script + after;
 }

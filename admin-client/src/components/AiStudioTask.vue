@@ -48,6 +48,9 @@ function changeLabel(change) {
       <h3>{{task.title}}</h3>
     </div>
     <p v-if="task.message">{{task.message}}</p>
+    <details v-if="task.operations?.length || task.files?.length || task.table || task.routes?.length || task.diffs?.length"
+             :open="task.status==='ready' || inspection">
+      <summary>{{t('aiStudio.actions')}}</summary>
     <dl>
       <template v-if="task.table">
         <dt>{{t('aiStudio.table')}}</dt>
@@ -93,6 +96,12 @@ function changeLabel(change) {
         <dd><i class="bi bi-check2-circle"></i> {{t('aiStudio.rowCount', {count:task.verification.rows})}}</dd>
       </template>
     </dl>
+    <div v-for="(diff,k) in task.diffs" :key="k" class="diff">
+      <code>{{diff.path}}{{diff.startLine?' · L'+diff.startLine:''}}</code>
+      <div><small>− {{t('aiStudio.before')}}</small><pre>{{diff.before}}</pre></div>
+      <div><small>+ {{t('aiStudio.after')}}</small><pre>{{diff.after}}</pre></div>
+    </div>
+    </details>
     <details v-if="task.requestExample" :open="testing && current">
       <summary>{{testing ? t('aiStudio.requestBody') : t('aiStudio.requestExample')}}</summary>
       <pre>{{JSON.stringify(task.requestExample, null, 2)}}</pre>
@@ -174,4 +183,9 @@ button:disabled {opacity:.5}
   dt:not(:first-child) {margin-top:6px}
   footer span {flex-basis:100%}
 }
+.diff {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:8px;margin:6px 0}
+.diff code {grid-column:1/-1;overflow-wrap:anywhere}
+.diff div {min-width:0;padding:8px;background:var(--bs-danger-bg-subtle);border-radius:6px}
+.diff div:last-child {background:var(--bs-success-bg-subtle)}
+.diff pre {white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2;background:none;color:inherit;margin:3px 0}
 </style>

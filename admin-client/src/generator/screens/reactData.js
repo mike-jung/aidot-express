@@ -1,7 +1,7 @@
 /** 한 화면 안에서 요청, 페이지, 실시간 구독과 저장 상태를 공유한다. */
 export const reactData = String.raw`import { useEffect, useRef, useState } from 'react';
 import { generatePath, useNavigate, useParams } from 'react-router';
-import api, { apiUrl, requestPath, unwrapResponse, resultValue, errorMessage, isCanceled } from '@/api/axios';
+import api, { apiUrl, watchChanges, getAccessToken, requestPath, unwrapResponse, resultValue, errorMessage, isCanceled } from '@/api/axios';
 import { routes, t } from '@/project';
 import { screenValues } from './expressions';
 
@@ -103,10 +103,16 @@ export function useScreen(plan) {
       read(key, initial);
       if (!slot.streamPath) continue;
       try {
-        const stream = new EventSource(apiUrl(safePath(slot.streamPath)), { withCredentials: true });
+        const url = apiUrl(safePath(slot.streamPath));
+        const stream = getAccessToken() ? watchChanges(url, getAccessToken) : new EventSource(url, { withCredentials: true });
         let timer;
-        stream.onopen = () => update(key, { connected: true });
-        stream.onerror = () => update(key, { connected: false });
+        let wasOffline = false;
+        stream.onopen = () => {
+          update(key, { connected: true });
+          if (wasOffline) refresh(key);
+          wasOffline = false;
+        };
+        stream.onerror = () => { wasOffline = true; update(key, { connected: false }); };
         stream.addEventListener('change', () => {
           timer ??= setTimeout(() => { timer = null; refresh(key); }, 250);
         });

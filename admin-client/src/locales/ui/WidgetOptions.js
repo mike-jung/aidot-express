@@ -22,5 +22,6 @@ export default {
   msgRowsShown: ['표시할 행 수', 'Rows shown'],
   msgPageSize: ['페이지당 항목 수', 'Page size'],
   msgPlaceholder: ['검색창 안내', 'Placeholder'],
-  msgUseNoteFileControllerOrTheBuiltInApiUploads: ['/api/note-files는 실습용 NoteFileController를 사용합니다. 내장 API는 /api/uploads입니다. 관리자 권한으로 로그인하세요. 공개할 수 있는 이미지만 업로드하세요.', 'Use NoteFileController or the built-in /api/uploads. Sign in as an administrator. Use only public images.'],
+  msgInvalidFileApi: ['등록한 /api/테이블명/files 또는 /api/note-files, /api/uploads 중 하나를 입력합니다.', 'Enter a registered /api/table/files path, /api/note-files or /api/uploads.'],
+  msgUseNoteFileControllerOrTheBuiltInApiUploads: ['비공개 이미지는 등록한 업무 주소를 입력합니다. 예를 들어 /api/product/files는 업로드와 내려받기에 모두 관리자 인증이 필요합니다. /api/note-files와 /api/uploads는 이미지가 공개됩니다.', 'For private images, enter a registered API path such as /api/product/files. Uploads and downloads require administrator access. Images from /api/note-files and /api/uploads are public.'],
 };
