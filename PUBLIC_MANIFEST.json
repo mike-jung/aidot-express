@@ -24,7 +24,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "d844a1b95971bd1e9e12a9f98fa2260f317c2cea8cbea3f56284c854b3d3ce2b"
+      "sha256": "0352ca2ec7523d883e0e681dd99c5f89395f710cb7d50558221cd349078df70a"
     },
     {
       "path": "admin-client/.gitignore",
@@ -781,6 +781,10 @@
     {
       "path": "admin-client/vite.public.js",
       "sha256": "d775148a9d27b3da2ea0d46adf9742beac08ae3e857c32e0e0d0bc77d16e2d8b"
+    },
+    {
+      "path": "docs/AI_QUICKSTART.md",
+      "sha256": "7651b4cade891614233dc2eb6025947f2120cc0d92fcaf82a7a8035e259d08b4"
     },
     {
       "path": "docs/ARCHITECTURE.md",
@@ -2964,7 +2968,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "d6d16216229c96dcdc0a3abe233fdf6d61af682ae4cd9ac81a07b11f8f675c76"
+      "sha256": "0ffc346d4343f37f665a1f094747d88399e63e0cfd24dc28b660a9f42f0cfe19"
     },
     {
       "path": "admin-client/package.json",
