@@ -18,6 +18,7 @@ import dotenv from 'dotenv';
 import path from 'node:path';
 import fs from 'node:fs';
 import { isIP } from 'node:net';
+import { compileAccountSources } from '../core/accountSources.js';
 import { fileURLToPath } from 'node:url';
 import { normalizeCorsOrigins } from '../core/corsConfig.js';
 import { enterpriseEnabled } from '../core/license/license.js';
@@ -530,6 +531,9 @@ function prune(obj) {
 }
 
 const config = deepMerge(deepMerge(defaultConfig, envConfig), prune(dotenvOverrides));
+// Validate only after the complete .env chain is loaded. Keep account rules
+// out of configuration snapshots, diagnostics and API responses.
+export const accountSources = compileAccountSources(process.env.AUTH_ACCOUNT_IP_RANGES);
 config.env = env;
 config.server.tls = transport.tlsFromEnv(process.env, config.server.tls);
 // A worker restart must not switch only one of the two listener protocols.

@@ -14,7 +14,7 @@ Ask AI Studio to build a product API. Inspect the generated service and SQL, sen
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Node](https://img.shields.io/badge/node-24.24.0%20LTS-brightgreen)
-![Version](https://img.shields.io/badge/version-1.56.0-orange)
+![Version](https://img.shields.io/badge/version-1.57.0-orange)
 
 </div>
 
@@ -229,9 +229,9 @@ For account changes and HTTPS setup, describe the task first. Fill in protected 
 
 **Public** handles the shared development, troubleshooting, authentication and HTTPS questions. It identifies Enterprise-only requests before inspecting their targets or calling a model. **Enterprise** labels its additional actions in the catalog. An administrator must also enable the corresponding tools. Select English in the console for English questions and answers. User-authored values retain their original spelling.
 
-In Enterprise, open **Security review** to check a draft. Preview the proposed links to current observations and approve the ones you want to add. The assistant leaves manual entries and review decisions intact. Check for missing answers and missing evidence separately. A MariaDB administrator can also collect aggregate observations. The downloadable comparison lists affected item IDs and issue counts. It does not contain the original answers or attachments.
+In Enterprise, open **Security review** to check a draft. Preview the proposed links to current observations and approve the ones you want to add. The assistant leaves manual entries and review decisions intact. Check for missing answers and missing evidence separately. Preview a review file before merging answers and redacted JPEGs into pending items. Choose a purpose before downloading the draft or submission ZIP. The server records the purpose first and stops the download if the record cannot be saved. A MariaDB administrator can also collect aggregate observations. The downloadable comparison lists affected item IDs and issue counts. It does not contain the original answers or attachments.
 
-On an HTTPS console with Enterprise operations enabled, ask **Show security review actions**. For example, **Set the failed login limit to 4 for security review M1.1.6** prepares a change if the current limit is higher. Check the scope and approve within two minutes. AI Studio checks both the saved and live values on that server. A setting change still needs a separate review of its effect and supporting evidence.
+On an HTTPS console with Enterprise operations enabled, ask **Show security review actions**. For example, **Set the failed login limit to 4 for security review M1.1.6** prepares a change if the current limit is higher. Check the scope and approve within two minutes. AI Studio checks both the saved and live values on that server. A setting change still needs a separate review of its effect and supporting evidence. Ask **Show last month access logs for security review** to compare denials, server errors and review downloads with a recorded purpose. The summary covers the previous full UTC month and only the records still available.
 
 Enterprise adds interface field mapping checks, replication diagnostics and reviewed recovery. A workspace ZIP contains project files. A separate table backup can recover missing rows in supported standalone MariaDB tables. Keep an independent database backup for disaster recovery.
 

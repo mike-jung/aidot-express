@@ -18,12 +18,12 @@ VALUES (:name, :username, :email, :password_hash, :role);
 
 -- @name: incrementFailedAttempts
 UPDATE admin_users
-   SET failed_attempts = failed_attempts + 1,
-       locked_until = CASE
+   SET locked_until = CASE
          WHEN failed_attempts + 1 >= :max_attempts
          THEN DATE_ADD(NOW(), INTERVAL :lock_minutes MINUTE)
          ELSE locked_until
-       END
+       END,
+       failed_attempts = failed_attempts + 1
  WHERE id = :id;
 
 -- @name: resetFailedAttempts

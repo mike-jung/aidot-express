@@ -34,7 +34,7 @@ function getAccessLog() {
     return container.has('AccessLogService') ? container.resolve('AccessLogService') : null;
   } catch { return null; }
 }
-import config from '../config/index.js';
+import config, { accountSources } from '../config/index.js';
 
 // OWASP 2026 Argon2id 최소 파라미터
 const ARGON2_OPTS = {
@@ -124,7 +124,7 @@ export default class AuthService {
         code: 'DB_CONNECTION_ERROR',
       });
     }
-    const user = rows[0];
+    const user = rows[0] && accountSources.allows('user',rows[0].id) ? rows[0] : undefined;
 
     // 잠긴 계정: 비밀번호 정답 여부와 무관하게 동일한 423 응답 (정답 여부가 새지 않도록 검증 자체를 생략)
     if (user?.locked_until && new Date(user.locked_until) > new Date()) {
@@ -194,7 +194,7 @@ export default class AuthService {
     ).rows;
     const rt = rows[0];
 
-    if (!rt) {
+    if (!rt || !accountSources.allows('user',rt.user_id)) {
       this.log.warn('unknown refresh token used');
       throw Object.assign(new Error('Invalid refresh token'), { status: 401 });
     }

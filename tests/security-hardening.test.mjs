@@ -89,7 +89,9 @@ test('timeouts preserve streaming and malformed body limits fail startup', () =>
 test('encoded credentials and SSE tickets are removed from logged URLs', () => {
   const output = redactUrl('/events?%74icket=secret-one&access_token=secret-two&password=secret-three&q=normal');
   assert.doesNotMatch(output, /secret-(one|two|three)/);
-  assert.match(output, /q=normal/);
+  assert.equal(output, '/events');
+  assert.equal(redactUrl('/api/product?memo=project&name=Test&page=4&pageSize=20&phone=999'), '/api/product?page=4&pageSize=20');
+  assert.equal(redactUrl('/api/product?page=4&%70age=5&offset=private&limit=123456789'), '/api/product');
 });
 
 test('IPC checks window identity, main frame, scheme, host and exact port', () => {
@@ -251,5 +253,13 @@ test('Electron attaches only to an explicitly selected valid service port', asyn
   assert.equal(parseAttachPort('17991'), 17991);
   for (const value of ['0', '-1', '65536', '7901\n', '7901junk', '1e3', 'https://localhost']) {
     assert.throws(() => parseAttachPort(value), /explicit valid port/);
+  }
+});
+
+test('standard account SQL evaluates the lock threshold before changing the counter', async()=>{
+  const {readFileSync}=await import('node:fs');
+  for(const name of ['src/database/sql/auth.sql','lib/admin/database/sql/admin_auth.sql']){
+    const block=readFileSync(new URL('../'+name,import.meta.url),'utf8').split('-- @name: incrementFailedAttempts')[1].split(';')[0];
+    assert.match(block,/SET\s+locked_until\s*=\s*CASE\s+WHEN failed_attempts \+ 1 >= :max_attempts[\s\S]*END,\s*failed_attempts = failed_attempts \+ 1\s+WHERE id = :id/);
   }
 });

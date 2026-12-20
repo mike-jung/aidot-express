@@ -19,7 +19,7 @@ import {
   safeEqualHex,
 } from '../core/tokens.js';
 import db from '../database/db.js';
-import config from '../config/index.js';
+import config, { accountSources } from '../config/index.js';
 import crypto from 'node:crypto';
 import type { SqlFile } from '../core/sqlLoader.js';
 
@@ -87,7 +87,7 @@ export default class AuthService2 {
         username: input.username,
       })
     ).rows as any[];
-    const user = rows[0];
+    const user = rows[0] && accountSources.allows('user',rows[0].id) ? rows[0] : undefined;
 
     const hashToCheck = user?.password_hash ?? DUMMY_HASH;
     let passwordOk = false;
@@ -135,7 +135,7 @@ export default class AuthService2 {
     ).rows as any[];
     const rt = rows[0];
 
-    if (!rt) {
+    if (!rt || !accountSources.allows('user',rt.user_id)) {
       this.log.warn('알려지지 않은 refresh token 사용 시도');
       throw Object.assign(new Error('Invalid refresh token'), { status: 401 });
     }

@@ -23,7 +23,7 @@ import db from './database/db.js';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import logger from './util/logger.js';
-import config, { activeTransport } from './config/index.js';
+import config, { activeTransport, accountSources } from './config/index.js';
 import transport from './core/transport.cjs';
 
 let controlDbReady = null;
@@ -68,6 +68,7 @@ export function createControlApp(sup) {
   app.disable('x-powered-by');
   app.set('trust proxy', config.server.trustProxy ?? false);
   app.use(requireHttps(config));
+  if (accountSources.enabled) app.use(accountSources.middleware);
   app.use(helmet({ contentSecurityPolicy: false }));
   app.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   app.use(originPolicy(config, { additionalOrigins: transport.certificateHosts(activeTransport).map(host => new URL(transport.urlFor(activeTransport.protocol, host, config.server.port)).origin) }));
