@@ -2,11 +2,15 @@
 
 # aidot-express
 
-**A lightweight Node.js web server with built-in AI and a Spring-like architecture.**
+**A lightweight Node.js web server with built-in AI.**
 
-Describe a feature in AI Studio. Create a database table, generate a controller and service, test the running API and open a working Vue or React screen in the same console.
+Build Spring-like modules, reload a controller and test the live API without restarting the server.
 
-Write JavaScript or TypeScript directly whenever you want. AI Studio works with the same project files and screen designer.
+AI Studio supports a range of compatible Ollama models. If your PC or server has no GPU, Gemma 4 E2B is a lightweight option for CPU-only inference.
+
+Ask AI Studio to build a product API. Inspect the generated service and SQL, send a live request and preview the result in Vue 3 or React. Keep editing the same files in your own editor. Open [Available actions](#find-an-action-and-check-the-result) to explore diagnostics and API test scenarios for your current permissions.
+
+[Try AI Studio](#ai-studio) · [Run on CPU](#run-gemma-4-without-a-dedicated-gpu) · [Compare with Spring Boot](#a-familiar-starting-point-for-spring-developers) · [Run the demo](docs/AI_QUICKSTART.md) · [Coding agent guide](docs/AI_QUICKSTART.md#use-a-coding-agent)
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Node](https://img.shields.io/badge/node-24.24.0%20LTS-brightgreen)
@@ -24,16 +28,18 @@ If you have moved from Spring Boot to Node.js, you may have asked **“Where is 
 
 ### A familiar starting point for Spring developers
 
-A Spring developer can follow the request from a controller to a service and on to a named SQL query. Keep that module structure and use the same separation of responsibilities on Node.js. Your first task can be adding an endpoint, with the project layout already familiar.
+If you have built a Spring Boot application, you already know where to start. Put the HTTP mapping in a controller, the business rules in an injected service and the database query in a named SQL file. That familiar division of work makes it easier to write your first module in JavaScript or TypeScript.
 
-| What matters | Spring Boot | aidot-express |
+| Development task | Spring Boot | aidot-express |
 |---|---|---|
-| Runtime | JVM or a native executable | Node.js and Express, with no JVM dependency |
-| Web modules | Annotated controllers, injected services, repositories | Decorated controllers, injected services, named SQL files |
-| Feedback while developing | Typically a build and restart or a development reload | Reload a supported workspace change and call the live route from the console |
-| AI workflow | Depends on the tools your team integrates | Built-in AI Studio uses Ollama and the server's own tools |
+| Run a web module | A JVM application or a native executable | A lightweight Node.js and Express server with asynchronous network and database I/O |
+| Organize an endpoint | Annotated controller, injected service and a repository or other data access layer | Spring-like decorators, injected services and named SQL queries in separate files |
+| Try a change | DevTools can restart the application when compiled classes change | Reload a supported controller or service in the running process and test the route immediately in the console |
+| Work with a local model | Spring AI offers model integrations for applications | The server includes AI Studio for creating, testing and tracing APIs. Ollama runs the model separately. |
 
-The lightweight runtime and in-process reloads are designed for fast iteration. Network and database calls use asynchronous I/O. Measure throughput, latency and memory on your own workload before choosing a runtime for production.
+**A fast edit–test cycle.** Change a product query, repeat the request and follow its trace to the exact SQL statement. Supported edits keep the server running. The trace shows where the time went so you can evaluate performance on your own workload.
+
+**See the SQL first.** [Preview a generated query](docs/AI_QUICKSTART.md#1-preview-the-generated-sql) with Node.js before installing dependencies, starting the server or loading a model.
 
 | Familiar Spring concept | In aidot-express | Where to look |
 |---|---|---|
@@ -214,7 +220,13 @@ The server validates proposed parameters, checks permissions again when applying
 
 ### Run Gemma 4 without a dedicated GPU
 
-The AI workspace, planner and tool execution are built into aidot-express. [Ollama](https://ollama.com/) runs the model separately. You can use the lightweight [Gemma 4 E2B](https://ollama.com/library/gemma4:e2b) on a CPU with sufficient system memory. Install Ollama on the server and run the following commands.
+**Choose a model for your hardware.** The workspace, task planner and tools are built into aidot-express. Install [Ollama](https://ollama.com/) separately and select a compatible local model in AI Studio. For tasks that use tools, choose a model that supports tool calling.
+
+If your PC or server has no GPU, [Gemma 4 E2B](https://ollama.com/library/gemma4:e2b) is a lightweight option. With enough system memory, it can run entirely on the CPU. The steps below use it as an example.
+
+For example, ask AI Studio to create a product table and an Express API, insert a record, read it back and preview the list. You can inspect the generated controller, service and SQL at each step.
+
+Run these commands on the machine hosting Ollama.
 
 ```sh
 ollama pull gemma4:e2b
@@ -222,7 +234,11 @@ ollama run gemma4:e2b "Reply with OK"
 ollama ps
 ```
 
-Select `gemma4:e2b` in AI Studio. Check the [PROCESSOR column](https://docs.ollama.com/faq) to see where the model runs. A CPU-only test on a Ryzen AI 9 HX 370 with GPU access disabled reported `100% CPU`, 0 bytes of GPU memory and a model allocation of about 6.8 GB with a 4,096-token context. Allow extra memory for the OS, server, database and other programs. The trial created a table and API, returned HTTP 201 for an insert and HTTP 200 for a read, and previewed the saved screen. The four model calls took 9.93, 2.53, 2.26 and 2.35 seconds in that run. These are model timings, not HTTP server throughput.
+Select `gemma4:e2b` in AI Studio. Check the [PROCESSOR column](https://docs.ollama.com/faq) while the model is loaded. `100% CPU` means the model is entirely in system memory.
+
+**One CPU-only run.** With GPU access disabled on a Ryzen AI 9 HX 370, the project recorded zero GPU memory use and about 6.8 GB of model memory at a 4,096-token context. The run created the table and API, returned HTTP 201 on insert and HTTP 200 on read, and opened the screen preview.
+
+Allow additional RAM for the OS, web server, database and other applications. Model response time depends on the CPU, context and workload. In that run, the four model calls took 9.93, 2.53, 2.26 and 2.35 seconds. The HTTP server and model have separate performance characteristics.
 
 ### Enterprise operations
 
