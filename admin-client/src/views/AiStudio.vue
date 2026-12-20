@@ -7,17 +7,21 @@ import {useI18n} from '../composables/useI18n';
 import http, {getAccessToken, refreshSession, getSessionVersion} from '../api/http';
 import ConsoleGlyph from '../components/ConsoleGlyph.vue';
 import AiStudioTask from '../components/AiStudioTask.vue';
+import AiStudioActions from '../components/AiStudioActions.vue';
 
 defineEmits(['settings']);
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const standby = ref(false);
 const flags = useUiFlagsStore(), auth = useAuthStore(), route = useRoute();
 const isAdmin = computed(() => auth.user?.role === 'admin');
 const query = ref(''), model = ref(''), thread = ref([]), pending = ref(false);
 const notice = ref(''), input = ref(), transcript = ref(), picker = ref(), attachment = ref(null);
 const available = ref([]), review = ref(false), imagePicker=ref();
+const actions = ref([]), catalog = ref();
 const isImage = f => !!f && /\.(?:png|jpe?g|webp)$/i.test(f.name);
 const tools = computed(() => isAdmin.value ? available.value.filter(tool =>
-  ['db','controller','api_test','screen_designer','screen_edit','source_edit','transfer','transfer_test','enterprise_ops','local_pc','remote_pc','deploy'].includes(tool) || (tool === 'eai_controller' && flags.enterpriseActive)) : []);
+  ['db','controller','api_test','screen_designer','screen_edit','source_edit','transfer','transfer_test','console'].includes(tool) ||
+  (flags.enterpriseActive && ['enterprise_ops','local_pc','remote_pc','deploy','eai_controller'].includes(tool))) : []);
 const canAttach = computed(() => tools.value.includes('eai_controller'));
 const canUpload = computed(() => tools.value.includes('transfer_test'));
 const hasDraft = computed(() => !!(query.value.trim() || attachment.value));
@@ -44,7 +48,7 @@ const screenExample = computed(() => ({
 }));
 const nextRequest = computed(() => {
   const task = lastTask.value;
-  if (task?.status !== 'done' || task.screen || task.tools?.some(k=>['transfer','transfer_test','source_edit','enterprise_ops','remote_pc','local_pc','deploy'].includes(k))) return null;
+  if (task?.status !== 'done' || task.screen || task.tools?.some(k=>['console','transfer','transfer_test','source_edit','enterprise_ops','remote_pc','local_pc','deploy'].includes(k))) return null;
   if (task.apiResult?.method === 'GET' && task.apiResult.statusCode === 200 && tools.value.includes('screen_designer')) {
     return t('aiStudio.showListPrompt');
   }
@@ -56,6 +60,8 @@ const nextRequest = computed(() => {
   return null;
 });
 const prompts = computed(() => {
+  if(standby.value)return actions.value.map(item=>({icon:'bi-heart-pulse',
+    label:locale.value==='en'?item.exampleEn:item.label,text:locale.value==='en'?item.exampleEn:item.example}));
   const examples = [];
   if (tools.value.includes('controller') && tools.value.includes('db')) {
     examples.push({
@@ -106,16 +112,31 @@ watch(() => [auth.user?.id, auth.user?.username, isAdmin.value], (user, before) 
 watch([() => flags.studioRevision, () => auth.user?.id, isAdmin], async (_, before, onCleanup) => {
   stop();
   const controller = new AbortController();
-  onCleanup(() => controller.abort());
+  let timer;
+  onCleanup(() => {clearTimeout(timer);controller.abort();});
   available.value = [];
-  try {
+  actions.value = [];
+  const refresh=async()=>{
     const result = (await http.get('/api/admin/ai-studio/status', {signal:controller.signal})).data.data;
     if (controller.signal.aborted) return;
+    standby.value = !!result.standby;
     model.value = result.model;
     review.value = !!result.confirmBeforeApply;
     available.value = result.enabled && Array.isArray(result.tools) ? result.tools : [];
-    notice.value = '';
+    actions.value = result.enabled && isAdmin.value && Array.isArray(result.actions) ? result.actions : [];
     if (!result.enabled) flags.aiAssistantEnabled = false;
+    if (result.clustered) schedule();
+  };
+  function schedule(){
+    if(controller.signal.aborted)return;
+    timer=setTimeout(()=>{
+      if(document.hidden||pending.value){schedule();return;}
+      refresh().catch(schedule);
+    },10000);
+  }
+  try {
+    await refresh();
+    notice.value = '';
   } catch {
     if (!controller.signal.aborted) notice.value = t('aiStudio.settingsError');
   } finally {
@@ -301,7 +322,10 @@ async function send(text=query.value.trim()) {
       throw Error(failure.message || t('aiStudio.requestError'));
     }
     await readReply(response, answer);
-    if (answer.task && thread.value.at(-1) === answer) context.value = answer.task;
+    if (answer.task && thread.value.at(-1) === answer) {
+      context.value = answer.task;
+      if (answer.task.status==='done' && answer.task.action==='settings.model') flags.studioRevision++;
+    }
   } catch (e) {
     if (thread.value.at(-1) !== answer) return;
     const reason = !signal.aborted ? e.message : task?.status === 'ready'
@@ -334,6 +358,10 @@ async function send(text=query.value.trim()) {
       </button>
       <span v-else>{{model}}</span>
       <div class="actions">
+        <button v-if="isAdmin && actions.length" type="button" class="available" :disabled="pending || !!attachment"
+          aria-haspopup="dialog" @click="catalog?.open()">
+          <i class="bi bi-grid" aria-hidden="true"></i>{{t('aiStudio.availableActions')}}
+        </button>
         <button v-if="tools.length" class="mode" @click="$emit('settings')" :title="t('aiStudio.confirmHelp')">
           <i :class="review?'bi bi-shield-check':'bi bi-lightning-charge'"></i>{{t(review?'aiStudio.confirmBeforeApply':'aiStudio.auto')}}
         </button>
@@ -345,13 +373,15 @@ async function send(text=query.value.trim()) {
         </button>
       </div>
     </header>
+    <AiStudioActions v-if="isAdmin && actions.length" ref="catalog" :actions="actions"
+      :disabled="pending || !!attachment" @choose="select"/>
     <div class="conversation" :class="{empty:!thread.length}">
       <div ref="transcript" class="messages" role="log" :aria-label="t('aiStudio.chatHistory')">
         <div v-if="!thread.length" class="welcome">
           <div class="spark"><ConsoleGlyph name="ai-studio"/></div>
           <h2>{{t('aiStudio.welcome')}}</h2>
           <p v-if="tools.length">
-            {{t(review?'aiStudio.welcomeActions':'aiStudio.autoHelp')}}
+            {{t(standby?'aiStudio.standbyOnly':review?'aiStudio.welcomeActions':'aiStudio.autoHelp')}}
           </p>
           <p v-else>
             {{t('aiStudio.welcomeChat')}}
@@ -372,6 +402,7 @@ async function send(text=query.value.trim()) {
             </details>
             <AiStudioTask v-if="m.task && isAdmin" :task="m.task"
               :current="!pending && currentTask===m.task" :has-draft="hasDraft"
+              @settings="$emit('settings',$event)"
               @apply="respondToTask(m.task,true)" @cancel="respondToTask(m.task,false)"/>
             <span v-else-if="pending && i===thread.length-1 && !m.content" class="thinking" role="status">
               <i class="spinner-border spinner-border-sm" aria-hidden="true"></i>
@@ -433,8 +464,11 @@ async function send(text=query.value.trim()) {
 header, .actions, .model, .renew, .thinking, .commands, .attach, .attachment, .suggestions, .suggestions button, .assistant strong {
   display:flex; align-items:center; gap:8px}
 header {padding:17px 22px; justify-content:space-between; flex-wrap:wrap}
+.actions {min-width:0;flex-wrap:wrap;justify-content:flex-end}
 button, .lab {font:inherit; border:0; background:none; color:inherit; font-size:14px; font-weight:600}
 button:disabled {opacity:.55}
+.available {color:var(--bs-primary-text-emphasis);background:var(--bs-primary-bg-subtle);padding:8px 11px;border-radius:11px}
+.available i {margin-right:6px}
 .model, .renew, .lab, .suggestions button, .attach {border-radius:11px; padding:8px 13px}
 .model {background:var(--bs-tertiary-bg); max-width:min(55vw,350px); overflow-wrap:anywhere}
 .model i:last-child {font-size:11px}
@@ -498,7 +532,7 @@ small {font-size:12px}
 @media(max-width:710px) {
   .studio {height:calc(100dvh - 110px)}
   .welcome, header {padding:12px}
-  .model, .renew, .lab, .suggestions button {font-size:12px; padding:7px 9px; gap:5px}
+  .model, .renew, .lab, .suggestions button, .available, .mode {font-size:12px; padding:7px 9px; gap:5px}
   .actions {gap:3px}
   .welcome p {font-size:14px}
   .empty .composer {padding-bottom:14px}

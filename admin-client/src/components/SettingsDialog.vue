@@ -246,7 +246,12 @@ function wsKindLabel(kind) {
 /* 열릴 때마다 초기 상태로 */
 watch(() => props.open, async (v) => {
   if (v) {
-    query.value = ''; tab.value = props.featureFocus && isAdmin.value ? (props.featureFocus==='license'?'license':'features') : 'account'; resetPwd();
+    query.value = '';
+    // Section links share the rail's visibility rules. Individual feature
+    // switches (including aiAssistantEnabled) still focus the feature editor.
+    const section = visibleSections.value.find(item => item.key === props.featureFocus);
+    tab.value = section?.key ?? (props.featureFocus && isAdmin.value ? 'features' : 'account');
+    resetPwd();
     lastFocused = document.activeElement;
     await loadWorkspace();
     await loadSchema();

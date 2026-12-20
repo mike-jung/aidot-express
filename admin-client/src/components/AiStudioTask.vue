@@ -1,5 +1,7 @@
 <script setup>
 import {computed} from 'vue';
+import {useRouter} from 'vue-router';
+import {useUiFlagsStore} from '../stores/uiFlags';
 import {useI18n} from '../composables/useI18n';
 import AiStudioOutput from './AiStudioOutput.vue';
 
@@ -8,8 +10,29 @@ const props = defineProps({
   current: Boolean,
   hasDraft: Boolean,
 });
-defineEmits(['apply', 'cancel']);
+defineEmits(['apply', 'cancel', 'settings']);
 const { t } = useI18n();
+const router=useRouter(), flags=useUiFlagsStore();
+// Never bind a caller-supplied href, name with parameters or query object.
+const pages=new Set(['home','ai-studio','dashboard','monitoring','controllers','services','sqls',
+  'api-tester','access-stats','logFiles','logs','trace','users','api-users','scenarios','openapi','screen-projects','security']);
+const enterprisePages={
+  'integration-assistant':'mciLabEnabled','mci-controller-new':'mciGeneratorEnabled',
+  'mci-templates':'mciGeneratorEnabled','mci-abbreviations':'mciGeneratorEnabled',
+  'ha':'haEnabled','backup':'backupEnabled','secure-columns':'secureColumnsEnabled',
+  'remote-support':'remoteSupportEnabled','security-review':'enterpriseActive',
+};
+const settingsTabs=new Set(['account','display','features','license','workspace','https','server']);
+const target=computed(()=>{
+  const {link,status}=props.task;
+  if(status!=='done'||!link||typeof link!=='object'||Object.keys(link).length!==1)return null;
+  if(settingsTabs.has(link.settings))return {settings:link.settings};
+  const name=link.route;
+  if(typeof name!=='string'||!router.hasRoute(name))return null;
+  if(pages.has(name)||(flags.enterpriseActive && Object.hasOwn(enterprisePages,name) && flags[enterprisePages[name]]))
+    return {name};
+  return null;
+});
 const state = computed(() => ({
   ready: props.current ? t('aiStudio.review') : t('aiStudio.prior'),
   needs_input: t('aiStudio.needsInput'),
@@ -48,6 +71,12 @@ function changeLabel(change) {
       <h3>{{task.title}}</h3>
     </div>
     <p v-if="task.message">{{task.message}}</p>
+    <button v-if="target?.settings" type="button" class="open-view" @click="$emit('settings',target.settings)">
+      <i class="bi bi-sliders"></i> {{t('aiStudio.actionSettings')}}
+    </button>
+    <RouterLink v-else-if="target?.name" class="open-view" :to="target" target="_blank" rel="noopener noreferrer">
+      {{t('aiStudio.actionView')}} <i class="bi bi-box-arrow-up-right"></i>
+    </RouterLink>
     <details v-if="task.operations?.length || task.files?.length || task.table || task.routes?.length || task.diffs?.length"
              :open="task.status==='ready' || inspection">
       <summary>{{t('aiStudio.actions')}}</summary>
@@ -139,6 +168,9 @@ function changeLabel(change) {
 <style scoped>
 .task {--accent:var(--bs-primary); margin-top:8px; line-height:1.6; font-size:14px; overflow-wrap:anywhere}
 .done {--accent:var(--bs-success-text-emphasis)}
+.open-view {display:inline-flex;align-items:center;gap:7px;margin-top:10px;padding:7px 12px;border:1px solid var(--bs-border-color);
+  border-radius:10px;background:var(--bs-primary-bg-subtle);color:var(--bs-primary-text-emphasis);font:inherit;font-weight:600;text-decoration:none}
+.open-view:hover {background:var(--bs-secondary-bg)}
 .cancelled {--accent:var(--bs-secondary-color)}
 .error {--accent:var(--bs-danger-text-emphasis)}
 .heading, footer, .fields, .path {display:flex; gap:8px; align-items:center}

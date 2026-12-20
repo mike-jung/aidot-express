@@ -10,7 +10,7 @@ Write JavaScript or TypeScript directly whenever you want. AI Studio works with 
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Node](https://img.shields.io/badge/node-24.24.0%20LTS-brightgreen)
-![Version](https://img.shields.io/badge/version-1.53.0-orange)
+![Version](https://img.shields.io/badge/version-1.54.0-orange)
 
 </div>
 
@@ -197,6 +197,20 @@ Use a development database. The earlier snack tutorial can stay in place. Start 
 | Change the sort order in sql/product.sql to price ascending. Plan only. | A before-and-after diff that you can review or cancel |
 
 Expand **Steps** to see what ran. You can change a saved layout, bind widgets to registered endpoints, select visible columns and configure live updates. The image test sends one PNG, JPEG or WebP up to 5 MiB and downloads it for byte comparison. Edits to supported workspace source files are checked before reloading. The generator protects hand-edited files from being overwritten.
+
+### Find an action and check the result
+
+Open **Available actions** in AI Studio. The searchable list reflects your current permissions, edition and enabled features. Selecting an example fills the message box. You can edit it before sending it.
+
+| Try this | What happens |
+|---|---|
+| Run a server health report | Inspect connectivity, load, alerts, slow routes, background work and permitted log summaries. |
+| Show feature settings | Compare saved settings with the running server. |
+| Create a scenario for GET /api/product | Save a test for a registered route, then ask to see the steps. |
+| Open API tester | Open the existing tool. Sensitive settings and authentication stay in their own screens. |
+| Check HA status | With Enterprise operations enabled, inspect the application role, database writer and replica health. |
+
+The server validates proposed parameters, checks permissions again when applying a reviewed plan and refuses stale changes. Local model routing is restricted to read-only inspections. A planned application handoff needs explicit approval, even when general review is off. During standby only HA status, preflight and simulation are available through the chat endpoint. Real database failover is managed by the HA service.
 
 ### Run Gemma 4 without a dedicated GPU
 
