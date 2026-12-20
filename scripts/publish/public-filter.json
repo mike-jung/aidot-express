@@ -101,6 +101,8 @@
     "lib/admin/service/studioLocal*.mjs",
     "tests/studio-local*.mjs",
     "tests/studio-operations.test.mjs",
+    "tests/studio-manage*.mjs",
+    "tests/studio-continuity*.mjs",
     "lib/admin/templates/mci/**",
     "tests/tutorial-fixes.test.mjs",
     "docs/tutorial-src/**",

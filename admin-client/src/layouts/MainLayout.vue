@@ -494,7 +494,7 @@ onMounted(() => {
         </div>
         <AiSetup v-if="canSetupAi" ref="setupRef" />
         <RouterView v-slot="{ Component }">
-          <component :is="Component" v-if="route.name === 'ai-studio'" @settings="openFeatures()" />
+          <component :is="Component" v-if="route.name === 'ai-studio'" @settings="openFeatures" />
           <component :is="Component" v-else />
         </RouterView>
       </div>
