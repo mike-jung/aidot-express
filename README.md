@@ -277,7 +277,20 @@ The supervisor checks the current account, enabled tools and target state. Sessi
 
 On a new installation choose SQLite for a local exercise, an existing MariaDB server or the Docker workflow where supported. See [server installation](docs/SERVER_INSTALL.md) for the prerequisites. Keep existing database settings when upgrading.
 
-**Public security options.** Limit sign-ins by account and network, apply stricter password checks, record administrator account changes and set a minimum retention period for access logs. See [operator settings](docs/SERVER_INSTALL.md#optional-public-security-settings).
+### Public security options for credentials, account IP ranges, change history and log retention
+
+Try one setting at a time in the test server’s `.env` file. Restart the server and verify the result. Keep a recovery account available. The IP example is commented out because it limits administrator ID 7701 to IPv4 loopback. Replace the ID and address with your own before enabling it.
+
+```dotenv
+AUTH_CREDENTIAL_POLICY=strict
+AUTH_ACCESS_HISTORY_ENABLED=true
+ACCESS_MIN_RETENTION_DAYS=90
+# AUTH_ACCOUNT_IP_RANGES="admin:7701=127.0.0.1"
+```
+
+This example applies stricter password checks, records supported account changes and retains access logs for at least 90 days. Choose a retention period that fits your organization. See [operator settings](docs/SERVER_INSTALL.md#optional-public-security-settings).
+
+### Passkeys and licenses
 
 For passkeys, first configure the mandatory identity profile, MFA enrollment and a trusted HTTPS origin. Register a passkey using a compatible device and test recovery before enforcing access for operators. A passkey is bound to the relying party. Changing the client-facing hostname during failover can prevent sign-in.
 
