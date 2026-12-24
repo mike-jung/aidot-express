@@ -8,7 +8,9 @@ Use the Public edition for examples. Run commands in a fresh checkout and use sy
 
 ## Install aidot-express with npm and start SQLite
 
-For a fresh Public project, use Git, Node.js 24.24.0 and npm. Run these commands in order from the parent directory. The folder `my-project` must not exist yet.
+Use Git, Node.js and npm. The tested pair is Node.js 24.24.0 with npm 11.21.3. Do not treat these as minimum versions. Use `engines.node` in package.json for supported Node.js releases (`^22.24.0 || ^24.24.0 || ^26.15.1`).
+
+For a fresh Public project, run these commands in order from the parent directory. The folder `my-project` must not exist yet.
 
 ```sh
 npm create aidot-express@latest my-project
