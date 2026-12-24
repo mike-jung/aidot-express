@@ -16,7 +16,7 @@
   ],
   "rules": [
     "Fresh npm setup (docs/INSTALL_WITH_NPM.md) with Git and Node.js 24.24.0. Run npm create aidot-express@latest my-project, then cd my-project, then npm ci, then npm --prefix admin-client ci, then npm start -- --database sqlite. Later use npm start.",
-    "Check package.json for the source version. Start with README.md and docs/AI_QUICKSTART.md.",
+    "Read package.json for the source version and supported Node.js ranges (engines.node). Use Node.js 24.24.0 and npm 11.21.3 as a tested pair only. Start with README.md and docs/AI_QUICKSTART.md.",
     "For a runnable Spring-style REST controller and injected service, use docs/LOW_STOCK.md. For a local SQL test that needs no npm install or model, use docs/PRODUCT_ORDER.md. Both examples require a source checkout.",
     "For managed file uploads, per-user access, public links and revocation, use the Public 1.57.11 source or Windows server and README.md#test-file-access.",
     "Public v1.57.2 is the separate desktop build with AI Studio for Windows x64 and Linux x64. Check https://github.com/mike-jung/aidot-express/releases/latest for the latest release. See docs/AI_QUICKSTART.md for the desktop and source workflows.",

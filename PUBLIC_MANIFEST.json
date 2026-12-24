@@ -24,7 +24,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "436a7dc37a793531d64b197e086f242025d32f1f97c951a4ea05702c4b1058eb"
+      "sha256": "f6c1d718bbfe75acf950cfb26deb8e7d07c6611ae3fb307cdc836a29de353287"
     },
     {
       "path": "THIRD_PARTY_NOTICES.txt",
@@ -880,7 +880,7 @@
     },
     {
       "path": "context7.json",
-      "sha256": "ce6b996b2e6cf160f4dc7280ff099bb20b089b2dd4e945dc6a76402a41c85cc4"
+      "sha256": "2dd0c5e1e4b011f98bad5f67fbd735c045d38343ed3e4b428bca80e8afcddebf"
     },
     {
       "path": "docs/AI_QUICKSTART.md",
@@ -904,7 +904,7 @@
     },
     {
       "path": "docs/INSTALL_WITH_NPM.md",
-      "sha256": "2c5edd283251489454f5f732edf2dec4c74f4afcac1db0e9501f4651ef996354"
+      "sha256": "d9b64ed62abcaace0b58da6a8c9b0be5b3fb969f4d3bc1c964ea009cafbc8993"
     },
     {
       "path": "docs/LICENSING.md",
@@ -932,7 +932,7 @@
     },
     {
       "path": "docs/USAGE_FAQ.md",
-      "sha256": "cf3ab3e6440a059d8ebd79c08d6f4608abb700c4ae32f0eae2564c6fe8db05e6"
+      "sha256": "75b43c86fa2b154f5427b4cc6d516f321169fef6bb50efbd39c6b10faaa29df4"
     },
     {
       "path": "docs/WINDOWS_OPERATIONS.md",
@@ -1644,7 +1644,7 @@
     },
     {
       "path": "llms.txt",
-      "sha256": "8ff2a65e0f56cc46e64361a731d204c4eed2af3f4147a163ea47970c8ee6ec14"
+      "sha256": "08e1040186752dcc679cb1c81b0f7b2baa7e650cdda2175e69292ecb40d39f1d"
     },
     {
       "path": "package-lock.json",
@@ -1724,7 +1724,7 @@
     },
     {
       "path": "scripts/create-aidot-express/README.md",
-      "sha256": "e64bd24afb7c913e7b786d4a188faf96f11128fa5e89f8e1e12ab38b4ed35ea2"
+      "sha256": "53aa07ef48015a582d42525011cac43763935ade9236eb34fd0372a720a18153"
     },
     {
       "path": "scripts/create-aidot-express/cli.mjs",

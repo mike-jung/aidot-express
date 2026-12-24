@@ -4,7 +4,9 @@ Create a new source checkout of [aidot-express Public](https://github.com/mike-j
 
 ## Install aidot-express with npm
 
-Use Git, Node.js 24.24.0 and npm (tested with 11.21.3). Start in the parent directory and choose a folder name that does not exist yet. If npm asks to install [`create-aidot-express`](https://www.npmjs.com/package/create-aidot-express), review the package name and confirm to continue.
+Install Git and a supported Node.js release with npm. We tested Node.js 24.24.0 with npm 11.21.3. Check `engines.node` in [package.json](https://github.com/mike-jung/aidot-express/blob/main/package.json) for supported releases (`^22.24.0 || ^24.24.0 || ^26.15.1`).
+
+Start in the parent directory and choose a folder name that does not exist yet. If npm asks to install [`create-aidot-express`](https://www.npmjs.com/package/create-aidot-express), review the package name and confirm to continue.
 
 ```sh
 npm create aidot-express@latest my-project
