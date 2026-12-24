@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>aidot-express | Node.js web server with built-in AI Studio</title>
+<meta name="description" content="Build REST APIs with Spring-like services on Node.js. Run a SQLite example without npm, test a real Express route and use local AI Studio with Ollama.">
+<link rel="describedby" type="text/plain" href="llms.txt">
+<link rel="alternate" type="text/markdown" href="https://raw.githubusercontent.com/mike-jung/aidot-express/main/README.md">
+<meta name="theme-color" content="#102849">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"aidot-express","programmingLanguage":"JavaScript","runtimePlatform":"Node.js","codeRepository":"https://github.com/mike-jung/aidot-express","license":"https://www.apache.org/licenses/LICENSE-2.0","description":"Node.js and Express web server with Spring-like controllers, injected services and built-in AI Studio for local models.","author":{"@type":"Organization","name":"Aidot Link Co., Ltd."}}
+</script>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#122f50;--body:#455e77;--blue:#0759c4;--line:#d6e2ee;--green:#83ecce}
+body{margin:0;background:#f8fafc;color:var(--ink);font:16px/1.62 system-ui,sans-serif}
+a{color:var(--blue);text-underline-offset:4px}a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid #de8107;outline-offset:4px}
+.wrap{width:min(1120px,90%);margin:auto}header,nav,.brand,footer,.actions,.label,.buttons{display:flex;align-items:center;gap:1.3rem;flex-wrap:wrap}
+header,footer{justify-content:space-between}header{padding:23px 0;border-bottom:1px solid var(--line)}
+.brand{gap:11px;font-size:21px;font-weight:780;letter-spacing:-.6px}nav a{color:var(--ink);font-size:14px;font-weight:650;text-decoration:none}nav a:hover{text-decoration:underline}
+.hero{display:grid;grid-template-columns:1.15fr 1fr;gap:6%;align-items:center;padding:clamp(46px,6.5vw,97px) 0}
+.eyebrow{font:700 12px/1.6 ui-monospace,monospace;color:#076951;text-transform:uppercase;letter-spacing:.1em}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(39px,4.5vw,66px);letter-spacing:-.054em;line-height:1.05;margin:17px 0 23px}h1 span{color:var(--blue)}
+p{color:var(--body)}.intro{font-size:18px;max-width:48ch}h2{font-size:clamp(28px,3vw,39px);letter-spacing:-.04em;line-height:1.16}h3{font-size:21px;line-height:1.25;letter-spacing:-.025em}
+.actions{margin-top:26px;font-size:15px;font-weight:650}.primary{background:#0759c4;color:white;text-decoration:none;padding:12px 19px;border-radius:7px}.primary:hover{background:#123e83}
+.panel{min-width:0;background:#102849;color:#edf7ff;border-radius:16px;padding:clamp(20px,2.3vw,34px);box-shadow:0 12px 32px #1439641a}
+.label{font:600 12px/1.5 ui-monospace,monospace;justify-content:space-between;gap:.4rem;color:var(--green)}.label span{color:#c4d2e5;font-weight:400}
+.panel h2{font-size:25px;margin:24px 0 16px;letter-spacing:-.025em}
+.buttons{gap:8px}button{font:600 13px/1.4 system-ui;background:transparent;border:1px solid #7291b1;border-radius:6px;color:white;padding:9px 12px;cursor:pointer}
+button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#0c3642}
+code,pre{font:14px/1.65 ui-monospace,Consolas,monospace}
+#sql{display:block;color:var(--green);font-size:clamp(13px,1.2vw,15px);margin:20px 0 10px}
+table{border-collapse:collapse;width:100%;font-size:15px;text-align:left}th,td{padding:8px 4px;border-bottom:1px solid #33506f}th{font-size:13px;color:#b9cfe6}td:last-child,th:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.panel p{font-size:13px;color:#c4d2e5;margin-top:17px}
+section.guide{padding:43px 0;border-top:1px solid var(--line)}.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:3.4%;margin-top:30px}
+article{display:flex;flex-direction:column;gap:15px}article a{align-self:start;margin-top:auto;font-weight:650}article p{font-size:15px}
+.run{display:grid;grid-template-columns:1fr 1.6fr;gap:6%;align-items:center}.run div{min-width:0}.run p{margin-top:13px}
+pre{background:#ebf1f7;border-left:3px solid #0759c4;padding:18px 20px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.small,.small a{font-size:14px}footer{border-top:1px solid var(--line);padding:25px 0 44px;font-size:14px}
+@media(max-width:830px){.hero,.cols,.run{grid-template-columns:1fr;gap:32px}.intro{max-width:none}.hero{padding:40px 0}.panel{max-width:590px}article{gap:9px}header{gap:12px}nav{gap:14px}nav a{font-size:13px}.actions{gap:16px}.wrap{width:89%}section.guide{padding:32px 0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><div class="brand"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#0759c4"/><path d="M8 10l7 7-7 7m10-1h8" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/><circle cx="24" cy="10" r="3" fill="#83ecce"/></svg>aidot-express</div>
+<nav><a href="#examples">Examples</a><a href="llms.txt">llms.txt</a><a href="https://context7.com/mike-jung/aidot-express">Context7</a><a href="https://github.com/mike-jung/aidot-express">GitHub ↗</a></nav></header>
+<main>
+<section class="hero"><div>
+<div class="eyebrow">Public edition &nbsp; / &nbsp; Apache 2.0</div>
+<h1>A Node.js web server with <span>built-in AI Studio.</span></h1>
+<p class="intro">Build REST APIs with Spring-like controllers and services. Ask a local model to propose a SQL change, inspect the query and test the live route.</p>
+<div class="actions"><a class="primary" href="https://github.com/mike-jung/aidot-express#quick-start">Start on GitHub ↗</a><a href="https://github.com/mike-jung/aidot-express/releases/latest">Desktop downloads</a></div>
+</div>
+<div class="panel">
+<div class="label">GET /api/product <span>Interactive example</span></div>
+<h2>Which product comes first?</h2>
+<div class="buttons" aria-label="Sort products" role="group"><button type="button" id="newest" aria-pressed="true">Newest first</button><button type="button" id="price" aria-pressed="false">Lowest price first</button></div>
+<div aria-live="polite"><code id="sql">ORDER BY id DESC</code>
+<table aria-label="Sample result"><thead><tr><th>ID</th><th>Product</th><th>Price</th></tr></thead>
+<tbody><tr><td>2</td><td>Bottle</td><td>7,000</td></tr><tr><td>1</td><td>Pen</td><td>1,500</td></tr></tbody></table></div>
+<p>Local preview with sample data. Run the SQLite example below to execute both queries.</p>
+</div></section>
+<section id="examples" class="guide"><h2>Three ways to try it</h2><div class="cols">
+<article><div class="eyebrow">01 &nbsp; / &nbsp; SQLite</div><h3>Test generated SQL</h3><p>Check that the cheapest product comes first and that both rows survive. Use an in-memory database with no dependency install.</p><a href="https://github.com/mike-jung/aidot-express/blob/main/docs/PRODUCT_ORDER.md">Run the SQL test →</a></article>
+<article><div class="eyebrow">02 &nbsp; / &nbsp; Express</div><h3>Inject a stock service</h3><p>Follow a real HTTP request from a controller to a service. Check which products need restocking when one is exactly at the threshold.</p><a href="https://github.com/mike-jung/aidot-express/blob/main/docs/LOW_STOCK.md">Test the REST API →</a></article>
+<article><div class="eyebrow">03 &nbsp; / &nbsp; Local AI</div><h3>Build an API with AI Studio</h3><p>Install Ollama separately and choose a compatible model. For a PC or server without a GPU, Gemma 4 E2B is a lightweight CPU option.</p><a href="https://github.com/mike-jung/aidot-express/blob/main/docs/AI_QUICKSTART.md">Try AI Studio →</a></article>
+</div></section>
+<section class="guide run"><div><h2>Run the first test</h2><p>Use Git and Node.js 24.24.0. No model or server is required.</p></div>
+<div><pre><code>git clone https://github.com/mike-jung/aidot-express.git
+cd aidot-express
+node scripts/examples/product-order.mjs</code></pre>
+<p class="small">Prefer a packaged CLI? <a href="create-aidot-express-1.0.0.tgz" download>Download create-aidot-express 1.0.0</a> · <a href="SHA256SUMS.txt">SHA-256</a> · <a href="https://github.com/mike-jung/aidot-express/tree/main/scripts/create-aidot-express">Source</a></p></div></section>
+<section class="guide run"><div><h2>For coding agents</h2><p>Choose the project in <a href="https://context7.com/mike-jung/aidot-express">Context7</a> or start with <a href="llms.txt">llms.txt</a>.</p></div><div><pre><code>Use Context7 library /mike-jung/aidot-express.
+Trace GET /api/stock/low from the controller to the service.
+Explain the threshold test without changing files.</code></pre></div></section>
+</main>
+<footer><span>© 2026 Aidot Link Co., Ltd.</span><a href="https://github.com/mike-jung/aidot-express/blob/main/docs/LICENSING.md">Licensing and attribution</a></footer>
+</div>
+<script>
+const first=document.querySelector('#newest'), second=document.querySelector('#price'), query=document.querySelector('#sql'), list=document.querySelector('tbody')
+const [bottle,pen]=list.rows
+function sortItems(cheap){
+  first.setAttribute('aria-pressed',String(!cheap))
+  second.setAttribute('aria-pressed',String(cheap))
+  query.textContent=cheap?'ORDER BY price ASC, id ASC':'ORDER BY id DESC'
+  list.prepend(cheap?pen:bottle)
+}
+first.onclick=()=>sortItems(false)
+second.onclick=()=>sortItems(true)
+</script>
+</body>
+</html>
