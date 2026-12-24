@@ -1,7 +1,7 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "aidot-express",
-  "description": "A lightweight Node.js web server with Spring-like controllers, injected services and built-in AI Studio. Build Express APIs, inspect SQL, test live routes and preview Vue or React screens. Choose a compatible Ollama model, including Gemma 4 E2B for lightweight CPU-only inference.",
+  "description": "A lightweight Node.js web server with Spring-like controllers, injected services and built-in AI Studio. Build Express APIs, inspect SQL, test live routes and preview Vue or React screens. Choose a compatible Ollama model, including Gemma 4 E2B for lightweight CPU-only inference. Install the Public source with npm create aidot-express@latest my-project.",
   "folders": [
     "docs"
   ],
@@ -15,9 +15,11 @@
     "WINDOWS_OPERATIONS.md"
   ],
   "rules": [
+    "Fresh npm setup (docs/INSTALL_WITH_NPM.md) with Git and Node.js 24.24.0. Run npm create aidot-express@latest my-project, then cd my-project, then npm ci, then npm --prefix admin-client ci, then npm start -- --database sqlite. Later use npm start.",
     "Check package.json for the source version. Start with README.md and docs/AI_QUICKSTART.md.",
     "For a runnable Spring-style REST controller and injected service, use docs/LOW_STOCK.md. For a local SQL test that needs no npm install or model, use docs/PRODUCT_ORDER.md. Both examples require a source checkout.",
-    "For managed file uploads, per-user access, public links and revocation, use the Public 1.57.11 source or Windows server and README.md#test-file-access. Public v1.57.2 is the separate desktop build with AI Studio for Windows x64 and Linux x64. Check https://github.com/mike-jung/aidot-express/releases/latest for the latest release. See docs/AI_QUICKSTART.md for the desktop and source workflows.",
+    "For managed file uploads, per-user access, public links and revocation, use the Public 1.57.11 source or Windows server and README.md#test-file-access.",
+    "Public v1.57.2 is the separate desktop build with AI Studio for Windows x64 and Linux x64. Check https://github.com/mike-jung/aidot-express/releases/latest for the latest release. See docs/AI_QUICKSTART.md for the desktop and source workflows.",
     "Public opt-ins include AUTH_CREDENTIAL_POLICY=strict, AUTH_ACCOUNT_IP_RANGES, AUTH_ACCESS_HISTORY_ENABLED=true and ACCESS_MIN_RETENTION_DAYS. Check the account ID, trusted network and retention period before setting them.",
     "Enterprise AIDOT_DISCLOSURE_ROUTES uses all for existing API access, allowed for roles, or approval to repeat one matching request within 10 minutes of another administrator's approval. The review ZIP has a separate purpose check.",
     "Use a Public source checkout for SQL preview commands. Desktop users can start at model setup. The standalone server ZIP is a separate distribution.",

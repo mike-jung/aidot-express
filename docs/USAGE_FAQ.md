@@ -1,5 +1,21 @@
 # Aidot Express setup and feature questions
 
+## How do I install aidot-express with npm?
+
+Use Git, Node.js 24.24.0 and npm (tested with 11.21.3). Start in the parent directory and choose a folder name that does not exist yet. If npm asks to install [`create-aidot-express`](https://www.npmjs.com/package/create-aidot-express), review the package name and confirm to continue.
+
+```sh
+npm create aidot-express@latest my-project
+cd my-project
+npm ci
+npm --prefix admin-client ci
+npm start -- --database sqlite
+```
+
+Open [the local console](http://127.0.0.1:7901/login) when the server is ready. On later starts, run `npm start` from `my-project` to reuse the existing configuration.
+
+Read the [npm installation guide](INSTALL_WITH_NPM.md) to check the result or troubleshoot an existing directory. The desktop app and Windows server ZIP are separate downloads.
+
 ## Which download includes AI Studio?
 
 The [Public 1.57.11 source and Windows server](https://github.com/mike-jung/aidot-express/releases/tag/v1.57.11) include AI Studio and [file access controls](../README.md#test-file-access).

@@ -6,6 +6,22 @@ Public includes AI Studio. The Ollama runtime and model weights are installed se
 
 Use the Public edition for examples. Run commands in a fresh checkout and use synthetic data. Keep credentials private. Check the installed version before applying setup instructions. The desktop app and standalone server have different installation steps.
 
+## Install aidot-express with npm and start SQLite
+
+For a fresh Public project, use Git, Node.js 24.24.0 and npm. Run these commands in order from the parent directory. The folder `my-project` must not exist yet.
+
+```sh
+npm create aidot-express@latest my-project
+cd my-project
+npm ci
+npm --prefix admin-client ci
+npm start -- --database sqlite
+```
+
+npm runs [create-aidot-express](https://www.npmjs.com/package/create-aidot-express). The initializer only clones and checks the Public source from GitHub. Both dependency installs are required for this workflow. Open http://127.0.0.1:7901/login after startup. For subsequent starts in the configured directory, use `npm start`.
+
+- [npm quick start and troubleshooting](https://raw.githubusercontent.com/mike-jung/aidot-express/main/docs/INSTALL_WITH_NPM.md)
+
 ## Start here
 
 - [Source and quick start](https://raw.githubusercontent.com/mike-jung/aidot-express/main/README.md)

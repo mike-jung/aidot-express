@@ -2,21 +2,26 @@
 
 Create a new source checkout of [aidot-express Public](https://github.com/mike-jung/aidot-express), a Node.js web server with Spring-like controllers, injected services and built-in AI Studio.
 
-Use Git and a supported Node.js release such as 24.24.0. From an existing source checkout, run the following command in a terminal at the repository root.
+## Install aidot-express with npm
+
+Use Git, Node.js 24.24.0 and npm (tested with 11.21.3). Start in the parent directory and choose a folder name that does not exist yet. If npm asks to install [`create-aidot-express`](https://www.npmjs.com/package/create-aidot-express), review the package name and confirm to continue.
 
 ```sh
-node scripts/create-aidot-express/cli.mjs my-api
-```
-
-With the packaged CLI installed, the equivalent command is `create-aidot-express my-api`. Use a new directory name, without path separators. The CLI clones the current public main branch, checks the edition and stops. It never installs dependencies, starts a service or overwrites an existing directory. If Git fails, inspect the new directory before retrying. The CLI version does not pin the server version.
-
-Review the downloaded files before installing. For a new development project with SQLite, run these commands.
-
-```sh
-cd my-api
+npm create aidot-express@latest my-project
+cd my-project
 npm ci
 npm --prefix admin-client ci
 npm start -- --database sqlite
 ```
+
+Open [the local console](http://127.0.0.1:7901/login) when the server is ready. On later starts, run `npm start` from `my-project` to reuse the existing configuration.
+
+The initializer uses Git to clone the current Public `main` branch and checks the edition. Its version is independent of the server version in `package.json`. The two `npm ci` commands install the server and admin console dependencies. The last command prepares a fresh SQLite database and starts the server.
+
+For details, see the [npm installation guide](https://github.com/mike-jung/aidot-express/blob/main/docs/INSTALL_WITH_NPM.md).
+
+## Run the initializer from a source checkout
+
+From the root of a Public checkout, you can also run `node scripts/create-aidot-express/cli.mjs my-project` instead of the first command. Continue with `cd my-project` and the remaining commands above. The initializer leaves existing directories untouched. If Git fails, inspect the new directory before retrying.
 
 For a smaller test, follow the [stock API walkthrough](https://github.com/mike-jung/aidot-express/blob/main/docs/LOW_STOCK.md). No model is needed for that example. [AI Studio](https://github.com/mike-jung/aidot-express/blob/main/docs/AI_QUICKSTART.md) uses a separately installed Ollama runtime. Choose a compatible model. On a CPU-only PC or server, Gemma 4 E2B is a lightweight option.

@@ -24,7 +24,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "e1afb420e31dd74c35fda44a1304ea76a528138760f8138e462f6f397e1bdb6f"
+      "sha256": "436a7dc37a793531d64b197e086f242025d32f1f97c951a4ea05702c4b1058eb"
     },
     {
       "path": "THIRD_PARTY_NOTICES.txt",
@@ -880,11 +880,11 @@
     },
     {
       "path": "context7.json",
-      "sha256": "e276523afb41b25d5b8feca582a2824abcd987916a4dc72f2126b13ac8c0d697"
+      "sha256": "ce6b996b2e6cf160f4dc7280ff099bb20b089b2dd4e945dc6a76402a41c85cc4"
     },
     {
       "path": "docs/AI_QUICKSTART.md",
-      "sha256": "9ece9bdbad64f570d15fd555935bb639c9a8ce32eb46596f3f7bee3a43bedb89"
+      "sha256": "04ea3fdb48c02dd5f062b79cf5203f82f0513303116bdc99b5534e758a41818d"
     },
     {
       "path": "docs/ARCHITECTURE.md",
@@ -901,6 +901,10 @@
     {
       "path": "docs/HTTPS.md",
       "sha256": "cb552e8db59758c1f9a69057c012f089dacd72433199a6b827e4526f7e991e3e"
+    },
+    {
+      "path": "docs/INSTALL_WITH_NPM.md",
+      "sha256": "2c5edd283251489454f5f732edf2dec4c74f4afcac1db0e9501f4651ef996354"
     },
     {
       "path": "docs/LICENSING.md",
@@ -928,7 +932,7 @@
     },
     {
       "path": "docs/USAGE_FAQ.md",
-      "sha256": "8a3025e969e10f6f39f3ab15c332bef22e011b5eb75e4f7c42d6f8b86c157151"
+      "sha256": "cf3ab3e6440a059d8ebd79c08d6f4608abb700c4ae32f0eae2564c6fe8db05e6"
     },
     {
       "path": "docs/WINDOWS_OPERATIONS.md",
@@ -1640,7 +1644,7 @@
     },
     {
       "path": "llms.txt",
-      "sha256": "26055178c87831a2703ea48e0071bd508dab6a4fc0b5723b4ec9e072d2e66bf4"
+      "sha256": "8ff2a65e0f56cc46e64361a731d204c4eed2af3f4147a163ea47970c8ee6ec14"
     },
     {
       "path": "package-lock.json",
@@ -1720,7 +1724,7 @@
     },
     {
       "path": "scripts/create-aidot-express/README.md",
-      "sha256": "98e869aa419cd0b408c77c2dbf8da2db7c8fda05e4335464828eb28780416e9e"
+      "sha256": "e64bd24afb7c913e7b786d4a188faf96f11128fa5e89f8e1e12ab38b4ed35ea2"
     },
     {
       "path": "scripts/create-aidot-express/cli.mjs",
@@ -1788,7 +1792,7 @@
     },
     {
       "path": "scripts/publish/public-filter.json",
-      "sha256": "6bd64633402b46cd566c427317ef5be86db832049992130b327bc1782d2693ef"
+      "sha256": "4b707a6742f5454222ffb0dffd1a27f56837ef0a62dd9673f3f1f9727c35357f"
     },
     {
       "path": "scripts/security-e2e.mjs",

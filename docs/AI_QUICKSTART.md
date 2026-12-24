@@ -6,6 +6,8 @@ Which product should appear first in the list? Insert a pen first and a more exp
 
 ## Choose how to start
 
+To run a local server, [install aidot-express with npm](INSTALL_WITH_NPM.md). After the first sign-in, continue with [model setup](#run-the-model-locally-with-no-gpu). For the SQL preview alone, skip to [step 1](#1-preview-the-generated-sql).
+
 For the [file transfer exercise](../README.md#test-file-access), use the [Public 1.57.11 server or source](https://github.com/mike-jung/aidot-express/releases/tag/v1.57.11). The desktop instructions below use **[Aidot Express Public v1.57.2](https://github.com/mike-jung/aidot-express/releases/tag/v1.57.2)**. Check the [latest release](https://github.com/mike-jung/aidot-express/releases/latest) for newer builds.
 
 - **Desktop app** — On Windows x64, install `Aidot.Express-Setup-1.57.2-x64.exe`. On Linux x64, open `Aidot.Express-1.57.2.AppImage`. Verify your file against `Aidot-Express-1.57.2-Public-SHA256SUMS.txt`. The Windows installer is unsigned. Sign in and go straight to [model setup](#run-the-model-locally-with-no-gpu).

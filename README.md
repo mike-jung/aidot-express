@@ -18,11 +18,29 @@ Ask AI Studio to build a product API. Inspect the generated service and SQL, sen
 
 </div>
 
-[AI Studio](#ai-studio) · [Quick start](#quick-start) · [Build a snack catalog](#build-a-snack-catalog) · [Compare editions](#public-and-enterprise) · [Enterprise HA](#enterprise-high-availability) · [Desktop releases](https://github.com/mike-jung/aidot-express/releases) · [Context7](https://context7.com/mike-jung/aidot-express)
+[Install with npm](#quick-start) · [AI Studio](#ai-studio) · [Build a snack catalog](#build-a-snack-catalog) · [Compare editions](#public-and-enterprise) · [Enterprise HA](#enterprise-high-availability) · [Desktop releases](https://github.com/mike-jung/aidot-express/releases) · [Context7](https://context7.com/mike-jung/aidot-express)
 
-**Trying AI Studio?** Choose a [Public desktop app](https://github.com/mike-jung/aidot-express/releases/latest) or use the [source checkout](#quick-start) for the [product API demo](docs/AI_QUICKSTART.md). The SQL preview command runs from the source directory.
+**Trying AI Studio?** Choose a [Public desktop app](https://github.com/mike-jung/aidot-express/releases/latest) or use the [npm quick start](#quick-start) for the [product API demo](docs/AI_QUICKSTART.md). The SQL preview command runs from the source directory.
 
 [Installation and feature questions](docs/USAGE_FAQ.md) · [AI Studio walkthrough](docs/AI_QUICKSTART.md)
+
+## Quick start
+
+### Install aidot-express with npm
+
+Use Git, Node.js 24.24.0 and npm (tested with 11.21.3). Start in the parent directory and choose a folder name that does not exist yet. If npm asks to install [`create-aidot-express`](https://www.npmjs.com/package/create-aidot-express), review the package name and confirm to continue.
+
+```sh
+npm create aidot-express@latest my-project
+cd my-project
+npm ci
+npm --prefix admin-client ci
+npm start -- --database sqlite
+```
+
+Open [the local console](http://127.0.0.1:7901/login) when the server is ready. On later starts, run `npm start` from `my-project` to reuse the existing configuration.
+
+The initializer uses Git to clone the current Public `main` branch and checks the edition. Its version is independent of the server version in `package.json`. The two `npm ci` commands install the server and admin console dependencies. The last command prepares a fresh SQLite database and starts the server. See the [npm installation guide](docs/INSTALL_WITH_NPM.md) for prerequisites and troubleshooting.
 
 ### Try a small example
 
@@ -104,13 +122,11 @@ The framework registers the route and injects `SnackService`. Change the query o
 
 **Enterprise Full** adds security review, business download approvals, external middleware integration, AI-assisted message design, BXP transport, attended remote support, column encryption, application backup and restore, and [two-node operation](#enterprise-high-availability). Applications can run in Active/Standby or Active/Active mode with a single MariaDB writer. Operators can compare what the servers report with what clients can actually reach.
 
-## Quick start
+## Run from an existing checkout or Git
 
-The source builds were tested with Node.js **24.24.0** and npm **11.21.3**. See `engines.node` in `package.json` for supported Node.js ranges. The first dependency installation requires network access.
+If you followed the [npm quick start](#quick-start), skip to [first sign-in](#first-sign-in). To download Public directly with Git instead, use the following commands.
 
-For the public edition, clone the repository and enter its directory.
-
-```bash
+```sh
 git clone https://github.com/mike-jung/aidot-express.git
 cd aidot-express
 ```
