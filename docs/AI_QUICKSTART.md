@@ -123,6 +123,10 @@ Look for a change from `ORDER BY id DESC` to `ORDER BY price ASC` in the list qu
 
 If the request fails, check the active workspace, model connection, account access and route registration. Include the Node version, project version and first failing step in an issue. Omit credentials, real data and private paths.
 
+## Check a result without a model
+
+Run the [SQLite ordering example](PRODUCT_ORDER.md) to check both sort orders against real rows in memory. Try the [low-stock API](LOW_STOCK.md) for a controller and service test that sends a real loopback request.
+
 ## Use a coding agent
 
 Give your agent this task from the repository root.

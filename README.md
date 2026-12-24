@@ -24,6 +24,16 @@ Ask AI Studio to build a product API. Inspect the generated service and SQL, sen
 
 [Installation and feature questions](docs/USAGE_FAQ.md) · [AI Studio walkthrough](docs/AI_QUICKSTART.md)
 
+### Try a small example
+
+| What do you want to test? | Where to start |
+| --- | --- |
+| Will the cheapest product appear first? | [Run two queries in memory](docs/PRODUCT_ORDER.md) with Node.js and no dependency install. |
+| How do I inject a service into an Express route? | [Run a Spring-style stock API](docs/LOW_STOCK.md) and check the HTTP response at a reorder threshold. |
+| Can I build and test a REST API with a local model? | [Set up AI Studio and Ollama](docs/AI_QUICKSTART.md#run-the-model-locally-with-no-gpu) and review a proposed SQL change. |
+
+For coding assistants, use the [documentation index](llms.txt) or select `/mike-jung/aidot-express` in [Context7](https://context7.com/mike-jung/aidot-express). For a new Public checkout, see the [project creation CLI](scripts/create-aidot-express/README.md).
+
 ![AI Studio generates a product API. Both inserts return 201. The list shows Bottle before Pen.](docs/ai-studio-product.svg)
 
 ## Why aidot-express?

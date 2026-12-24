@@ -1,0 +1,27 @@
+# aidot-express
+
+> A lightweight Node.js and Express web server with Spring-like controllers, dependency injection and built-in AI Studio for building and testing REST APIs, reviewing SQL and previewing Vue or React screens.
+
+Public includes AI Studio. The Ollama runtime and model weights are installed separately. Choose a compatible model with tool support for actions. On a PC or server without a GPU, Gemma 4 E2B is a lightweight CPU option if system memory permits.
+
+Use the Public edition for examples. Run commands in a fresh checkout and use synthetic data. Keep credentials private. Check the installed version before applying setup instructions. The desktop app and standalone server have different installation steps.
+
+## Start here
+
+- [Source and quick start](https://raw.githubusercontent.com/mike-jung/aidot-express/main/README.md)
+- [Supported Node.js versions and source version](https://raw.githubusercontent.com/mike-jung/aidot-express/main/package.json)
+- [Latest public release](https://github.com/mike-jung/aidot-express/releases/latest)
+- [Context7 library /mike-jung/aidot-express](https://context7.com/mike-jung/aidot-express)
+
+## Runnable examples
+
+- [Test generated SQL with in-memory SQLite, no npm install](https://raw.githubusercontent.com/mike-jung/aidot-express/main/docs/PRODUCT_ORDER.md)
+- [Build a Spring-style REST controller and inject a service in JavaScript](https://raw.githubusercontent.com/mike-jung/aidot-express/main/docs/LOW_STOCK.md)
+- [Use local AI Studio with Ollama, test a product API and review an SQL change](https://raw.githubusercontent.com/mike-jung/aidot-express/main/docs/AI_QUICKSTART.md)
+- [Create a fresh Public checkout with the CLI](https://raw.githubusercontent.com/mike-jung/aidot-express/main/scripts/create-aidot-express/README.md)
+
+## Operations and licensing
+
+- [Standalone server installation](https://raw.githubusercontent.com/mike-jung/aidot-express/main/docs/SERVER_INSTALL.md)
+- [Database setup, security and edition boundaries](https://raw.githubusercontent.com/mike-jung/aidot-express/main/docs/USAGE_FAQ.md)
+- [Apache 2.0, trademarks, Enterprise Full and third-party terms](https://raw.githubusercontent.com/mike-jung/aidot-express/main/docs/LICENSING.md)

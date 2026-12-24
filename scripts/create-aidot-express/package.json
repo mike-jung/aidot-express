@@ -1,0 +1,20 @@
+{
+  "name": "create-aidot-express",
+  "version": "1.0.0",
+  "description": "Start a Node.js web server project with Spring-like modules and built-in AI Studio from the public aidot-express repository.",
+  "license": "Apache-2.0",
+  "author": "Aidot Link Co., Ltd.",
+  "type": "module",
+  "bin": { "create-aidot-express": "cli.mjs" },
+  "files": ["cli.mjs", "LICENSE", "NOTICE", "README.md"],
+  "engines": { "node": "^22.24.0 || ^24.24.0 || ^26.15.1" },
+  "keywords": ["aidot-express", "nodejs", "express", "rest-api", "local-ai", "ollama", "gemma", "dependency-injection", "scaffolding"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mike-jung/aidot-express.git",
+    "directory": "scripts/create-aidot-express"
+  },
+  "homepage": "https://github.com/mike-jung/aidot-express#quick-start",
+  "bugs": { "url": "https://github.com/mike-jung/aidot-express/issues" },
+  "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org/" }
+}
