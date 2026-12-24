@@ -199,7 +199,9 @@
       "docs/WINDOWS_OPERATIONS.md",
       "docs/HTTPS.md",
       "docs/SERVER_INSTALL.md",
-      "docs/CODE_LOADING.md"
+      "docs/CODE_LOADING.md",
+      "docs/LOW_STOCK.md",
+      "docs/PRODUCT_ORDER.md"
     ],
     "tests/**": [
       "tests/security-hardening.test.mjs",
@@ -228,7 +230,8 @@
       "README.md",
       "package.json",
       "package-lock.json",
-      "tsconfig.json"
+      "tsconfig.json",
+      "llms.txt"
     ],
     "scripts/**": [
       "scripts/start.mjs",
@@ -262,7 +265,16 @@
       "scripts/windows/uninstall-service.ps1",
       "scripts/https-cert.mjs",
       "scripts/server/**",
-      "scripts/startup-config.mjs"
+      "scripts/startup-config.mjs",
+      "scripts/create-aidot-express/LICENSE",
+      "scripts/create-aidot-express/NOTICE",
+      "scripts/create-aidot-express/README.md",
+      "scripts/create-aidot-express/cli.mjs",
+      "scripts/create-aidot-express/package.json",
+      "scripts/examples/low-stock/controller/StockController.js",
+      "scripts/examples/low-stock/run.mjs",
+      "scripts/examples/low-stock/service/StockService.js",
+      "scripts/examples/product-order.mjs"
     ],
     "workspace/**": [
       "workspace/README.md"

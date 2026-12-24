@@ -24,7 +24,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "c818a53182111c7686d9c02be3e70ad5c7eff8314bed6f41c3f47a5289808ca7"
+      "sha256": "a2867b4a9d639e627a9839165aa37f9aa507a9022881d8cedd5562ae1be616f4"
     },
     {
       "path": "THIRD_PARTY_NOTICES.txt",
@@ -856,11 +856,11 @@
     },
     {
       "path": "context7.json",
-      "sha256": "4b5538d08bb2fa49da1fc37ad0412273761f6734a9b58263f727b0aa6c171d64"
+      "sha256": "8872aafad7ae61282038ed920f420789970b338c0cd8dec28e568a261fa4d292"
     },
     {
       "path": "docs/AI_QUICKSTART.md",
-      "sha256": "041f3a4548f6319d0da1af1208128e079c35966d2977a81a2e57f505b6ddb254"
+      "sha256": "432af875438b34f218bbb6feb740be8eb2ee52b9835a285db0f39b97120ac42b"
     },
     {
       "path": "docs/ARCHITECTURE.md",
@@ -881,6 +881,14 @@
     {
       "path": "docs/LICENSING.md",
       "sha256": "6876241192bd89853185e704726f9ff4480fdf7f8230ac21f2a45eeb775f464a"
+    },
+    {
+      "path": "docs/LOW_STOCK.md",
+      "sha256": "4afcdc7648f7440df397b2adc5dbb4c8d7698303c941379267a0591c06049e8b"
+    },
+    {
+      "path": "docs/PRODUCT_ORDER.md",
+      "sha256": "165292c951a6fe34327a0acac6c4cb586f6a1bb3b3da83f4eb1a80751be1119d"
     },
     {
       "path": "docs/SECURITY_OPERATIONS.md",
@@ -1579,6 +1587,10 @@
       "sha256": "e03b3d279fa5e27b747d2d465ca9ccfa2c2fc47da2913aedb0e278b56a8ddff1"
     },
     {
+      "path": "llms.txt",
+      "sha256": "26055178c87831a2703ea48e0071bd508dab6a4fc0b5723b4ec9e072d2e66bf4"
+    },
+    {
       "path": "package-lock.json",
       "sha256": "aac82ca6f0d233658ba542b282f4f48288ade8939bf207ba0d6d2b32cd1f8880"
     },
@@ -1647,6 +1659,26 @@
       "sha256": "88c184dda31015513b906e68eb16bbe9bfbc68d314e045ba918851163285f375"
     },
     {
+      "path": "scripts/create-aidot-express/LICENSE",
+      "sha256": "578f309efb10b2004cd5140682e06ce047a064dac777ec08dd72f78db39131e4"
+    },
+    {
+      "path": "scripts/create-aidot-express/NOTICE",
+      "sha256": "0ad3e67aa98d39060be89183cd976383acfa4cebff63acd673faaddfe5d0b932"
+    },
+    {
+      "path": "scripts/create-aidot-express/README.md",
+      "sha256": "98e869aa419cd0b408c77c2dbf8da2db7c8fda05e4335464828eb28780416e9e"
+    },
+    {
+      "path": "scripts/create-aidot-express/cli.mjs",
+      "sha256": "1330e2d9c3e6b3cd6dc5c51701340f1db72f9097ab0b2ecc18c69f0e3ab39963"
+    },
+    {
+      "path": "scripts/create-aidot-express/package.json",
+      "sha256": "0c878554b58fa2ce646b6f71a06736fd5089208763168b820f9256c5b4341dc8"
+    },
+    {
       "path": "scripts/electron-dev-host.cjs",
       "sha256": "2729284846f76461da28f71f07f47c214686f13cf8c0fb2fc69f12cf8ed01ba9"
     },
@@ -1665,6 +1697,22 @@
     {
       "path": "scripts/ensure-build-deps.mjs",
       "sha256": "4cb93b4e2a6002e4b3a215443316fbd3e73bdcbdccd0f6bf96afae13a3edfc3d"
+    },
+    {
+      "path": "scripts/examples/low-stock/controller/StockController.js",
+      "sha256": "5662916d0b7823bdc6b531542432e8f6384091a03d19d59791814c76180d58b0"
+    },
+    {
+      "path": "scripts/examples/low-stock/run.mjs",
+      "sha256": "ff6bb7f77f8a7822c1fe6ae445aa677478b2756b4f670dd66e697d362c00a472"
+    },
+    {
+      "path": "scripts/examples/low-stock/service/StockService.js",
+      "sha256": "4b885570a7183731530bae437d41fdf1a3eecd4bf7a071938860d1274cb05733"
+    },
+    {
+      "path": "scripts/examples/product-order.mjs",
+      "sha256": "e276417c7758f8c6458775073fe9ef117a6ac040210d68b5141a3c45587c1c4c"
     },
     {
       "path": "scripts/https-cert.mjs",
@@ -1688,7 +1736,7 @@
     },
     {
       "path": "scripts/publish/public-filter.json",
-      "sha256": "4add833187b0c2fa9c7a637640094b8907a53bb2639d6dbd974c89fb67a66c9c"
+      "sha256": "6bd64633402b46cd566c427317ef5be86db832049992130b327bc1782d2693ef"
     },
     {
       "path": "scripts/security-e2e.mjs",
