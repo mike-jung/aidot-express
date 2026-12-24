@@ -87,7 +87,7 @@ function screenPlan(screen, resources, endpoints) {
   };
 }
 
-function viewFile(screen, plan) {
+function viewFile(screen, plan, english) {
   const markup = plan.rows.map((row, r) => {
     const cells = row.widgets.map((_, i) => `        <div className=${json(columnClasses(screen.rows[r], i))}>
           <Widget screen={screen} widget={rows[${r}].widgets[${i}]} />
@@ -99,7 +99,7 @@ ${cells}
   const content = `import { useScreen } from '@/hooks/useScreen';
 import { ScreenHeader, Widget, rowStyle } from '@/components/Widgets';
 
-// 이 화면이 사용하는 API와 입력 필드다. 연결은 위젯의 key와 slots의 이름으로 정한다.
+// ${english ? 'This view maps API inputs to widgets by matching each widget key to a slot.' : '이 화면이 사용하는 API와 입력 필드다. 연결은 위젯의 key와 slots의 이름으로 정한다.'}
 const plan = ${json(plan)};
 const { rows } = plan;
 
@@ -308,6 +308,6 @@ export const t = (ko, en) => ${english ? 'en' : 'ko'};
     file('src/hooks/useScreen.js', reactData, 'store'),
     file('src/hooks/expressions.js', reactExpressions, 'store'),
     genApiClient(project), ...genTransportFiles(project),
-    ...screens.map(s => viewFile(s, screenPlan(s, resources, endpoints))),
+    ...screens.map(s => viewFile(s, screenPlan(s, resources, endpoints), english)),
   ].sort((a, b) => a.path.localeCompare(b.path));
 }

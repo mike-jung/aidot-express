@@ -3,7 +3,9 @@
 ///
 
 import { Service, Sql, Log } from '../core/decorators.js';
-import db from '../database/db.js';
+import { sampleDatabase } from '../database/sampleDb.js';
+
+const db = sampleDatabase('book');
 
 
 @Service('BookService')

@@ -141,7 +141,7 @@ async function saveFile(name, bytes, image = false) {
   throw fail(409, '같은 이름의 파일이 너무 많습니다.');
 }
 
-async function prepareMultipart(req, profile) {
+export async function prepareMultipart(req, profile, single = false, fields = null) {
   if (profile !== undefined && profile !== 'image')
     throw fail(400, '지원하지 않는 업로드 profile입니다.');
   const image = profile === 'image';
@@ -163,11 +163,22 @@ async function prepareMultipart(req, profile) {
   } catch {
     throw fail(400, '올바르지 않은 multipart 요청입니다.');
   }
+  // Extra text fields require an explicit caller-supplied allowlist. All
+  // other upload profiles keep their existing single-file contract.
+  if (fields && single) {
+    for (const key of Object.keys(fields)) {
+      const values = form.getAll(key);
+      if (values.length > 1 || (values.length && typeof values[0] !== 'string'))
+        throw fail(400, 'Expected a single text field: ' + key);
+      if (values.length) fields[key] = values[0];
+      form.delete(key);
+    }
+  }
   const entries = [...form.entries()];
   const files = entries.filter(([, value]) => typeof value !== 'string' && value.name);
   if (!files.length) throw fail(400, '파일이 없습니다.');
-  if (image && (entries.length !== 1 || files[0][0] !== 'file'))
-    throw fail(400, 'file 필드로 이미지 한 개를 보내 주세요.');
+  if ((image || single) && (entries.length !== 1 || files[0][0] !== 'file'))
+    throw fail(400, image ? 'file 필드로 이미지 한 개를 보내 주세요.' : 'file 필드로 파일 한 개를 보냅니다.');
 
   // Validate the entire batch before writing any file.
   const prepared = [];
@@ -208,7 +219,7 @@ export async function saveMultipart(req, { profile } = {}) {
 }
 
 // Preserve the existing JSON/base64 endpoint and its response fields.
-export async function saveBase64({ fileName, fileBase64 } = {}) {
+export function parseBase64Upload({ fileName, fileBase64 } = {}) {
   const name = safeName(fileName);
   if (typeof fileBase64 !== 'string') throw fail(400, 'fileBase64가 필요합니다.');
   const raw = fileBase64.replace(/^data:[^,]*;base64,/, '').replace(/\s/g, '');
@@ -219,6 +230,11 @@ export async function saveBase64({ fileName, fileBase64 } = {}) {
   const bytes = Buffer.from(raw, 'base64');
   if (!bytes.length) throw fail(400, '빈 파일입니다.');
   if (bytes.length > generalLimit()) throw fail(413, '파일이 너무 큽니다.');
+  return { name, bytes };
+}
+
+export async function saveBase64(params) {
+  const { name, bytes } = parseBase64Upload(params);
   return (await saveFile(name, bytes)).data;
 }
 

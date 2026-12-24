@@ -28,6 +28,7 @@ function emptyBucket(tsSec) {
     http: {
       count: 0,
       errCount: 0,
+      status5xxCount: 0,
       failCount: 0,   // ★ v1.11.9 4xx (요청이 거부된 것)
       sumMs: 0,
       maxMs: 0,
@@ -48,7 +49,7 @@ const MAX_SAMPLES_PER_BUCKET = 200; // 메모리 보호 (p95 통계는 200개면
 const MAX_TRACKED_ROUTES = 500;     // 라우트 수 상한 (오남용/공격으로 인한 메모리 폭주 방지)
 
 function emptyRouteBucket(tsSec) {
-  return { tsSec, count: 0, errCount: 0, failCount: 0, sumMs: 0, maxMs: 0 };
+  return { tsSec, count: 0, errCount: 0, status5xxCount: 0, failCount: 0, sumMs: 0, maxMs: 0 };
 }
 
 class MetricsCollector {
@@ -67,9 +68,12 @@ class MetricsCollector {
     // 최신 OS 샘플 (1초마다 기록). 시계열에서 빈 버킷을 이 값으로 채울 때 사용.
     this._latestOsSample = null;
     // 누적 카운터 (프로세스 전체)
+    // Only a bounded HTTP error code (400..599) can index these counters.
+    this._codeCounts = new Float64Array(200);
     this.totals = {
       httpCount: 0,
       httpErrCount: 0,
+      http5xxCount: 0,
       httpFailCount: 0,   // ★ v1.11.9 4xx
       dbCount: 0,
       dbErrCount: 0,
@@ -115,19 +119,29 @@ class MetricsCollector {
     if (durationMs > b.http.maxMs) b.http.maxMs = durationMs;
     if (b.http.samples.length < MAX_SAMPLES_PER_BUCKET) b.http.samples.push(durationMs);
     const isErr = statusCode >= 500 || statusCode === 0;
+    // Keep alerts and errPct on the original policy. A status family query
+    // must count only real 500–599 responses, excluding status 0 and 600+.
+    const is5xx = statusCode >= 500 && statusCode < 600;
     /* ★ v1.11.9 — 4xx 를 따로 센다. 예전에는 5xx 만 오류로 봐서 401/404/400 이 아무리 쏟아져도
        화면의 오류율이 0% 였다(실행 검증에서 404 15건이 errCount 0 으로 잡히는 것을 확인).
        errCount(5xx) 의 뜻은 그대로 둔다 — 경보 임계값의 의미가 바뀌면 안 되니까 — 항목만 더한다. */
     const isFail = statusCode >= 400 && statusCode < 500;
     if (isErr) b.http.errCount += 1;
+    if (is5xx) b.http.status5xxCount += 1;
     if (isFail) b.http.failCount += 1;
+    if ((isFail || is5xx) && Number.isInteger(statusCode)) {
+      const counts = b.http.codes ??= new Map();
+      counts.set(statusCode, (counts.get(statusCode) ?? 0) + 1);
+      this._codeCounts[statusCode - 400]++;
+    }
     this.totals.httpCount += 1;
     if (isErr) this.totals.httpErrCount += 1;
+    if (is5xx) this.totals.http5xxCount += 1;
     if (isFail) this.totals.httpFailCount += 1;
 
     // 라우트별 집계
     if (routeInfo) {
-      this._recordRoute(routeInfo, durationMs, isErr, isFail);
+      this._recordRoute(routeInfo, durationMs, isErr, isFail, is5xx);
     }
   }
 
@@ -136,7 +150,7 @@ class MetricsCollector {
     return `${info.method || 'GET'} ${info.path || '/'}`;
   }
 
-  _recordRoute(info, durationMs, isErr, isFail = false) {
+  _recordRoute(info, durationMs, isErr, isFail = false, is5xx = false) {
     const key = this._routeKey(info);
     let entry = this._routes.get(key);
     if (!entry) {
@@ -148,7 +162,7 @@ class MetricsCollector {
           method:     info.method     || null,
           path:       info.path       || null,
         },
-        total: { count: 0, errCount: 0, failCount: 0, sumMs: 0, maxMs: 0 },
+        total: { count: 0, errCount: 0, status5xxCount: 0, failCount: 0, sumMs: 0, maxMs: 0 },
         buckets: new Array(BUCKET_COUNT),
         minutes: new Map(),
       };
@@ -159,6 +173,7 @@ class MetricsCollector {
     entry.total.sumMs += durationMs;
     if (durationMs > entry.total.maxMs) entry.total.maxMs = durationMs;
     if (isErr) entry.total.errCount += 1;
+    if (is5xx) entry.total.status5xxCount += 1;
     if (isFail) entry.total.failCount += 1;   // ★ v1.11.9
 
     const tsSec = Math.floor(Date.now() / BUCKET_MS);
@@ -173,6 +188,7 @@ class MetricsCollector {
     rb.sumMs += durationMs;
     if (durationMs > rb.maxMs) rb.maxMs = durationMs;
     if (isErr) rb.errCount += 1;
+    if (is5xx) rb.status5xxCount += 1;
     if (isFail) rb.failCount += 1;   // ★ v1.11.9
 
     // 활성 분에만 저장한다. 라우트당 최대 1440개이며 장시간 미사용 후에도 오래된 값을 정리한다.
@@ -187,6 +203,7 @@ class MetricsCollector {
     mb.sumMs += durationMs;
     mb.maxMs = Math.max(mb.maxMs, durationMs);
     if (isErr) mb.errCount++;
+    if (is5xx) mb.status5xxCount++;
     if (isFail) mb.failCount++;
 
   }
@@ -204,12 +221,13 @@ class MetricsCollector {
     const start = long ? (Math.floor(end / 60) - Math.ceil(n / 60) + 1) * 60 : end - n + 1;
     const rows = [];
     for (const [key, entry] of this._routes.entries()) {
-      let count = 0, errCount = 0, failCount = 0, sumMs = 0, maxMs = 0;
+      let count = 0, errCount = 0, status5xxCount = 0, failCount = 0, sumMs = 0, maxMs = 0;
       const buckets = long ? [...entry.minutes.values()] : entry.buckets;
       for (const b of buckets) {
         if (!b || b.tsSec < start || b.tsSec > end) continue;
         count += b.count;
         errCount += b.errCount;
+        status5xxCount += b.status5xxCount;
         failCount += b.failCount || 0;
         sumMs += b.sumMs;
         if (b.maxMs > maxMs) maxMs = b.maxMs;
@@ -221,6 +239,7 @@ class MetricsCollector {
         resolutionSec: long ? 60 : 1,
         count,
         errCount,
+        status5xxCount,
         failCount,
         rps: count / Math.max(1, end - start + 1),
         avgMs: count > 0 ? sumMs / count : 0,
@@ -229,6 +248,7 @@ class MetricsCollector {
         failPct: count > 0 ? (failCount / count) * 100 : 0,   // ★ v1.11.9 4xx 비율
         totalCount: entry.total.count,
         totalErrCount: entry.total.errCount,
+        total5xxCount: entry.total.status5xxCount,
         totalFailCount: entry.total.failCount || 0,
       });
     }
@@ -237,6 +257,7 @@ class MetricsCollector {
       avgMs: (a, b) => b.avgMs - a.avgMs,
       maxMs: (a, b) => b.maxMs - a.maxMs,
       errCount: (a, b) => b.errCount - a.errCount,
+      status5xxCount: (a, b) => b.status5xxCount - a.status5xxCount,
       failCount: (a, b) => b.failCount - a.failCount,
     }[sortBy] || ((a, b) => b.count - a.count);
     rows.sort(cmp);
@@ -393,12 +414,43 @@ class MetricsCollector {
     if (this._osTimer) { clearInterval(this._osTimer); this._osTimer = null; }
   }
 
+  // Extra summaries are read on demand. Do not fill missing samples with zero
+  // or carry an old OS reading through a sampler outage.
+  getOsSummary(windowSec) {
+    const end = Math.floor(Date.now() / BUCKET_MS);
+    const n = Math.min(BUCKET_COUNT, Math.max(1, Math.floor(windowSec)));
+    let count = 0, cpu = 0, memory = 0, peakCpu = 0, peakMemory = 0;
+    for (let s = end - n + 1; s <= end; s++) {
+      const b = this.buckets[s % BUCKET_COUNT];
+      if (b?.tsSec !== s || !b.os || !Number.isFinite(b.os.cpuPct) || !Number.isFinite(b.os.memPct)) continue;
+      count++;
+      cpu += b.os.cpuPct;
+      memory += b.os.memPct;
+      peakCpu = Math.max(peakCpu, b.os.cpuPct);
+      peakMemory = Math.max(peakMemory, b.os.memPct);
+    }
+    return count ? {count, avgCpu: cpu / count, avgMemory: memory / count, peakCpu, peakMemory} : {count: 0};
+  }
+
+  getErrorCodeCount(code, windowSec) {
+    if (!Number.isInteger(code) || code < 400 || code > 599) return null;
+    if (windowSec === undefined) return this._codeCounts[code - 400];
+    if (!Number.isInteger(windowSec) || windowSec < 1 || windowSec > BUCKET_COUNT) return null;
+    const end = Math.floor(Date.now() / BUCKET_MS);
+    let total = 0;
+    for (let s = end - windowSec + 1; s <= end; s++) {
+      const b = this.buckets[s % BUCKET_COUNT];
+      if (b?.tsSec === s) total += b.http.codes?.get(code) ?? 0;
+    }
+    return total;
+  }
+
   /** 최근 windowSec 초 동안의 요약 스냅샷 */
-  getSnapshot(windowSec = 5) {
+  getSnapshot(windowSec = 5, {percentiles = false} = {}) {
     const end = Math.floor(Date.now() / BUCKET_MS);
     const start = end - Math.max(1, Math.min(BUCKET_COUNT, windowSec));
     const agg = {
-      http: { count: 0, errCount: 0, failCount: 0, sumMs: 0, maxMs: 0, samples: [] },
+      http: { count: 0, errCount: 0, status5xxCount: 0, failCount: 0, sumMs: 0, maxMs: 0, samples: [] },
       db:   { count: 0, errCount: 0, sumMs: 0, maxMs: 0, samples: [] },
       os:   null,
     };
@@ -409,6 +461,7 @@ class MetricsCollector {
       if (!b || b.tsSec !== s) continue;
       agg.http.count += b.http.count;
       agg.http.errCount += b.http.errCount;
+      agg.http.status5xxCount += b.http.status5xxCount;
       agg.http.failCount += b.http.failCount || 0;   // ★ v1.11.9
       agg.http.sumMs += b.http.sumMs;
       if (b.http.maxMs > agg.http.maxMs) agg.http.maxMs = b.http.maxMs;
@@ -430,6 +483,7 @@ class MetricsCollector {
     const http = {
       count:   agg.http.count,
       errCount: agg.http.errCount,
+      status5xxCount: agg.http.status5xxCount,
       failCount: agg.http.failCount,   // ★ v1.11.9 4xx
       failPct:  agg.http.count > 0 ? (agg.http.failCount / agg.http.count) * 100 : 0,
       rps:     agg.http.count / elapsed,
@@ -447,6 +501,15 @@ class MetricsCollector {
       p95Ms:   percentile(agg.db.samples, 95),
       errPct:  agg.db.count > 0 ? (agg.db.errCount / agg.db.count) * 100 : 0,
     };
+    if (percentiles) {
+      for (const [target, sample] of [[http, agg.http], [db, agg.db]]) {
+        const sorted = sample.samples.sort((a, b) => a - b);
+        target.sampleCount = sorted.length;
+        for (const p of [50, 90, 99]) {
+          target['p' + p + 'Ms'] = sorted.length ? sorted[Math.floor(p / 100 * (sorted.length - 1))] : null;
+        }
+      }
+    }
     const osSnap = latestOs ? {
       cpuPct:     latestOs.cpuPct,
       memPct:     latestOs.memPct,

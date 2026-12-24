@@ -6,7 +6,7 @@ Which product should appear first in the list? Insert a pen first and a more exp
 
 ## Choose how to start
 
-This walkthrough uses **[Aidot Express Public v1.57.2](https://github.com/mike-jung/aidot-express/releases/tag/v1.57.2)**. Check the [latest release](https://github.com/mike-jung/aidot-express/releases/latest) for newer builds.
+For the [file transfer exercise](../README.md#test-file-access), use the [Public 1.57.11 server or source](https://github.com/mike-jung/aidot-express/releases/tag/v1.57.11). The desktop instructions below use **[Aidot Express Public v1.57.2](https://github.com/mike-jung/aidot-express/releases/tag/v1.57.2)**. Check the [latest release](https://github.com/mike-jung/aidot-express/releases/latest) for newer builds.
 
 - **Desktop app** — On Windows x64, install `Aidot.Express-Setup-1.57.2-x64.exe`. On Linux x64, open `Aidot.Express-1.57.2.AppImage`. Verify your file against `Aidot-Express-1.57.2-Public-SHA256SUMS.txt`. The Windows installer is unsigned. Sign in and go straight to [model setup](#run-the-model-locally-with-no-gpu).
 - **Source checkout** — Start at step 1 to preview SQL and run the terminal commands. Check [package.json](../package.json) for the source version and supported Node.js releases.
@@ -47,7 +47,7 @@ npm --prefix admin-client ci
 npm start -- --database sqlite
 ```
 
-Public 1.57.2 uses the bundled Windows x64 SQLite binary. See [Windows source installation](USAGE_FAQ.md#windows-source-installation) for older checkouts.
+Since 1.57.2, Public uses the bundled Windows x64 SQLite binary. See [Windows source installation](USAGE_FAQ.md#windows-source-installation) for older checkouts.
 
 Follow [first sign-in](../README.md#first-sign-in) using the address printed at startup. Use the protocol and port shown in the terminal. The default application port is `7901`. Keep the generated credentials private and rotate the initial password. On later runs, use `npm start`.
 

@@ -6,7 +6,7 @@ import {locale} from './useI18n';
 import {confirmDialog} from './useConfirm';
 import {catalogRoutes, hasSnackExample, appendEntries, loadContracts, initialVariables, reviewEntries,
   entrySummary, checkEntry, checkResponse} from '../utils/collectionPlan.js';
-import {FORMAT, newKey, safeEntry, safeGroup, safeRule, snackSample, isTestPath, evaluateResult, varName} from '../utils/apiCollections';
+import {FORMAT, newKey, safeEntry, safeGroup, safeRule, snackSample, isTestPath, evaluateResult, varName, maskFileLinks} from '../utils/apiCollections';
 
 export const tr = (ko,en) => locale.value === 'ko' ? ko : en;
 const copy = o => JSON.parse(JSON.stringify(o));
@@ -51,8 +51,15 @@ export function useApiWorkspace(controllers,record,fetchParams) {
   function restore() {
     groups.value=[];
     try {
-      const saved=JSON.parse(localStorage.getItem(key.value)||'[]');
+      const original=localStorage.getItem(key.value)||'[]';
+      let sanitized=false;
+      const saved=JSON.parse(original,(field,value)=>{
+        const clean=maskFileLinks(value,field);
+        if(clean!==value)sanitized=true;
+        return clean;
+      });
       groups.value=saved.map(safeGroup);
+      if(sanitized)localStorage.setItem(key.value,JSON.stringify(groups.value));
     } catch {problem.value=tr(...copyText.msgCannotReadSavedCollections)}
   }
   restore();

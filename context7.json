@@ -17,7 +17,7 @@
   "rules": [
     "Check package.json for the source version. Start with README.md and docs/AI_QUICKSTART.md.",
     "For a runnable Spring-style REST controller and injected service, use docs/LOW_STOCK.md. For a local SQL test that needs no npm install or model, use docs/PRODUCT_ORDER.md. Both examples require a source checkout.",
-    "Public v1.57.2 includes AI Studio for Windows x64 and Linux x64. Check https://github.com/mike-jung/aidot-express/releases/latest for the latest release. See docs/AI_QUICKSTART.md for the desktop and source workflows.",
+    "For managed file uploads, per-user access, public links and revocation, use the Public 1.57.11 source or Windows server and README.md#test-file-access. Public v1.57.2 is the separate desktop build with AI Studio for Windows x64 and Linux x64. Check https://github.com/mike-jung/aidot-express/releases/latest for the latest release. See docs/AI_QUICKSTART.md for the desktop and source workflows.",
     "Public opt-ins include AUTH_CREDENTIAL_POLICY=strict, AUTH_ACCOUNT_IP_RANGES, AUTH_ACCESS_HISTORY_ENABLED=true and ACCESS_MIN_RETENTION_DAYS. Check the account ID, trusted network and retention period before setting them.",
     "Enterprise AIDOT_DISCLOSURE_ROUTES uses all for existing API access, allowed for roles, or approval to repeat one matching request within 10 minutes of another administrator's approval. The review ZIP has a separate purpose check.",
     "Use a Public source checkout for SQL preview commands. Desktop users can start at model setup. The standalone server ZIP is a separate distribution.",

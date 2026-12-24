@@ -10,7 +10,7 @@ const props = defineProps({
   current: Boolean,
   hasDraft: Boolean,
 });
-defineEmits(['apply', 'cancel', 'settings']);
+defineEmits(['apply', 'cancel', 'settings', 'choose']);
 const { t } = useI18n();
 const router=useRouter(), flags=useUiFlagsStore();
 // Never bind a caller-supplied href, name with parameters or query object.
@@ -43,6 +43,17 @@ const state = computed(() => ({
 const testing = computed(() => props.task.tools?.includes('api_test'));
 const inspection = computed(() => props.task.tools?.length === 1 && props.task.tools[0] === 'db' && props.task.status === 'done' && !props.task.operations?.length);
 const columns = computed(() => [...new Set((props.task.rows ?? []).flatMap(row => Object.keys(row)))]);
+const choices = computed(() => {
+  const {action, status, rows} = props.task;
+  if (action !== 'context.choose' || status !== 'needs_input' || !Array.isArray(rows) || !rows.length) return null;
+  const items = rows.map(row => ({
+    number: String(row?.No ?? row?.번호),
+    target: row?.Target ?? row?.대상,
+    question: row?.Question ?? row?.확인할내용,
+  }));
+  return items.every(({number, target, question}, i) => number === String(i + 1) &&
+    typeof target === 'string' && target.trim() && typeof question === 'string' && question.trim()) ? items : null;
+});
 const isSchema = computed(() => ['name','type','required'].every(key => columns.value.includes(key)));
 const columnName = key => ({
   name:t('aiStudio.column'), type:t('aiStudio.type'), required:t('aiStudio.requiredStatus'), table:t('aiStudio.tableName'),
@@ -136,7 +147,18 @@ function changeLabel(change) {
       <pre>{{JSON.stringify(task.requestExample, null, 2)}}</pre>
     </details>
     <AiStudioOutput v-if="task.apiResult || task.screen" :task="task"/>
-    <div v-if="task.rows" class="results">
+    <div v-if="choices" class="choice-list" role="group" :aria-label="task.title">
+      <button v-for="choice in choices" :key="choice.number" type="button" class="choice"
+              :disabled="!current || hasDraft" @click="$emit('choose',choice.number)">
+        <span class="choice-number">{{choice.number}}</span>
+        <span class="choice-text">
+          <b>{{choice.target}}</b>
+          <span>{{choice.question}}</span>
+        </span>
+        <i class="bi bi-chevron-right" aria-hidden="true"></i>
+      </button>
+    </div>
+    <div v-else-if="task.rows" class="results">
       <strong>{{isSchema ? t('aiStudio.columns') : t('aiStudio.rowCount', {count:task.rows.length})}}</strong>
       <div v-if="columns.length" class="scroll" tabindex="0" role="region" :aria-label="t('aiStudio.queryResults')">
         <table>
@@ -156,7 +178,7 @@ function changeLabel(change) {
     <footer v-if="current && !task.workflow">
       <span v-if="hasDraft">{{t('aiStudio.draftHint')}}</span>
       <span v-else-if="task.status==='ready'">{{t('aiStudio.editHint')}}</span>
-      <span v-else>{{t('aiStudio.detailsHint')}}</span>
+      <span v-else-if="!choices">{{t('aiStudio.detailsHint')}}</span>
       <button :disabled="hasDraft" @click="$emit('cancel')">{{t('aiStudio.cancel')}}</button>
       <button v-if="task.status==='ready'" class="apply" :disabled="hasDraft" @click="$emit('apply')">
         <i class="bi bi-check-lg"></i> {{t('aiStudio.apply')}}
@@ -204,6 +226,21 @@ button:hover:not(:disabled) {background:var(--bs-tertiary-bg)}
 button.apply {background:#285dd9; border-color:#285dd9; color:#fff}
 button.apply:hover:not(:disabled) {background:#153f9e}
 button:disabled {opacity:.5}
+.choice-list {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:10px; margin-top:13px}
+button.choice {display:grid; grid-template-columns:32px minmax(0,1fr) auto; gap:11px; align-items:center;
+  text-align:start; padding:12px; border-radius:14px; background:var(--bs-body-bg); line-height:1.4}
+.choice-number {display:grid; place-items:center; width:32px; height:32px; border-radius:50%;
+  color:var(--bs-primary-text-emphasis); background:var(--bs-primary-bg-subtle); font-variant-numeric:tabular-nums}
+.choice-text {display:grid; gap:3px; overflow-wrap:anywhere; min-width:0}
+.choice-text b {font-size:14px}
+.choice-text span {font-size:13px; color:var(--bs-secondary-color); font-weight:500}
+.choice i {color:var(--accent); font-size:13px}
+button.choice:hover:not(:disabled), button.choice:focus-visible {border-color:var(--accent);
+  background:color-mix(in srgb, var(--accent) 6%, var(--bs-body-bg))}
+button.choice:focus-visible {outline:3px solid var(--accent); outline-offset:2px}
+button.choice:disabled {opacity:.7; background:var(--bs-tertiary-bg); cursor:not-allowed}
+.choice:disabled .choice-number {background:var(--bs-secondary-bg); color:var(--bs-secondary-color)}
+.choice:disabled i {visibility:hidden}
 @media(min-width:581px) and (max-height:940px) {
   .task {line-height:1.5}
   dl {gap:6px 18px}

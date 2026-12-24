@@ -293,6 +293,8 @@ SELECT method,
 -- 일 단위 집계
 SELECT DATE_FORMAT(ts, '%Y-%m-%d') AS bucket,
        COUNT(*)                                   AS count,
+       COUNT(CASE WHEN status >= 400 AND status < 500 THEN 1 END) AS rejected_4xx,
+       COUNT(CASE WHEN status >= 500 AND status < 600 THEN 1 END) AS status_5xx,
        SUM(CASE WHEN status >= 500 THEN 1 ELSE 0 END) AS err_count,
        COUNT(DISTINCT username)                   AS distinct_users
   FROM access_logs
@@ -334,6 +336,8 @@ SELECT CONCAT(DATE_FORMAT(ts, '%Y-%m-%d %H'), '_',
 -- 시간 단위 집계
 SELECT DATE_FORMAT(ts, '%Y-%m-%d %H:00') AS bucket,
        COUNT(*)                                   AS count,
+       COUNT(CASE WHEN status >= 400 AND status < 500 THEN 1 END) AS rejected_4xx,
+       COUNT(CASE WHEN status >= 500 AND status < 600 THEN 1 END) AS status_5xx,
        SUM(CASE WHEN status >= 500 THEN 1 ELSE 0 END) AS err_count,
        COUNT(DISTINCT username)                   AS distinct_users
   FROM access_logs
@@ -465,3 +469,26 @@ SELECT COUNT(*) AS c
    AND started_at >= DATE_SUB(NOW(), INTERVAL :ttl_sec SECOND)
    AND started_at >= :from_ts AND started_at < :to_ts
    AND (:username IS NULL OR username = :username);
+
+-- @name: studioActiveSessions
+-- 일반·관리자 계정의 번호가 겹칠 수 있다. resumed 세션의 계정 종류는 알 수 없다.
+SELECT COUNT(*) AS active_sessions,
+       COUNT(DISTINCT CASE WHEN session_kind = 'admin' THEN user_id END) AS admin_accounts,
+       COUNT(DISTINCT CASE WHEN session_kind = 'user' THEN user_id END) AS user_accounts,
+       COUNT(CASE WHEN session_kind NOT IN ('admin','user') THEN 1 END) AS unclassified_sessions
+  FROM user_sessions
+ WHERE ended_at IS NULL
+   AND started_at >= DATE_SUB(NOW(), INTERVAL :ttl_sec SECOND)
+   AND started_at >= :from_ts AND started_at < :to_ts;
+
+-- @name: studioAccessTotals
+-- 같은 시점의 총 요청과 4xx·5xx를 함께 집계한다. 사용자 이름과 경로는 반환하지 않는다.
+SELECT COUNT(*) AS requests,
+       COUNT(CASE WHEN status = :status_code THEN 1 END) AS matching_status,
+       COUNT(CASE WHEN status >= 400 AND status < 500 THEN 1 END) AS rejected_4xx,
+       COUNT(CASE WHEN status >= 500 THEN 1 END) AS errors_5xx,
+       COUNT(CASE WHEN status >= 500 AND status < 600 THEN 1 END) AS status_5xx,
+       COUNT(DISTINCT username) AS named_users,
+       COUNT(DISTINCT path) AS distinct_paths
+  FROM access_logs
+ WHERE ts >= :from_ts AND ts < :to_ts;

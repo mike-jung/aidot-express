@@ -29,7 +29,7 @@ const runtimePath = (rel) => !rel.startsWith('electron/build/') && (['package.js
   || /^(electron|src|lib|public|docs|mci-server)\//.test(rel) || (full && fullTools.has(rel)));
 const localSecurityEvidence = rel => rel.startsWith('docs/security/') && rel !== 'docs/security/APPLY-SECURITY-KO.md';
 // Training decks, offline archives and local test evidence are distributed separately.
-const separatelyDelivered = rel => /^docs\/(?:배포용-|설치캡처_|verification\/)/i.test(rel)
+const separatelyDelivered = rel => rel === 'docs/.gitignore' || /^docs\/(?:배포용-|설치캡처_|verification\/)/i.test(rel)
   || /^docs\/[^/]+(?:\.(?:pptx|pdf|zip)(?:\.sha256)?|(?:검증[^/]*|_\d{8})\.json)$/i.test(rel);
 let entries;
 if (full) {

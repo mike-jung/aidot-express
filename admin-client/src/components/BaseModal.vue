@@ -15,6 +15,9 @@
  *    · body 로 teleport — 부모의 overflow/transform 에 잘리지 않는다
  */
 import { ref, watch, nextTick, onBeforeUnmount, useId } from 'vue';
+import { useI18n } from '../composables/useI18n';
+
+const { t } = useI18n();
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -123,7 +126,7 @@ onBeforeUnmount(() => { if (props.open) unlockScroll(); });
                 <i v-if="icon" class="bi me-2" :class="icon"></i>
                 <slot name="title">{{ title }}</slot>
               </h5>
-              <button type="button" class="btn-close" aria-label="닫기"
+              <button type="button" class="btn-close" :aria-label="t('common.close')"
                       :disabled="busy" @click="requestClose"></button>
             </div>
             <div class="modal-body">

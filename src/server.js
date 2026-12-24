@@ -92,8 +92,28 @@ export function summarizeMci() {
   };
 }
 
+// Only dedicated readiness and console refresh routes belong here. A prefix
+// match would also suppress business APIs, configuration reads and audits.
+const POLLING_GETS = new Set([
+  '/health', '/health/live', '/health/ready',
+  '/api/admin/metrics/current', '/api/admin/metrics/alerts',
+  '/api/admin/ha/status', '/api/admin/ha/timeline',
+]);
+
+// null delegates to the ordinary log policy. A failed or explicitly enabled
+// poll must bypass the SPA filter even when a mounted router has trimmed req.url.
+export function pollingLogSkip(req, res, logPolling) {
+  if (req.method !== 'GET') return null;
+  const url = req.originalUrl || req.url || '';
+  const query = url.indexOf('?');
+  if (!POLLING_GETS.has(query < 0 ? url : url.slice(0, query))) return null;
+  return !logPolling && res.writableFinished !== false
+    && res.statusCode >= 200 && res.statusCode < 300;
+}
+
 export async function createServer({includeApplicationRoutes=true}={}) {
   const app = express();
+  const logPolling = /^(?:true|1|yes|on)$/i.test(process.env.LOG_POLLING?.trim() ?? '');
   app.set('bodyLimit', config.server.bodyLimit);
   startLoopLagMonitor();
 
@@ -146,6 +166,8 @@ export async function createServer({includeApplicationRoutes=true}={}) {
       //   AsyncLocalStorage 의 대표적인 함정이 바로 이것 — 밖에서 등록하면 getStore() 가 비어 있다.
       res.on('finish', () => {
         try {
+          // finish() also writes the memory ring. Decide before either sink.
+          if (pollingLogSkip(req, res, logPolling)) return;
           if (req.route?.path) setRoute((req.baseUrl || '') + req.route.path);
           const rec = traceStore.finish(ctx, {
             status: res.statusCode,
@@ -262,22 +284,22 @@ export async function createServer({includeApplicationRoutes=true}={}) {
   morgan.token('safeReferrer', (req) => redactUrl(req.get('referer') || '-'));
   const httpLogFormat =
     ':clientIp user=:authUser :httpLine :status :res[content-length] ":safeReferrer" ":user-agent"';
-  // ★ v1.11.0 — supervisor 의 생존 감시가 10초마다 /health/live 를 친다. 그 줄까지 로그에 남기면
-  //   하루 8,640줄이 감시 잡음이다. 실패하면 supervisor 쪽 로그([watchdog])에 남으므로 여기서는 뺀다.
   /* ★ v1.15.0 — 로그에 남길 이유가 없는 요청은 아예 찍지 않는다.
        예전에는 화면을 한 번 열 때마다 /assets/*.js · *.css · favicon · .well-known 이
        수십 줄씩 쌓여, 정작 봐야 할 줄이 그 사이에 묻혔다.
        (접속 통계에서 걸러내는 목록과 같은 기준이다) */
-  const HTTP_LOG_SKIP = [/^\/health/, /^\/favicon/, /^\/\.well-known\//, /^\/assets\//, /^\/vendor\//];
+  const HTTP_LOG_SKIP = [/^\/favicon/, /^\/\.well-known\//, /^\/assets\//, /^\/vendor\//];
   const HTTP_LOG_SKIP_EXT = /\.(?:js|mjs|css|map|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot)$/i;
   app.use(morgan(httpLogFormat, {
     stream: logger.stream,
-    skip: (req) => HTTP_LOG_SKIP.some((re) => re.test(req.path))
+    skip: (req, res) => pollingLogSkip(req, res, logPolling) ?? (
+      HTTP_LOG_SKIP.some((re) => re.test(req.path))
       || (HTTP_LOG_SKIP_EXT.test(req.path) && !req.path.startsWith('/api/'))
       /* ★ v1.16.4 — 콘솔 화면을 여는 것(/login · /controllers …)은 API 호출이 아니라
          브라우저가 index.html 을 받아 가는 것이다. 새로 고칠 때마다 한 줄씩 쌓여
          정작 봐야 할 API 호출이 묻힌다. 확장자 없는 GET 이면 화면 이동으로 본다. */
-      || (req.method === 'GET' && !req.path.startsWith('/api/') && !/\.[a-z0-9]+$/i.test(req.path)),
+      || (req.method === 'GET' && !req.path.startsWith('/api/') && !/\.[a-z0-9]+$/i.test(req.path))
+    ),
   }));
 
   // === 정적 파일 ===

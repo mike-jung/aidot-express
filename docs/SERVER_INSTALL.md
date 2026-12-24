@@ -4,7 +4,7 @@ This distribution runs a Node.js HTTPS service and its browser console. Electron
 
 ## Choose the distribution
 
-For the 1.57.2 offline Windows server, unzip `AidotExpress-1.57.2-Public-Windows-x64-20261220.zip` and run `.\start.cmd` from `AidotExpress`. Check `dependenciesMode` in `SERVER_MANIFEST.json` to identify the package. The server ZIP is distributed separately from the desktop installer. Packages built from source may use the `-offline` or `-online` suffix.
+For the [Public 1.57.11 offline Windows server](https://github.com/mike-jung/aidot-express/releases/tag/v1.57.11), extract `aidot-express-server-1.57.11-public-win32-x64-offline.zip`. Open the extracted folder that contains `start.cmd` and run `.\start.cmd` in PowerShell. Check `dependenciesMode` in `SERVER_MANIFEST.json` to identify the package. The server ZIP is distributed separately from the desktop installer. Packages built from source may use the `-offline` or `-online` suffix.
 
 | Distribution | Included | First start | Dependency changes |
 | --- | --- | --- | --- |
@@ -19,7 +19,7 @@ The Offline guarantee concerns bootstrap dependency installation. Configured app
 
 ## Build on the target operating system
 
-Use x64 Node.js 24.24.0 with npm to reproduce the 1.57.2 build. For other supported versions, follow the `engines.node` range in `package.json` (`^22.24.0 || ^24.24.0 || ^26.15.1`). Build Windows packages on Windows and Linux packages on Linux or WSL; cross compilation is rejected. Native SQLite and Argon2 modules must match the platform and bundled Node.js. Native build tools may be needed when upstream prebuilt modules are unavailable.
+Use x64 Node.js 24.24.0 with npm to reproduce the 1.57.11 build. For other supported versions, follow the `engines.node` range in `package.json` (`^22.24.0 || ^24.24.0 || ^26.15.1`). Build Windows packages on Windows and Linux packages on Linux or WSL; cross compilation is rejected. Native SQLite and Argon2 modules must match the platform and bundled Node.js. Native build tools may be needed when upstream prebuilt modules are unavailable.
 
 ~~~powershell
 npm ci --omit=dev

@@ -198,6 +198,24 @@ async function disclosureMapping(source) {
   const policy=await import('../../lib/admin/service/security-review/disclosureRoutes.mjs');
   return {policy,rules:policy.parsePolicies(source)};
 }
+// File routes are an indivisible subtree. Express uses case-insensitive
+// matching and accepts trailing slashes, including on nested router mounts.
+export function checkFileRouteOwnership(basePath, routes, replacing=[]) {
+  const normalize=p=>String(p||'').toLowerCase().replace(/\/+$/,'');
+  const managed=rs=>rs.some(r=>normalize(r.path)==='/files/access');
+  const claims=(base,rs,owned)=>{
+    const root=owned+'/files';
+    const inside=p=>p===root || p.startsWith(root+'/');
+    return base===owned||inside(base)||rs.some(r=>inside(normalize(base+(r.path||'/'))));
+  };
+  const base=normalize(basePath);
+  for(const info of registeredControllers.values()){
+    if(replacing.includes(info.file))continue;
+    const path=normalize(info.basePath),existing=info.ctor[META.ROUTES]||[];
+    if((managed(routes)&&claims(path,existing,base))||(managed(existing)&&claims(base,routes,path)))
+      throw Object.assign(new Error('File API path already in use by '+info.ctor.name+'.'),{status:409});
+  }
+}
 function _buildRouter(Ctor, sourceFile = null, disclosure=null) {
   const basePath = Ctor[META.BASE_PATH] || '';
   const routes = Ctor[META.ROUTES] || [];
@@ -660,6 +678,7 @@ export async function loadSingleControllerFile(app, file, { replacesFile = file,
           [Ctor.name,registeredControllers.get(file)?.ctor.name,registeredControllers.get(replacesFile)?.ctor.name].includes(rule.controller)));
         mapping.policy.validateMappings(affected,[Ctor],META);
       }
+      checkFileRouteOwnership(Ctor[META.BASE_PATH],Ctor[META.ROUTES]||[],[file,replacesFile]);
       const built = _buildRouter(Ctor, file, mapping);
       // Validate the mount path too, without touching the live router stack.
       const candidate = express.Router();

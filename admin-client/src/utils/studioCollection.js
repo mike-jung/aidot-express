@@ -38,13 +38,14 @@ export function inspectCollection(text,user,previous,locale='ko',read=k=>localSt
     if(!Array.isArray(raw))return result(t('invalid'));
     if(!raw.length)return result(t('empty'));
     const all=raw.map(safeGroup);
-    const groups=all.filter(g=>query.title?g.name===query.title:text.includes(g.name));
-    const options=groups.length||query.title?groups:all;
+    const normalize=name=>name.normalize('NFC').trim().toLowerCase();
+    const options=query.title?all.filter(g=>normalize(g.name)===normalize(query.title)):all;
     if(!options.length)return result(t('absent'));
-    if(query.inventory||options.length!==1)return result(t('select'),options.slice(0,100).map(g=>({
+    if(query.inventory||options.length!==1)return result(query.inventory?t('inventory').replace('{n}',String(options.length)):t('select'),options.slice(0,100).map(g=>({
       [t('group')]:safeLabel(g.name)?g.name:t('hidden'),[t('count')]:g.requests.length})),null);
     const group=options[0],rows=[],source=new Map();
     if([query.variable,query.field].some(v=>v&&!visible(v)))return result(t('secret'),[],null);
+    if(query.step!==null&&(!Number.isSafeInteger(query.step)||query.step<1||query.step>group.requests.length))return result(t('absent'),[],null);
     const capturePath=value=>value.split('.').every(k=>visible(k)||/^\d{1,4}$/.test(k))?value:t('hidden');
     for(const [index,entry] of group.requests.entries()){
       const {fields,uses}=inspectDraft(entry),rule=entry.rule,n=index+1;

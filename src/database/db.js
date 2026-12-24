@@ -269,7 +269,7 @@ export async function initDb() {
     try {
       const probe = Promise.race([
         (async () => {
-          const conn = await pool.getConnection();
+          const conn = independent ? await pool.getStartupConnection() : await pool.getConnection();
           try { await conn.ping(); } finally { conn.release(); }
         })(),
         new Promise((_, rej) => setTimeout(() => rej(new Error('접속 확인 시간 초과(3초)')), 3_000)),

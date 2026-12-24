@@ -14,7 +14,7 @@ Ask AI Studio to build a product API. Inspect the generated service and SQL, sen
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Node](https://img.shields.io/badge/node-24.24.0%20LTS-brightgreen)
-[![Version](https://img.shields.io/badge/version-1.57.2-orange)](https://github.com/mike-jung/aidot-express/releases/latest)
+[![Version](https://img.shields.io/badge/version-1.57.11-orange)](https://github.com/mike-jung/aidot-express/releases/latest)
 
 </div>
 
@@ -94,6 +94,7 @@ The framework registers the route and injects `SnackService`. Change the query o
 | Review the SQL | Name a query with `-- @name: findById` and bind values such as `:id`. Keep business logic in services and SQL in files your database team can review. |
 | Change a running API | Reload controllers and services individually. If a controller reload fails, the previous router keeps serving requests. [Loading behavior and limits](docs/CODE_LOADING.md) |
 | Reproduce a bug | Save a sequence of API calls, carry values between requests, check the responses and inspect the trace for the failing step. |
+| Share a file | Generate upload and download routes, compare the downloaded file with its original in API Test, and [revoke a public link](#test-file-access) without deleting the file. |
 | Build the client | Connect list, detail and edit screens in the screen designer. Export a Vue 3 or React project with source code and build instructions. |
 | Run on a restricted network | Install a server kit with the runtime and production dependencies included. Provision external services, AI models and frontend build dependencies separately. |
 
@@ -222,6 +223,18 @@ Use a development database. The earlier snack tutorial can stay in place. Start 
 
 Expand **Steps** to see what ran. You can change a saved layout, bind widgets to registered endpoints, select visible columns and configure live updates. The image test sends one PNG, JPEG or WebP up to 5 MiB and downloads it for byte comparison. Edits to supported workspace source files are checked before reloading. The generator protects hand-edited files from being overwritten.
 
+### Test file access
+
+Use the [1.57.11 server or source](https://github.com/mike-jung/aidot-express/releases/tag/v1.57.11) for this exercise. In the [Public labs](https://github.com/mike-jung/aidot-express/releases/download/v1.57.11/Aidot-Express-1.57.11-Public-Labs.zip), chapter 03 creates a business controller, 06 tests file transfer, 07 connects a screen and 08 repeats the task in AI Studio.
+
+1. On a business controller such as `/api/photos`, enable **File transfer**. Choose **Each user sees their own files**. Leave public links set to **Nobody** and save.
+2. In **API Test → File transfer**, select the controller, sign in and upload a sample image. List the files and download the image to compare it with the original. Another user should have a separate list.
+3. To share one harmless image, set **Who can create public links?** to **Admins and uploaders**. Upload a new image with **Create a public link when uploading this file** selected. Open the returned link in a private browser window.
+4. Select **Revoke link** and request the same URL again. The link stops working. The signed-in owner can still download the original.
+5. In **Screen Designer**, bind the file transfer widget to the same controller. In **AI Studio**, try “List uploaded files on the photos controller.”
+
+Sending `visibility=public` requests a link for that upload. The server checks the controller policy and the uploader’s permissions. Leaving it out keeps the file private to the configured audience. A link grants access to one file. It never exposes the file list. Revoking it cannot erase copies already downloaded.
+
 ### Find an action and check the result
 
 Open **Available actions** in AI Studio. The searchable list reflects your current permissions, edition and enabled features. Selecting an example fills the message box. You can edit it before sending it.
@@ -334,7 +347,7 @@ The Full deployment kit includes **aidot-gateway**, a monitored TCP gateway for 
 
 **Aidot Monitor** (`aidot-monitor`) runs on an operator's PC. Its console and wallboard compare node reports with independent HTTPS checks from the client network. They show application and gateway health, database connectivity and replication status, middleware checks and security signals. Email and SMS delivery are opt-in.
 
-A two-node site runs an application and a MariaDB instance on **each** computer. A witness coordinates automatic takeover and prevents conflicting ownership. Active/Active requires an independent topology and an authenticated witness. Use HTTPS for the witness in production. Without a witness, use Active/Standby with a manual takeover procedure. Both modes keep a single MariaDB writer. Keep backups independent from both nodes.
+A two-node site runs an application and a MariaDB instance on **each** computer. Active/Standby and Active/Active both use a single MariaDB writer. Independent deployments require authenticated arbitration. The default uses a separate HTTPS witness. Enterprise also offers a two-host option with one arbiter on each server. Both must agree to grant a normal lease. If communication fails, new writes stop until agreement returns or the surviving host verifies independent proof of isolation and the final committed MariaDB position. The return policy controls when to switch back after recovery. Keep backups independent from both nodes.
 
 | Application mode | Which application accepts new work? | Which database accepts writes? |
 |---|---|---|

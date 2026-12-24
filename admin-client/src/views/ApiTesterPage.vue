@@ -9,6 +9,9 @@ import { confirmDialog } from '../composables/useConfirm';
  */
 import { ref, computed, onMounted, watch } from 'vue';
 import http from '../api/http';
+import ApiFileTest from '../components/ApiFileTest.vue';
+import fileText from '../locales/ui/apiFileTest.js';
+import {matchesFileRoute,transferRoutes} from '../utils/apiFileTransfer.js';
 import ApiWorkspace from '../components/ApiWorkspace.vue';
 import {entrySummary} from '../utils/collectionPlan.js';
 import {useApiWorkspace,tr} from '../composables/useApiWorkspace';
@@ -26,6 +29,19 @@ const loading = ref(false);
 const error = ref(null);
 const controllers = ref([]);
 
+const fileMode=ref(false);
+const initialBase=ref('');
+const fileRoutes=computed(()=>transferRoutes(controllers.value));
+function showFiles(base=''){
+  initialBase.value=base;
+  fileMode.value=true;
+}
+function selectRoute(r, name){
+  // Keep file links in the dedicated tester, outside request history and collections.
+  const upload=fileRoutes.value.find(f=>matchesFileRoute(f,r));
+  if(upload){showFiles(upload.base);return;}
+  lab.openRoute(r,name);
+}
 const search = ref('');
 const showAdmin = ref(false);
 const showUser = ref(true);
@@ -209,14 +225,20 @@ onMounted(load);
         <small v-else-if="tab==='collections'" class="text-secondary ms-2">{{lab.groups.length}} {{tr(...copyText.msgCollections)}}</small>
         <small v-else class="text-secondary ms-2">{{ t('designer.api_favorites').replace('{n}', history.filter(h => h.isFavorite).length) }}</small>
       </span>
-      <button class="btn btn-sm btn-outline-secondary" @click="load" :disabled="loading" :aria-label="tr(...copyText.msgRefresh)">
+      <div class="d-flex align-items-center gap-2">
+      <button type="button" class="btn btn-sm btn-primary" data-testid="file-mode" :disabled="loading||lab.running" @click="fileMode?fileMode=false:showFiles()">
+        <i class="bi me-1" :class="fileMode?'bi-arrow-left':'bi-paperclip'"></i>{{tr(...(fileMode?fileText.close:fileText.title))}}
+      </button>
+      <button type="button" v-if="!fileMode" class="btn btn-sm btn-outline-secondary" @click="load"  :disabled="loading" :aria-label="tr(...copyText.msgRefresh)">
         <i class="bi bi-arrow-clockwise"></i>
       </button>
+      </div>
     </div>
     <div class="card-body">
       <div v-if="error" class="alert alert-danger small">{{ error }}</div>
 
-      <div class="row g-3">
+      <ApiFileTest v-if="fileMode" :targets="fileRoutes" :initial="initialBase"/>
+      <div v-show="!fileMode" class="row g-3">
         <!-- 좌측 패널 -->
         <div class="col-lg-5">
           <!-- 탭 -->
@@ -274,7 +296,7 @@ onMounted(load);
                         class="route-item w-100 text-start border-0 px-2 py-1 d-flex align-items-center"
                         :class="{ active: selectedRoute && selectedRoute.controllerName === c.controllerName
                                  && selectedRoute.method === r.method && selectedRoute.fullPath === r.fullPath }"
-                        @click="lab.openRoute(r, c.controllerName)">
+                        @click="selectRoute(r, c.controllerName)">
                   <span class="badge me-2" :class="methodBadgeClass(r.method)" style="width:54px">{{ r.method }}</span>
                   <code class="small flex-grow-1" style="color:#2b2f3a">{{ r.fullPath }}</code>
                   <small class="text-secondary ms-2">{{ r.handler }}</small>

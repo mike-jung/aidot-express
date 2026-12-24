@@ -4,6 +4,15 @@ export const FORMAT = 'aidot-api-collection/1';
 export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 export const secret = /password|passwd|pwd|authorization|token|api[-_]?key|cookie|secret|credential|session[-_]?id|private[-_]?key|주민번호|비밀번호|인증번호/i;
+// Public download URLs grant access to one file. Keep the route template
+// usable without persisting or redisplaying the random share ID.
+const linkId = /^(?:[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/i;
+const fileLink = /(\/api\/(?:note-files|[a-z][a-z0-9_-]{0,47}\/files)\/public\/)[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}(?=\/|[?#\s"']|$)/gi;
+export function maskFileLinks(value,key='') {
+  if(typeof value!=='string')return value;
+  if(/^share[-_]?id$/i.test(key) && linkId.test(value))return '';
+  return value.replace(fileLink,'$1:shareId');
+}
 const unsafe = /^(?:__proto__|constructor|prototype)$/;
 export const varName = k => /^[A-Za-z_]\w{0,63}$/.test(k) && !unsafe.test(k);
 const dotPath = s => s && s.length <= 200 && s.split('.').every(k => varName(k) || /^\d+$/.test(k));
@@ -17,10 +26,12 @@ function check(ok, reason = 'invalid') {
 }
 function str(v, max = 255) {
   check(typeof v === 'string' && v.length <= max && !/[\0\r\n]/.test(v));
+  check(maskFileLinks(v)===v, 'secret');
   return v.trim();
 }
 function publicValue(k, value, header = false) {
   check(!unsafe.test(k));
+  check(maskFileLinks(k)===k && maskFileLinks(value,k)===value,'secret');
   if (value === '' || value == null) return;
   if ((header && !/^(accept|content-type|accept-language|cache-control|x-request-id)$/i.test(k)) ||
       secret.test(k.normalize('NFKC').replace(/[\s_.-]/g,'')) ||
@@ -78,6 +89,7 @@ export function safeRule(r = {}) {
 export function safeEntry(input) {
   const { method, fullPath } = input;
   check(METHODS.includes(method) && isTestPath(fullPath), 'path');
+  check(maskFileLinks(fullPath)===fullPath,'secret');
   const name = str(input.name,80);
   check(name);
   const draft = input.draft || {};

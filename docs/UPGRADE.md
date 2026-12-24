@@ -4,7 +4,9 @@ Back up the database, `.env` and your `workspace` before upgrading. Stop the
 supervisor, desktop app or Windows service that uses those files. Keep the source
 and database backup together so a rollback can restore a compatible pair.
 
-1. For [Public v1.57.2](https://github.com/mike-jung/aidot-express/releases/tag/v1.57.2), use a fresh clone. Preserve local work as reviewed patches and reapply only the changes you need. Merging a branch from before the history cleanup can restore removed files.
+The [Public 1.57.2 desktop release](https://github.com/mike-jung/aidot-express/releases/tag/v1.57.2) uses a separate installer. For the [Public 1.57.11 server ZIP](https://github.com/mike-jung/aidot-express/releases/tag/v1.57.11), follow the [server guide](SERVER_INSTALL.md).
+
+1. For the 1.57.11 source, use a fresh clone. Preserve local work as reviewed patches and reapply only the changes you need. Merging a branch from before the history cleanup can restore removed files.
 2. Reconnect your local configuration and workspace. Keep them outside the
    framework source replacement. Review `.env.example` for new settings.
 3. Install the root and `admin-client` dependencies with `npm ci` in each folder.

@@ -6,7 +6,9 @@
 
 // 데코레이터 임포트
 import { Service, Sql, Log } from '../core/decorators.js';
-import db from '../database/db.js';
+import { sampleDatabase } from '../database/sampleDb.js';
+
+const db = sampleDatabase('students');
 
 
 // 학생 샘플 API 서비스

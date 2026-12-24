@@ -9,8 +9,10 @@
 ///        → 열려 있는 모든 화면의 목록이 새로고침 없이 갱신됩니다.
 ///
 import { Service, Sql, Log } from '../core/decorators.js';
-import db from '../database/db.js';
+import { sampleDatabase } from '../database/sampleDb.js';
 import sseHub from '../core/sse.js';
+
+const db = sampleDatabase('guestbook');
 
 export const GUESTBOOK_CHANNEL = 'guestbook';
 

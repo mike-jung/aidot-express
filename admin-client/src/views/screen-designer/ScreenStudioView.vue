@@ -628,7 +628,7 @@ const actions = {
           </div>
           <div class="col-md-6">
             <label class="form-label small">
-              부제목 <span class="text-secondary">(선택)</span>
+              {{ t('designer.subtitleOpt') }}
             </label>
             <input v-model="localScreen.header.subtitle" class="form-control form-control-sm" />
           </div>

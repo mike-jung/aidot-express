@@ -1776,7 +1776,9 @@ export default {
   },
 
   /* 화면 디자이너 위젯 카탈로그 (id 로 조회) */
+  shadow: { none: {label:'없음'}, sm: {label:'약함'}, md: {label:'중간'} },
   widget: {
+    fileTransfer: {label:'파일 전송',desc:'이미지를 올리고 서버 파일과 원본을 비교하거나 내려받습니다.'},
     calendar: { label: '달력', desc: '날짜별 월간 일정' },
     stat:       { label: 'Stat',          desc: '숫자 하나 큼직하게 (label + value)' },
     list:       { label: 'List',          desc: '작은 테이블 (rows 배열 렌더)' },
@@ -1879,6 +1881,10 @@ export default {
     cmd_service: '서비스',
     cmd_screen: '화면',
     cmd_quickJump: '빠른 이동',
+    cmd_search: '화면, 컨트롤러, 서비스, SQL 이름으로 검색',
+    cmd_empty: '“{query}”에 맞는 항목이 없습니다.',
+    cmd_move: '이동',
+    cmd_open: '열기',
     titleRequired: '화면 제목을 입력하세요',
     wizardHint: '화면 스튜디오에서 widget 을 추가/수정할 수 있습니다.',
     livePreview: '실시간 프리뷰 (API 소스는 실제 데이터 · 나머지는 mock)',

@@ -19,7 +19,7 @@ import { columnClasses, gridGap } from './responsiveLayout.js';
  *   - widget runtime 코드는 compositePreviewBuilder 의 것과 동일 (previewRuntimes.js 재사용)
  */
 import { WIDGET_PREVIEW_CODE, WIDGET_PREVIEW_CSS } from '../widget-templates/previewRuntimes.js';
-import { fileTransferMarkup, hasFileTransfer, transferPreview } from '../widget-templates/fileTransfer.js';
+import { fileTransferMarkup, hasFileTransfer, transferPreviewFor, withTransferLabels } from '../widget-templates/fileTransfer.js';
 
 /* ★ v1.11.7 — Vue 를 CDN 이 아니라 이 서버(public/vendor)에서 가져온다. 인터넷이 없는 병원망에서 미리보기가
    빈 화면이었다(CORS/ERR_FAILED). 미리보기 iframe 은 같은 출처라 상대 경로면 된다. */
@@ -42,7 +42,8 @@ function isTopKind(kind) { return TOP_KINDS.has(kind); }
 function isLeftSidebarKind(kind) { return LEFT_SIDEBAR_KINDS.has(kind); }
 function hasAnyMenu(layout) { return !NO_MENU_KINDS.has(layout?.kind); }
 
-export function buildWholeAppPreviewDoc({ project, authToken = '' } = {}) {
+export function buildWholeAppPreviewDoc({ project, authToken = '', lang = 'ko' } = {}) {
+  if (project) project = withTransferLabels(project,lang);
   if (!project) {
     return errorDoc('프로젝트 정보가 없습니다');
   }
@@ -124,7 +125,7 @@ export function buildWholeAppPreviewDoc({ project, authToken = '' } = {}) {
   const initialPath = menuItems[0]?.path || '/';
 
   return `<!DOCTYPE html>
-<html lang="ko">
+<html lang="${lang === 'en' ? 'en' : 'ko'}">
 <head>
 <meta charset="utf-8" />
 <title>${escapeHtml(project.name || 'Preview')}</title>
@@ -144,7 +145,7 @@ import { createApp, ref, computed, reactive, inject, provide, watch, onMounted, 
 
 // ---- Widget components ----
 ${WIDGET_PREVIEW_CODE}
-${hasFileTransfer(project) ? transferPreview+'\nWIDGETS.FileTransferWidget=FileTransferWidget;' : ''}
+${hasFileTransfer(project) ? transferPreviewFor(lang)+'\nWIDGETS.FileTransferWidget=FileTransferWidget;' : ''}
 
 // ---- Endpoint definitions (전역 공유) ----
 ${allEpDecls.join('\n')}

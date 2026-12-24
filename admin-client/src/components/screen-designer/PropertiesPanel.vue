@@ -492,7 +492,7 @@ const widgetHeightValue = computed({
         <button type="button" class="btn btn-sm btn-outline-primary d-flex align-items-center w-100"
                 @click="showKindPalette = true">
           <i class="bi bi-grid-3x3-gap me-2"></i>
-          <span class="fw-semibold">{{ getWidgetKind(selectedWidget.kind)?.label || selectedWidget.kind }}</span>
+          <span class="fw-semibold">{{ catalogLabel('widget', getWidgetKind(selectedWidget.kind)) || selectedWidget.kind }}</span>
           <span class="ms-auto text-muted small">
             <i class="bi bi-chevron-right"></i>
           </span>
@@ -585,7 +585,7 @@ const widgetHeightValue = computed({
         <select class="form-select form-select-sm"
                 :value="selectedWidget.style?.shadow ?? 'none'"
                 @change="onWidgetStylePatch({ shadow: $event.target.value })">
-          <option v-for="s in SHADOW_OPTIONS" :key="s.id" :value="s.id">{{ s.label }}</option>
+          <option v-for="s in SHADOW_OPTIONS" :key="s.id" :value="s.id">{{ catalogLabel('shadow', s) }}</option>
         </select>
       </div>
 

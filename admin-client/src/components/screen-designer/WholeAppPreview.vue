@@ -18,7 +18,7 @@ import { useAuthStore } from '../../stores/auth';
 import { hasFileTransfer } from '../../generator/widget-templates/fileTransfer';
 import { buildWholeAppPreviewDoc } from '../../generator/screens/wholeAppPreviewBuilder';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const auth = useAuthStore();
 const props = defineProps({
@@ -44,7 +44,7 @@ onBeforeUnmount(() => {
 
 const srcdoc = computed(() => {
   try {
-    return buildWholeAppPreviewDoc({ project: debouncedProject.value, authToken: auth.accessToken || '' });
+    return buildWholeAppPreviewDoc({ project: debouncedProject.value, lang: locale.value, authToken: auth.accessToken || '' });
   } catch (e) {
     return `<!DOCTYPE html><html><body style="padding:32px;font-family:monospace;color:#b91c1c">Preview 빌드 오류:<br>${String(e.message || e).replace(/</g, '&lt;')}</body></html>`;
   }

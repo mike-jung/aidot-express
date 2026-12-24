@@ -35,7 +35,7 @@ import { cloneRow, relocate, spanFor } from '../../generator/screens/responsiveL
 import { useI18n } from '../../composables/useI18n';
 
 /* ★ v1.21.1 — import 뒤에 선언한다 */
-const { t } = useI18n();
+const { t, catalogLabel, catalogDesc } = useI18n();
 
 const props = defineProps({
   spec:      { type: Object, required: true },
@@ -255,7 +255,7 @@ function sourceBadge(widget) {
                 <button type="button" class="badge bg-light text-dark border small kind-btn"
                         :title="t('builder.changeKind')"
                         @click.stop="openKindPalette(row.id, w.id)">
-                  {{ widgetKindMeta(w).label || t('designer.' + widgetKindMeta(w).labelKey) }}
+                  {{ widgetKindMeta(w).label ? catalogLabel('widget', widgetKindMeta(w)) : t('designer.' + widgetKindMeta(w).labelKey) }}
                   <i class="bi bi-chevron-down ms-1" style="font-size:.7em; opacity:.55"></i>
                 </button>
                 <span v-if="w.title" class="small fw-semibold text-truncate">{{ w.title }}</span>
@@ -264,7 +264,7 @@ function sourceBadge(widget) {
 
               <!-- widget 본문 (현재는 kind 설명만) -->
               <div class="widget-body small text-secondary">
-                {{ widgetKindMeta(w).description || t('designer.' + widgetKindMeta(w).descKey) }}
+                {{ widgetKindMeta(w).description ? catalogDesc('widget', widgetKindMeta(w)) : t('designer.' + widgetKindMeta(w).descKey) }}
               </div>
 
               <!-- 데이터 소스 배지.

@@ -8,7 +8,7 @@
  *  자동 정리: 즐겨찾기 X 항목은 최신 100개까지만 유지.
  */
 
-import { secret } from './apiCollections.js';
+import { maskFileLinks, secret } from './apiCollections.js';
 
 const INDEX_KEY = 'history::__index';
 const MAX_NON_FAVORITE = 100;
@@ -25,7 +25,7 @@ function safeValue(key, value, depth = 0) {
   if (secret.test(name) || /passphrase|passcode|accesskey|authcode|^auth$|^session$|^pin$|^otp$|^jwt$|^비번$|주민등록번호/i.test(name)) return '';
   if (Array.isArray(value)) return value.map(v => safeValue('', v, depth + 1));
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).filter(([k]) => !unsafe.test(k))
+    return Object.fromEntries(Object.entries(value).filter(([k]) => !unsafe.test(k) && maskFileLinks(k)===k)
       .map(([k,v]) => [k, safeValue(k, v, depth + 1)]));
   }
   if (typeof value === 'string') {
@@ -34,6 +34,7 @@ function safeValue(key, value, depth = 0) {
       catch { return ''; }
     }
     if (token.test(value)) return '';
+    return maskFileLinks(value,key);
   }
   return value;
 }
@@ -43,7 +44,7 @@ function safeRows(rows, kind) {
   const out = [];
   for (const item of rows) {
     const key = typeof item?.key === 'string' ? item.key.trim() : '';
-    if (!key || unsafe.test(key)) continue;
+    if (!key || unsafe.test(key) || maskFileLinks(key)!==key) continue;
     if (kind === 'header' && !visibleHeader.test(key) && !placeholder.test(String(item.value))) continue;
     const value = safeValue(key, item.value ?? '');
     if (kind === 'field') {
@@ -58,7 +59,7 @@ const numberOrNull = v => Number.isFinite(v) ? v : null;
 function safeMeta(item) {
   // finalUrl can contain credentials, resolved variables or token query strings.
   const template = typeof item.fullPath === 'string' ? item.fullPath.split(/[?#]/)[0] : '';
-  const fullPath = /^\/(?!\/)/.test(template) && !token.test(template) ? template : '';
+  const fullPath = /^\/(?!\/)/.test(template) && !token.test(template) ? maskFileLinks(template) : '';
   return {
     id: item.id, timestamp: numberOrNull(item.timestamp),
     method: typeof item.method === 'string' ? item.method : '', fullPath, finalUrl: fullPath,

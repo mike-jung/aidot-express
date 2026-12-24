@@ -1,4 +1,5 @@
 <script setup>
+import { withTransferLabels } from '../../generator/widget-templates/fileTransfer';
 /**
  * ScreenCreateModal — 새 화면(screen) 생성용 모달.
  *
@@ -25,7 +26,7 @@ const emit = defineEmits(['close', 'created']);
 //  currently all 'composite' 로 생성되지만, template 의 초기 row/widget 구성이 종류마다 다르게 prefill.
 const PALETTE = [
   { kind:'fileTransfer',label:locale.value==='ko'?'파일 전송':'File transfer',
-    description:locale.value==='ko'?'이미지 미리보기 · 업로드 · 내려받기':'Preview, upload and download images',category:'form',icon:'fileTransfer' },
+    description:locale.value==='ko'?'사진과 파일 업로드 · 조회 · 공개 링크':'Upload, download and share files',category:'form',icon:'fileTransfer' },
   { kind: 'list',      label: t('screenCreate.k1'),         description: t('screenCreate.k2'),  category: 'data',    icon: 'list' },
   { kind: 'detail',    label: t('screenCreate.k3'),         description: t('screenCreate.k4'),      category: 'data',    icon: 'detail' },
   { kind: 'form-new',  label: t('screenCreate.k5'),    description: t('screenCreate.k6'),                     category: 'form',    icon: 'form-new' },
@@ -206,7 +207,7 @@ function onSubmit() {
 
   // Phase 24: 선택한 kind 에 따라 prefill 된 spec 생성 (list → ListWidget 1개, dashboard → stat 4개 등)
   const spec = createCompositeSpecForKind(selectedKind.value, { title: pageTitle, path: p });
-  emit('created', spec);
+  emit('created', withTransferLabels({screens:[spec]}, locale.value).screens[0]);
   emit('close');
 }
 

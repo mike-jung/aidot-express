@@ -187,9 +187,9 @@ export const WIDGET_KINDS = [
     defaultConfig: { placeholder: '검색어 입력…' },
   },
   {
-    id:'fileTransfer',label:'파일 전송',description:'이미지를 선택하고 서버에 올린 뒤 원본과 비교하거나 내려받습니다.',
+    id:'fileTransfer',label:'파일 전송',description:'사진과 첨부 파일을 올리고 확인합니다. 서버가 허용하면 파일별로 공개 링크를 만듭니다.',
     category:'media',icon:'fileTransfer',allowedSources:[],
-    defaultConfig:{ api:'/api/note-files',maxMB:5,chooseLabel:'이미지 선택',submitLabel:'업로드',showList:true },
+    defaultConfig:{ api:'/api/note-files',profile:'image',showPublicLinks:true,maxMB:5,chooseLabel:'이미지 선택',submitLabel:'업로드',showList:true },
   },
   // ═════════ 미디어 ═════════
   {

@@ -16,7 +16,7 @@ import { useI18n } from '../../composables/useI18n';
 import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import { buildCompositePreviewDoc } from '../../generator/screens/compositePreviewBuilder';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const auth = useAuthStore();
 
 const props = defineProps({
@@ -57,7 +57,7 @@ const srcdoc = computed(() => {
     return buildCompositePreviewDoc({
       spec: debouncedSpec.value,
       title: debouncedSpec.value?.title || 'Preview',
-      authToken: auth.accessToken || '',   // ★ v1.11.7 인증 API 도 미리보기에서
+      lang: locale.value, authToken: auth.accessToken || '',   // ★ v1.11.7 인증 API 도 미리보기에서
     });
   } catch (e) {
     return `<!DOCTYPE html><html><body style="padding:32px;font-family:monospace;color:#b91c1c">Preview 빌드 오류:<br>${String(e.message || e).replace(/</g, '&lt;')}</body></html>`;

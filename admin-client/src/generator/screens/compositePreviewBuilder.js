@@ -20,14 +20,15 @@ import { columnClasses, gridGap } from './responsiveLayout.js';
  *   - 템플릿이 row/widget 그리드 렌더
  */
 import { WIDGET_PREVIEW_CODE, WIDGET_PREVIEW_CSS } from '../widget-templates/previewRuntimes.js';
-import { fileTransferMarkup, hasFileTransfer, transferPreview } from '../widget-templates/fileTransfer.js';
+import { fileTransferMarkup, hasFileTransfer, transferPreviewFor, withTransferLabels } from '../widget-templates/fileTransfer.js';
 import { fakeRowsFor, extractResourceName } from './previewMocks.js';
 
 /* ★ v1.11.7 — Vue 를 CDN 이 아니라 이 서버(public/vendor)에서 가져온다. 인터넷이 없는 병원망에서 미리보기가
    빈 화면이었다(CORS/ERR_FAILED). 미리보기 iframe 은 같은 출처라 상대 경로면 된다. */
 const VUE_CDN = '/public/vendor/vue.esm-browser.prod.js';
 
-export function buildCompositePreviewDoc({ spec, skinCss = '', title = 'Preview', authToken = '' } = {}) {
+export function buildCompositePreviewDoc({ spec, skinCss = '', title = 'Preview', authToken = '', lang = 'ko' } = {}) {
+  if (spec) spec = withTransferLabels({screens:[spec]},lang).screens[0];
   const tokenScript = authToken ? `<script>window.__previewToken=${JSON.stringify(String(authToken)).replaceAll('<', '\\u003c')};</script>` : '';   // ★ v1.11.7
   // Phase 32 (patch-11): spec 이 null/undefined 거나 rows 가 없으면 친절한 placeholder.
   //  이전에는 `spec.rows.length` 가 null-deref 으로 "Cannot read properties of null (reading 'rows')" 에러.
@@ -45,7 +46,7 @@ export function buildCompositePreviewDoc({ spec, skinCss = '', title = 'Preview'
   const appTemplate = buildTemplate(spec, ctx);
 
   return `<!DOCTYPE html>
-<html lang="ko">
+<html lang="${lang === 'en' ? 'en' : 'ko'}">
 <head>
 <meta charset="utf-8" />
 <title>${escapeHtml(title)}</title>
@@ -68,7 +69,7 @@ import { createApp, ref, computed, reactive, inject, provide, watch, onMounted, 
 
 // ---- Widget components (inlined) ----
 ${WIDGET_PREVIEW_CODE}
-${hasFileTransfer({screens:[spec]}) ? transferPreview+'\nWIDGETS.FileTransferWidget=FileTransferWidget;' : ''}
+${hasFileTransfer({screens:[spec]}) ? transferPreviewFor(lang)+'\nWIDGETS.FileTransferWidget=FileTransferWidget;' : ''}
 
 // ---- Mock data ----
 ${mockSetup || '// (no mock refs needed)'}

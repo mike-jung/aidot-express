@@ -47,13 +47,13 @@ async function loadResources() {
     const out = [];
     if (c.status === 'fulfilled') {
       for (const r of (c.value.data?.data || [])) {
-        out.push({ kind: t('designer.cmd_controller'), name: r.name, sub: r.base_path || r.basePath || '',
+        out.push({ kind: 'controller', name: r.name, sub: r.base_path || r.basePath || '',
           to: { name: 'controllers' } });
       }
     }
     if (s.status === 'fulfilled') {
       for (const r of (s.value.data?.data || [])) {
-        out.push({ kind: t('designer.cmd_service'), name: r.name, sub: r.sql_file || r.sqlFile || '',
+        out.push({ kind: 'service', name: r.name, sub: r.sql_file || r.sqlFile || '',
           to: { name: 'services' } });
       }
     }
@@ -86,8 +86,13 @@ const items = computed(() => {
   const menuItems = props.menu.map((m) => ({
     kind: t('designer.cmd_screen'), name: m.label, sub: m.path, icon: m.icon || 'bi-arrow-right-short', to: { name: m.name },
   }));
-  const all = [...menuItems, ...resources.value.map((r) => ({ ...r, icon: iconFor(r.kind) }))];
   if (!needle) return menuItems.slice(0, 12);
+  // Translate on display so cached items follow a language change without a new request.
+  const all = [...menuItems, ...resources.value.map((r) => ({
+    ...r,
+    kind: r.kind === 'SQL' ? 'SQL' : t('designer.cmd_' + r.kind),
+    icon: iconFor(r.kind),
+  }))];
   return all
     .map((it) => ({ it, s: Math.max(score(it.name, needle), score(it.sub, needle) - 200) }))
     .filter((x) => x.s > -1)
@@ -97,7 +102,7 @@ const items = computed(() => {
 });
 
 function iconFor(kind) {
-  return { 컨트롤러: 'bi-diagram-3', 서비스: 'bi-gear', SQL: 'bi-database' }[kind] || 'bi-dot';
+  return { controller: 'bi-diagram-3', service: 'bi-gear', SQL: 'bi-database' }[kind] || 'bi-dot';
 }
 
 /** 그룹 헤더를 붙이기 위한 표시용 목록 */
@@ -143,7 +148,8 @@ watch(q, () => { cursor.value = 0; });
                  v-model="q"
                  class="cmdk-input"
                  type="text"
-                 placeholder="화면 · 컨트롤러 · 서비스 · SQL 이름으로 이동"
+                 :placeholder="t('designer.cmd_search')"
+                 :aria-label="t('designer.cmd_search')"
                  autocomplete="off"
                  @keydown="onKeydown" />
           <span v-if="loading" class="spinner-border spinner-border-sm text-secondary"></span>
@@ -166,14 +172,14 @@ watch(q, () => { cursor.value = 0; });
           </template>
           <div v-else class="cmdk-empty">
             <i class="bi bi-search d-block fs-4 mb-2 opacity-50"></i>
-            "{{ q }}" 와(과) 맞는 항목이 없습니다.
+            {{ t('designer.cmd_empty', { query: q }) }}
           </div>
         </div>
 
         <div class="cmdk-foot">
-          <span><span class="cmdk-key">↑</span> <span class="cmdk-key">↓</span> 이동</span>
-          <span><span class="cmdk-key">Enter</span> 열기</span>
-          <span><span class="cmdk-key">Esc</span> 닫기</span>
+          <span><span class="cmdk-key">↑</span> <span class="cmdk-key">↓</span> {{ t('designer.cmd_move') }}</span>
+          <span><span class="cmdk-key">Enter</span> {{ t('designer.cmd_open') }}</span>
+          <span><span class="cmdk-key">Esc</span> {{ t('common.close') }}</span>
         </div>
       </div>
     </div>

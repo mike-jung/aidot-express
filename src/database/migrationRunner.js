@@ -74,17 +74,25 @@ export async function runMigrations(opts) {
   const builtins = builtInDirs.map(dir=>path.resolve(projectRoot,dir));
   // Use the same per-statement plan as first-run setup. A partial DDL commit
   // must not make the next start fail with a duplicate column or index.
+  const readMaria = async sql => (await db.execute(sql, {})).rows;
   const plans = adapter === 'mariadb' && applied.size
-    ? await planMariaMigrations(files, applied, async sql => (await db.execute(sql, {})).rows)
+    ? await planMariaMigrations(files, applied, readMaria)
     : new Map();
-  for (const { absPath, fileName, relPath } of files) {
+  for (const file of files) {
+    const { absPath, fileName, relPath } = file;
     // Only the configured user directory uses the business database. Never
     // change the framework migration ledger, even for user-created tables.
     const owner = path.dirname(absPath);
     const userFile = custom && !builtins.includes(custom) &&
       (owner===custom || owner===path.join(custom,adapter));
     const target = userFile ? businessDb : db;
-    const plan = plans.get(absPath);
+    // With an empty ledger, 001 has just committed. Inspect the resulting
+    // schema before 002 so a missing legacy column never raises errno 1091,
+    // while real upgrades still remove it and repair an incorrect index.
+    const plan = adapter === 'mariadb' && !applied.size &&
+      relPath === 'src/database/migrations/002_fix_users_and_create_refresh.sql'
+      ? (await planMariaMigrations([file], applied, readMaria)).get(absPath)
+      : plans.get(absPath);
     if (plan && !plan.pending) { skipCount++; continue; }
     if (!plan && applied.has(fileName)) {
       /* ★ v1.10.40 — 기록이 있어도 **테이블이 실제로 있는지** 본다.

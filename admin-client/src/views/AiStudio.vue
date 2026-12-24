@@ -7,11 +7,12 @@ import {useI18n} from '../composables/useI18n';
 import http, {getAccessToken, refreshSession, getSessionVersion} from '../api/http';
 import ConsoleGlyph from '../components/ConsoleGlyph.vue';
 import AiStudioTask from '../components/AiStudioTask.vue';
-import {containsCredentials} from '../../../lib/admin/service/studioIdentityCommands.mjs';
+import {containsChatSecret, selectChatMessages, dialogueReference, restart as startsNewTopic} from '../utils/studioChatHistory.js';
 import {inspectCollection} from '../utils/studioCollection.js';
 import StudioSecureForm from '../components/StudioSecureForm.vue';
 import AiStudioActions from '../components/AiStudioActions.vue';
 import {requiresEnterprise} from '../../../lib/admin/service/studioEdition.mjs';
+import uploadLabels from '../locales/ui/studioAttachment.js';
 import studioExamples from '../locales/enterprise/studioExamples.js';
 
 defineEmits(['settings']);
@@ -21,7 +22,10 @@ const flags = useUiFlagsStore(), auth = useAuthStore(), route = useRoute();
 const isAdmin = computed(() => auth.user?.role === 'admin');
 const query = ref(''), model = ref(''), thread = ref([]), pending = ref(false);
 const notice = ref(''), input = ref(), transcript = ref(), picker = ref(), attachment = ref(null);
-const available = ref([]), review = ref(false), imagePicker=ref();
+const available = ref([]), review = ref(false), imagePicker=ref(), documentPicker=ref();
+const uploadLabel=computed(()=>uploadLabels[locale.value]??uploadLabels.ko);
+const isDocument=f=>!!f&&/\.(?:pdf|txt|csv)$/i.test(f.name);
+const isUpload=f=>isImage(f)||isDocument(f);
 const actions = ref([]), catalog = ref();
 const advanced = __AIDOT_EDITION__ === 'full' ? studioExamples : null;
 const advancedTools = new Set(advanced?.examples?.map(([tool])=>tool) || []);
@@ -152,8 +156,20 @@ watch([() => flags.studioRevision, () => auth.user?.id, isAdmin], async (_, befo
     }
   }
 }, {immediate:true});
-watch(canAttach, enabled => { if (!enabled && !isImage(attachment.value)) attachment.value = null; });
-watch(canUpload, enabled => { if (!enabled && isImage(attachment.value)) attachment.value = null; });
+watch(canAttach, enabled => { if (!enabled && !isUpload(attachment.value)) attachment.value = null; });
+watch(canUpload, enabled => { if (!enabled && isUpload(attachment.value)) attachment.value = null; });
+function chooseDocument(event) {
+  const file=event.target.files[0];
+  event.target.value='';
+  if(!canUpload.value || pending.value || !file)return;
+  attachment.value=null;
+  if(!isDocument(file)||!file.size||file.size>5242880){notice.value=uploadLabel.value.types;return;}
+  notice.value='';
+  attachment.value=file;
+  if(!query.value.trim() && lastTask.value?.table)
+    query.value=uploadLabel.value.prompt.replace('{table}',lastTask.value.table);
+  input.value?.focus();
+}
 function chooseImage(event) {
   const file=event.target.files[0];
   event.target.value='';
@@ -190,6 +206,7 @@ function chooseFile(event) {
   }
   notice.value = '';
   attachment.value = file;
+  if (!query.value.trim()) query.value = t('aiStudio.workbookPrompt');
   input.value?.focus();
 }
 async function encodeFile(file) {
@@ -221,24 +238,16 @@ function respondToTask(task, apply) {
   if (task !== currentTask.value || pending.value || hasDraft.value || (apply && task.status !== 'ready')) return;
   send(apply ? t('aiStudio.applyCommand') : t('aiStudio.cancelCommand'));
 }
+function chooseContext(task, number) {
+  if (pending.value || hasDraft.value || task !== currentTask.value || task !== thread.value.at(-1)?.task ||
+      task.action !== 'context.choose' || task.status !== 'needs_input' || !/^[1-9]\d?$/.test(number)) return;
+  send(number);
+}
 // Match the supervisor's terminal commands even if the stream fails before its first event.
 // This only closes the local review. The server alone decides whether to execute a request.
 function closesReview(text) {
   return /^(?:(?:네|예|좋아|그대로|계획대로|확인|지금)[, ]*)?(?:적용|실행|진행|승인|저장|확정|반영|시작|apply|confirm|go ahead)(?:해|해줘|해주세요|해 주세요|합니다|할게|하자|한다|줘|해 줘|하세요|해봐|시켜줘|하기)?[.! ]*$/i.test(text) ||
     /^(?:작업|계획|이전 작업|이번 작업)?\s*(?:취소|중지|멈춰|그만|중단|cancel|stop)(?:해|해줘|해 줘|해주세요|해 주세요|합니다|합니다만)?[.! ]*$/i.test(text);
-}
-function messagesFor(text) {
-  const messages = [{role:'user', content:text}];
-  let length = text.length;
-  // Keep ordinary chat context. Workbooks, task results and DB rows stay out of model history.
-  for (let j = thread.value.length - 1; j > 0 && messages.length < 11; j -= 2) {
-    const [user, answer] = thread.value.slice(j-1,j+1);
-    if (!answer.complete || answer.task || user.filename || !answer.content.trim()) continue;
-    length += user.content.length + answer.content.length;
-    if (length > 30000) break;
-    messages.unshift({role:user.role,content:user.content}, {role:answer.role,content:answer.content});
-  }
-  return messages;
 }
 async function readReply(response, answer) {
   const reader = response.body.getReader(), decoder = new TextDecoder();
@@ -258,9 +267,15 @@ async function readReply(response, answer) {
       const steps=answer.steps??=[];
       if(steps.at(-1)!==answer.progress && steps.length<40) steps.push(answer.progress);
     }
+    // A tool reply is never chat history, even if its UI is hidden after a permission change.
+    if (event.task) answer.tool = true;
     if (event.task && isAdmin.value && tools.value.length) {
       context.value = null;
       answer.task = event.task;
+    }
+    if (event.dialogueId) {
+      answer.dialogueId = event.dialogueId;
+      answer.dialogueChoice = event.dialogueChoice === true;
     }
     if (event.done) answer.complete = true;
     scroll();
@@ -297,11 +312,11 @@ function finishForm(m,message,done){
 }
 async function send(text=query.value.trim()) {
   if (pending.value || !text || text.length > 4000) return;
-  if(containsCredentials(text)){
+  if(containsChatSecret(text)){
     notice.value=t('aiStudio.formPrivacy');
     return;
   }
-  const task = lastTask.value, file = (isImage(attachment.value)?canUpload.value:canAttach.value) && attachment.value;
+  const task = startsNewTopic(text) ? null : lastTask.value, file = (isUpload(attachment.value)?canUpload.value:canAttach.value) && attachment.value;
   if(task?.workflow){
     notice.value=t('aiStudio.formPending');
     return;
@@ -316,10 +331,11 @@ async function send(text=query.value.trim()) {
       return;
     }
   }
-  if (task && !file && closesReview(text)) context.value = null;
+  if (startsNewTopic(text) || (task && !file && closesReview(text))) context.value = null;
   const control = new AbortController(), {signal} = control;
   const version = getSessionVersion();
-  const payload = {messages:messagesFor(text),locale:locale.value==='en'?'en':'ko'};
+  const payload = {messages:selectChatMessages(file ? [] : thread.value, text),locale:locale.value==='en'?'en':'ko'};
+  if (!task && !file) payload.dialogueId = dialogueReference(thread.value, text);
   active = control;
   pending.value = true;
   notice.value = query.value = '';
@@ -334,7 +350,7 @@ async function send(text=query.value.trim()) {
       payload.taskId = task.id;
       payload.taskVersion = task.version;
     }
-    if (file) payload[isImage(file)?'upload':'file'] = await encodeFile(file);
+    if (file) payload[isUpload(file)?'upload':'file'] = await encodeFile(file);
     const body = JSON.stringify(payload);
     const ask = () => {
       if (version !== getSessionVersion()) throw Error(t('aiStudio.signInAgain'));
@@ -432,7 +448,8 @@ async function send(text=query.value.trim()) {
               <ol><li v-for="(step,n) in m.steps" :key="n">{{step}}</li></ol>
             </details>
             <AiStudioTask v-if="m.task && isAdmin" :task="m.task"
-              :current="!pending && currentTask===m.task" :has-draft="hasDraft"
+              :current="!pending && currentTask===m.task && (m.task.action!=='context.choose' || i===thread.length-1)"
+              :has-draft="hasDraft" @choose="chooseContext(m.task,$event)"
               @settings="$emit('settings',$event)"
               @apply="respondToTask(m.task,true)" @cancel="respondToTask(m.task,false)"/>
             <span v-else-if="pending && i===thread.length-1 && !m.content" class="thinking" role="status">
@@ -457,8 +474,9 @@ async function send(text=query.value.trim()) {
         <form @submit.prevent="send()">
           <input v-if="canAttach" ref="picker" hidden type="file" accept=".xlsx,.xls" @change="chooseFile"/>
           <input v-if="canUpload" ref="imagePicker" hidden type="file" accept=".jpg,.jpeg,.png,.webp" @change="chooseImage"/>
+          <input v-if="canUpload" ref="documentPicker" hidden type="file" accept=".pdf,.txt,.csv" @change="chooseDocument"/>
           <div v-if="attachment" class="attachment">
-            <i :class="isImage(attachment)?'bi bi-image':'bi bi-file-earmark-spreadsheet'"></i>
+            <i :class="isImage(attachment)?'bi bi-image':isDocument(attachment)?'bi bi-file-earmark':'bi bi-file-earmark-spreadsheet'"></i>
             <span>{{attachment.name}}</span>
             <button type="button" @click="attachment=null" :aria-label="t('aiStudio.removeFile')"><i class="bi bi-x-lg"></i></button>
           </div>
@@ -471,6 +489,9 @@ async function send(text=query.value.trim()) {
             </button>
             <button v-if="canUpload" type="button" class="attach" :disabled="pending" @click="imagePicker?.click()" :title="t('aiStudio.imageTypes')">
               <i class="bi bi-image"></i>{{t('aiStudio.image')}}
+            </button>
+            <button v-if="canUpload" type="button" class="attach" :disabled="pending" @click="documentPicker?.click()" :title="uploadLabel.types">
+              <i class="bi bi-file-earmark"></i>{{uploadLabel.button}}
             </button>
             <button type="button" v-if="pending"  class="send" :aria-label="t('aiStudio.stop')" @click="stop">
               <i class="bi bi-stop-fill"></i>
@@ -543,7 +564,7 @@ article {margin-bottom:24px}
 form {padding:14px 14px 11px; border:1px solid var(--bs-border-color); border-radius:18px; box-shadow:0 5px 25px #25478010; margin-bottom:8px}
 form:focus-within {border-color:#4676df}
 textarea {display:block; width:100%; font-size:16px; background:none; outline:none; border:0; resize:none; color:inherit; padding:2px 4px}
-.commands {justify-content:flex-end; margin-top:2px}
+.commands {justify-content:flex-end; margin-top:2px; flex-wrap:wrap; row-gap:4px}
 .attach {margin-right:auto; padding:6px 8px; font-size:13px}
 .attach i {font-size:18px}
 .attachment {width:fit-content; max-width:100%; font-size:13px; border-radius:8px; padding:4px 6px 4px 11px; background:var(--bs-tertiary-bg); margin-bottom:6px}

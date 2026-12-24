@@ -1780,7 +1780,9 @@ export default {
   /* 화면 디자이너 위젯 카탈로그.
      카탈로그 자체(compositeSchema.js)는 **데이터 파일**이라 t() 를 쓸 수 없다.
      id 로 여기를 조회한다 — 데이터에 t() 를 박으면 반응성이 깨진다. */
+  shadow: { none: {label:'None'}, sm: {label:'Light'}, md: {label:'Medium'} },
   widget: {
+    fileTransfer: {label:'File transfer',desc:'Upload an image, compare it with the original, or download it.'},
     calendar: {label:'Calendar',desc:'Monthly schedule by date'},
     stat:       { label: 'Stat',          desc: 'One big number (label + value)' },
     list:       { label: 'List',          desc: 'Small table (renders a rows array)' },
@@ -1883,6 +1885,10 @@ export default {
     cmd_service: 'Service',
     cmd_screen: 'Screen',
     cmd_quickJump: 'Quick jump',
+    cmd_search: 'Find a screen, controller, service or SQL file by name',
+    cmd_empty: 'No results for “{query}”.',
+    cmd_move: 'Move',
+    cmd_open: 'Open',
     titleRequired: 'Enter a screen title',
     wizardHint: 'You can add and edit widgets in the screen studio.',
     livePreview: 'Live preview — API sources use real data, the rest is mocked',

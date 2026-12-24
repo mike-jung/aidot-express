@@ -2,7 +2,9 @@
 
 ## Which download includes AI Studio?
 
-[Aidot Express Public v1.57.2](https://github.com/mike-jung/aidot-express/releases/tag/v1.57.2) includes AI Studio in the Windows x64 installer and the Linux x64 AppImage. Choose the [latest release](https://github.com/mike-jung/aidot-express/releases/latest) for a new installation. See [AI Studio setup](AI_QUICKSTART.md#choose-how-to-start) for filenames and checksums. Install Ollama and a compatible model separately.
+The [Public 1.57.11 source and Windows server](https://github.com/mike-jung/aidot-express/releases/tag/v1.57.11) include AI Studio and [file access controls](../README.md#test-file-access).
+
+[Aidot Express Public v1.57.2](https://github.com/mike-jung/aidot-express/releases/tag/v1.57.2) includes AI Studio in the Windows x64 installer and the Linux x64 AppImage. See [AI Studio setup](AI_QUICKSTART.md#choose-how-to-start) for filenames and checksums. Install Ollama and a compatible model separately.
 
 For the SQL preview, clone the [Public source](../README.md#quick-start) and run the command from the repository root. A Windows server ZIP starts with `start.cmd` and is distributed separately from the desktop downloads.
 
@@ -11,6 +13,7 @@ For the SQL preview, clone the [Public source](../README.md#quick-start) and run
 | Task | Public | Enterprise Full |
 |---|---|---|
 | Use AI Studio to inspect API parameters, build a product API and test it | Yes | Yes |
+| Generate file APIs, test multipart uploads and revoke individual links | Yes | Yes |
 | Design a screen and export Vue 3 or React | Yes | Yes |
 | Configure account policies and minimum access log retention | Yes | Yes |
 | Integrate external middleware or export a BXP client with the licensed SDK | No | Yes |
@@ -78,7 +81,7 @@ Check which controller and handler each rule covers. A rule for one route does n
 
 ## Does Active/Active require a witness? How many MariaDB writers are there?
 
-Both Enterprise modes use **one writable MariaDB server**. The second database follows the writer. Active/Standby has one ready application. Active/Active has two ready applications and requires an independent topology with an authenticated witness. Use HTTPS for the witness in production. Without a witness, use Active/Standby with a manual takeover procedure. See [high availability and recovery](../README.md#enterprise-high-availability).
+Both Enterprise modes use **one writable MariaDB server**. The second database follows the writer. Active/Standby has one ready application. Active/Active has two. Independent deployments require authenticated arbitration. The default uses a separate HTTPS witness. Enterprise also offers a two-host option with one arbiter on each server. Both must agree to grant a normal lease. If communication fails, new writes stop until agreement returns or the surviving host verifies independent proof of isolation and the final committed MariaDB position. The return policy controls when to switch back after recovery. See [high availability and recovery](../README.md#enterprise-high-availability).
 
 ## How long do AI Studio approvals last?
 

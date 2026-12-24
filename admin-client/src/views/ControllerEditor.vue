@@ -12,6 +12,9 @@ import { ref, reactive, onMounted, onBeforeUnmount, computed, watch } from 'vue'
 import AuthHelpDialog from '../components/AuthHelpDialog.vue';   // ★ v1.16.1
 // ★ v1.10.3 — 다국어
 import { useI18n } from '../composables/useI18n';
+import { confirmDialog } from '../composables/useConfirm';
+import { isManagedFileBase } from '../utils/apiFileTransfer.js';
+import fileLabels from '../locales/ui/controllerFiles.js';
 import ScaffoldBar from '../components/ScaffoldBar.vue';
 import { useFormat } from '../composables/useFormat';
 import http, { sseUrl } from '../api/http';
@@ -28,7 +31,8 @@ const router = useRouter();
 const uiFlags = useUiFlagsStore();
 const commonRoles = ['admin', 'manager', 'user', 'editor', 'viewer', 'operator'];
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const fileText = key => fileLabels[key][locale.value === 'ko' ? 0 : 1];
 
 const fmt = useFormat();
 const props = defineProps({ id: { type: String, default: null } });
@@ -38,10 +42,35 @@ const title = computed(() => isEdit.value ? t('designer.ctl_editTitle') : t('des
 
 const meta = reactive({
   name: '', basePath: '', controllerType: 'DB', serviceName: '', description: '', auth: false, roles: [], routes: [],
+  fileTransfer: false, fileAccess: 'admin', filePublicLinks: 'off',
   // 실시간(SSE): 켜면 create/update/remove 에 알림 발행 코드가 자동으로 들어가고
   //   구독 주소(GET {basePath}/events)가 라우트 목록에 추가된다.
   realtime: { enabled: false, channel: '' },
 });
+
+const studioManagedFiles = ref(false);
+const existingFileStorage = ref(false);
+const generatedFilesOnly = computed(() => studioManagedFiles.value || existingFileStorage.value || meta.fileTransfer);
+const filePath = computed(() => meta.basePath + '/files');
+const filePathValid = computed(() => isManagedFileBase(filePath.value));
+const initialFiles = ref({fileTransfer:false});
+function fileSettings() {
+  if (meta.controllerType !== 'DB' || studioManagedFiles.value) return {};
+  return meta.fileTransfer ?
+    {fileTransfer:true, fileAccess:meta.fileAccess, filePublicLinks:meta.filePublicLinks} :
+    {fileTransfer:false};
+}
+const fileSettingsChanged = computed(() => !studioManagedFiles.value && meta.controllerType === 'DB' &&
+  JSON.stringify(fileSettings()) !== JSON.stringify(initialFiles.value));
+function toggleFileTransfer(enabled) {
+  if (studioManagedFiles.value || isMciType.value) return;
+  if (enabled && !meta.basePath) meta.basePath = suggestBasePath();
+  meta.fileTransfer = enabled;
+}
+function changeFileAccess(scope) {
+  meta.fileAccess = scope;
+  if (scope === 'admin' && meta.filePublicLinks === 'owner') meta.filePublicLinks = 'off';
+}
 
 /* 실시간 테스트 패널 (만들자마자 콘솔에서 바로 확인) */
 const rtTest = reactive({ open: false, status: 'closed', logs: [] });
@@ -91,7 +120,8 @@ const totalRoutePages = computed(() => Math.max(1, Math.ceil(meta.routes.length 
 const pagedRoutes = computed(() => { const s=(routePage.value-1)*ROUTES_PER_PAGE; return meta.routes.slice(s, s+ROUTES_PER_PAGE); });
 const pageOffset = computed(() => (routePage.value-1)*ROUTES_PER_PAGE);
 
-function onCodeChange(v) { generatedCode.value = v; codeDirty.value = true; }
+let previewRevision = 0;
+function onCodeChange(v) { ++previewRevision; generatedCode.value = v; codeDirty.value = true; }
 
 /* ──── 서비스 메서드 flat 리스트 ──── */
 const allServiceMethods = computed(() => {
@@ -297,6 +327,12 @@ async function loadExisting() {
   meta.description=d.description||'';
   meta.auth=d.auth||false;
   meta.roles=d.roles||[];
+  studioManagedFiles.value=d.studioManagedFiles===true;
+  existingFileStorage.value=!!d.fileNamespace;
+  meta.fileTransfer=d.fileTransfer===true || d.fileTransfer?.enabled===true;
+  meta.fileAccess=d.fileAccess || 'admin';
+  meta.filePublicLinks=d.filePublicLinks || 'off';
+  initialFiles.value=fileSettings();
 
   // ★ 핵심: autowired_services 로부터 서비스 정보 설정
   autowiredServices.value = d.autowired_services || [];
@@ -311,13 +347,10 @@ async function loadExisting() {
   };
   if (meta.realtime.enabled && !meta.realtime.channel) meta.realtime.channel = suggestChannel();
 
-  // Phase 37 (patch-16): 디스크에 저장된 실제 소스(d.source) 를 그대로 노출.
-  //  preview() 로 메타에서 재생성하면 사용자의 직접 수정분이 가려지고,
-  //  그 상태에서 저장하면 customCode 미전송 → 서버가 메타로 재생성 → 직접 수정이 조용히 소실됨.
-  //  d.source 가 있으면 그것을 진실로 삼고 codeDirty=true 로 두어, 저장 시 항상 그 소스가 전송되게 한다.
+  // Preserve user edits. Only the server can certify an exact generated source.
   if (d.source) {
     generatedCode.value = d.source;
-    codeDirty.value = true;
+    codeDirty.value = d.generatedSource !== true || studioManagedFiles.value;
   } else {
     await preview();
     codeDirty.value = false;
@@ -534,10 +567,66 @@ function buildRoutesForServer() {
     return route;
   });
 }
-async function preview(){error.value=null;if(!meta.name||!meta.basePath||meta.routes.length===0){error.value='name, basePath, routes 필요';return;} try{const r=await http.post('/api/admin/controllers/preview',{name:meta.name,basePath:meta.basePath,controllerType:meta.controllerType||'DB',serviceName:meta.serviceName||undefined,description:meta.description,auth:meta.auth,roles:meta.roles,realtime:{...meta.realtime},routes:buildRoutesForServer()});generatedCode.value=r.data.data.controllerCode;codeDirty.value=false;}catch(e){error.value=e.response?.data?.message||e.message;}}
-async function save(){saving.value=true;error.value=null;try{const p={name:meta.name,basePath:meta.basePath,controllerType:meta.controllerType||'DB',serviceName:meta.serviceName||undefined,description:meta.description,auth:meta.auth,roles:meta.roles,realtime:{...meta.realtime},routes:buildRoutesForServer(),customCode:codeDirty.value?generatedCode.value:undefined};if(isEdit.value)await http.put(`/api/admin/controllers/${props.id}`,p);else await http.post('/api/admin/controllers',p);emit('saved');}catch(e){error.value=e.response?.data?.errors?.map(er=>`${er.field}: ${er.message}`).join(', ')||e.response?.data?.message||e.message;}finally{saving.value=false;}}
+function controllerPayload() {
+  return {
+    name:meta.name, basePath:meta.basePath, controllerType:meta.controllerType||'DB',
+    serviceName:meta.serviceName||undefined, description:meta.description, auth:meta.auth,
+    roles:meta.roles, realtime:{...meta.realtime}, ...fileSettings(), routes:buildRoutesForServer(),
+  };
+}
+function confirmRegeneration() {
+  return confirmDialog({
+    title:fileText('regenerate'), message:fileText('custom'), detail:fileText('replace'),
+    confirmText:fileText('regenerate'), variant:'danger', icon:'bi-arrow-repeat',
+  });
+}
+async function preview() {
+  error.value=null;
+  const revision=++previewRevision;
+  if (!meta.name || !meta.basePath || (!meta.routes.length && !meta.fileTransfer)) {
+    error.value=fileText('required');
+    return;
+  }
+  if (meta.fileTransfer && !filePathValid.value) { error.value=fileText('base'); return; }
+  if (codeDirty.value && (meta.fileTransfer || fileSettingsChanged.value) && !await confirmRegeneration()) return;
+  try {
+    const r=await http.post('/api/admin/controllers/preview',controllerPayload());
+    if (revision!==previewRevision) return;
+    generatedCode.value=r.data.data.controllerCode;
+    codeDirty.value=false;
+  } catch(e) {
+    if (revision===previewRevision) error.value=e.response?.data?.message||e.message;
+  }
+}
+async function save() {
+  ++previewRevision;
+  saving.value=true;
+  error.value=null;
+  try {
+    const payload=controllerPayload();
+    if (codeDirty.value) {
+      if (fileSettingsChanged.value) {
+        if (!await confirmRegeneration()) return;
+      } else {
+        payload.customCode=generatedCode.value;
+      }
+    }
+    if (isEdit.value) await http.put('/api/admin/controllers/'+props.id,payload);
+    else await http.post('/api/admin/controllers',payload);
+    emit('saved');
+  } catch(e) {
+    error.value=e.response?.data?.errors?.map(er=>er.field+': '+er.message).join(', ')||e.response?.data?.message||e.message;
+  } finally {
+    saving.value=false;
+  }
+}
 onMounted(async()=>{loading.value=true;try{await loadCatalog();if(isEdit.value)await loadExisting();}finally{loading.value=false;}});
-watch(()=>meta.serviceName,()=>{if(!codeDirty.value&&meta.name&&meta.basePath&&meta.routes.length>0)preview();});
+watch(()=>[meta.serviceName, meta.fileTransfer, meta.fileAccess, meta.filePublicLinks],()=>{
+  if (loading.value || saving.value || studioManagedFiles.value || codeDirty.value) return;
+  ++previewRevision;
+  if (!meta.routes.length && !meta.fileTransfer) { generatedCode.value=''; return; }
+  if (meta.name && meta.basePath && (!meta.fileTransfer || filePathValid.value)) preview();
+});
 watch(()=>meta.basePath,()=>{ if(meta.realtime.enabled && (!meta.realtime.channel || meta.realtime.channel===suggestChannel())) meta.realtime.channel = suggestChannel(); });
 onBeforeUnmount(()=>stopRtTest());
 function methodBadge(m){return{get:'bg-success',post:'bg-primary',put:'bg-warning text-dark',patch:'bg-info text-dark',delete:'bg-danger'}[(m||'').toLowerCase()]||'bg-secondary';}
@@ -555,7 +644,7 @@ function routeTypeLabel(type){return routeTypes.value.find(r=>r.type===type)?.de
           <div class="row g-3 mb-3">
             <div class="col-md-3"><label class="form-label small">{{ t('controller.nameLabel') }} <span class="text-danger">*</span></label><input v-model="meta.name" type="text" class="form-control form-control-sm" :disabled="isEdit" /></div>
             <div class="col-md-2"><label class="form-label small">{{ t('ctrl2.typeLabel') }}</label>
-              <select v-model="meta.controllerType" class="form-select form-select-sm">
+              <select v-model="meta.controllerType" class="form-select form-select-sm" :disabled="generatedFilesOnly">
                 <option value="DB">DB</option>
                 <option value="DB OLD">DB OLD</option>
                 <!-- 값(MCI)은 저장 형식이라 그대로 두고 보이는 말만 EAI 로 -->
@@ -563,7 +652,7 @@ function routeTypeLabel(type){return routeTypes.value.find(r=>r.type===type)?.de
                 <option v-if="uiFlags.enterpriseActive || isMciType" value="MCI OLD">{{ t('controllerEditor.k1') }}</option>
               </select>
             </div>
-            <div class="col-md-4"><label class="form-label small">{{ t('controller.basePath') }} <span class="text-danger">*</span></label><input v-model="meta.basePath" type="text" class="form-control form-control-sm" :disabled="isMciType && !isEdit" /></div>
+            <div class="col-md-4"><label class="form-label small">{{ t('controller.basePath') }} <span class="text-danger">*</span></label><input v-model="meta.basePath" type="text" class="form-control form-control-sm" :disabled="existingFileStorage || studioManagedFiles || (isMciType && !isEdit)" /></div>
             <div class="col-md-3">
               <label class="form-label small">{{ t('controller.baseService') }}</label>
               <div class="input-group input-group-sm">
@@ -653,6 +742,48 @@ function routeTypeLabel(type){return routeTypes.value.find(r=>r.type===type)?.de
           <!-- Phase 35 (patch-14): EAI 신규 모드에선 일반 라우트/서비스 설정을 숨김.
                EAI 컨트롤러의 라우트는 "EAI 컨트롤러 생성" 마법사가 자동으로 단일 라우트를 만들어 붙임. -->
           <template v-if="!isMciType || isEdit">
+          <section v-if="meta.controllerType==='DB'" class="mb-3 p-2 border rounded" :class="meta.fileTransfer?'border-primary-subtle bg-primary-subtle':'bg-body-tertiary'">
+            <div class="d-flex align-items-center flex-wrap gap-2">
+              <label class="form-check form-switch mb-0">
+                <input type="checkbox" class="form-check-input" data-testid="controller-file-transfer"
+                       :checked="meta.fileTransfer" :disabled="studioManagedFiles || saving"
+                       @change="toggleFileTransfer($event.target.checked)" />
+                <span class="form-check-label fw-bold small"><i class="bi bi-paperclip me-1"></i>{{ fileText('title') }}</span>
+              </label>
+              <small v-if="studioManagedFiles" class="text-body-secondary">{{ fileText('studio') }}</small>
+              <small v-else-if="!meta.fileTransfer && existingFileStorage && !meta.routes.length" class="text-danger">{{ fileText('standaloneOff') }}</small>
+              <small v-else-if="!meta.fileTransfer" class="text-body-secondary">{{ fileText('intro') }}</small>
+              <code v-if="meta.fileTransfer && filePathValid" data-testid="controller-file-path" class="text-break">{{ filePath }}</code>
+            </div>
+            <template v-if="meta.fileTransfer">
+              <p v-if="!filePathValid" class="small text-danger mb-0 mt-2" role="alert">{{ fileText('base') }}</p>
+              <div class="row g-2 mt-1">
+                <label class="col-md-6 small">
+                  {{ fileText('access') }}
+                  <select class="form-select form-select-sm mt-1" data-testid="controller-file-access" :disabled="studioManagedFiles || saving"
+                          :value="meta.fileAccess" @change="changeFileAccess($event.target.value)">
+                    <option value="admin">{{ fileText('admin') }}</option>
+                    <option value="owner">{{ fileText('owner') }}</option>
+                    <option value="members">{{ fileText('members') }}</option>
+                  </select>
+                </label>
+                <label class="col-md-6 small">
+                  {{ fileText('publish') }}
+                  <select class="form-select form-select-sm mt-1" data-testid="controller-file-public-links"
+                          :disabled="studioManagedFiles || saving" v-model="meta.filePublicLinks">
+                    <option value="off">{{ fileText('off') }}</option>
+                    <option value="admin">{{ fileText('admin') }}</option>
+                    <option v-if="meta.fileAccess!=='admin'" value="owner">{{ fileText('uploader') }}</option>
+                  </select>
+                </label>
+              </div>
+              <small class="d-block mt-2">{{ fileText('signedIn') }}</small>
+              <small v-if="meta.filePublicLinks!=='off'" class="d-block mt-1 text-danger-emphasis">{{ fileText('links') }}</small>
+              <small v-if="filePathValid" class="d-block mt-1 text-body-secondary">{{ fileText('test') }}</small>
+            </template>
+            <small v-if="initialFiles.fileTransfer && fileSettingsChanged" class="d-block mt-2 text-danger-emphasis">{{ fileText('changing') }}</small>
+          </section>
+
           <!-- ★ 실시간(SSE) — 체크 하나로 구독 주소 + 변경 알림을 함께 켠다 -->
           <div class="mb-3 p-2 rounded" style="background:#eef6ff; border:1px solid #b6d4fe">
             <div class="d-flex align-items-center flex-wrap gap-2">
@@ -725,7 +856,7 @@ function routeTypeLabel(type){return routeTypes.value.find(r=>r.type===type)?.de
 
           <!-- 라우트 목록 -->
           <div class="d-flex justify-content-between align-items-center mb-2">
-            <h6 class="mb-0"><i class="bi bi-list-ul me-2"></i>{{ t('controllerEditor.k4') }} <small class="text-secondary">({{ meta.routes.length }}개)</small></h6>
+            <h6 class="mb-0"><i class="bi bi-list-ul me-2"></i>{{ t('controllerEditor.k4') }} <small class="text-secondary">({{ meta.routes.length }})</small></h6>
             <!-- ★ v1.8.4: select → 버튼+메뉴.
                  select 는 버튼처럼 보이지 않아 "개별 추가 기능이 없다" 고 오해하기 쉬웠다.
                  서비스 편집기의 [메서드 추가] 와 같은 모양으로 맞춘다. -->
@@ -746,7 +877,7 @@ function routeTypeLabel(type){return routeTypes.value.find(r=>r.type===type)?.de
             </div>
           </div>
 
-          <div v-if="meta.routes.length===0" class="text-center text-secondary small py-3 border rounded mb-3">{{ t('notes.noRoutesHint') }}</div>
+          <div v-if="meta.routes.length===0" class="text-center text-secondary small py-3 border rounded mb-3">{{ meta.fileTransfer?fileText('standalone'):t('notes.noRoutesHint') }}</div>
 
           <div v-for="(r,li) in pagedRoutes" :key="li" class="mb-2 p-2 rounded"
                :style="r.type==='multiSql' ? 'background:#fffbf0;border:1px solid #ffe0a0'
@@ -865,9 +996,10 @@ function routeTypeLabel(type){return routeTypes.value.find(r=>r.type===type)?.de
 
           <div class="d-flex justify-content-between align-items-center mb-2">
             <h6 class="mb-0"><i class="bi bi-code-slash me-2"></i>{{ t('controllerEditor.k19') }} <small v-if="codeDirty" class="text-warning ms-2">{{ t('controllerEditor.k20') }}</small></h6>
-            <button class="btn btn-sm btn-outline-secondary" @click="preview"><i class="bi bi-magic me-1"></i>{{ t('controllerEditor.k21') }}</button>
+            <button class="btn btn-sm btn-outline-secondary" @click="preview" :disabled="studioManagedFiles || saving"><i class="bi bi-magic me-1"></i>{{ t('controllerEditor.k21') }}</button>
           </div>
-          <div style="max-height:400px;overflow-y:auto;border:1px solid #e0e3e7;border-radius:4px"><CodeEditor v-model="generatedCode" @update:modelValue="onCodeChange" /></div>
+          <small v-if="generatedFilesOnly && !studioManagedFiles" class="d-block mb-2 text-body-secondary">{{ codeDirty?fileText('custom'):fileText('generated') }}</small>
+          <div style="max-height:400px;overflow-y:auto;border:1px solid #e0e3e7;border-radius:4px"><CodeEditor :key="String(generatedFilesOnly)" :readonly="generatedFilesOnly" v-model="generatedCode" @update:modelValue="onCodeChange" /></div>
           </template>
         </div>
       </div>
@@ -877,7 +1009,7 @@ function routeTypeLabel(type){return routeTypes.value.find(r=>r.type===type)?.de
         <button v-if="isMciType && !isEdit" class="btn btn-sm btn-primary" @click="goToMciWizard">
           <i class="bi bi-arrow-right me-1"></i>{{ t('controllerEditor.k23') }}
         </button>
-        <button v-else class="btn btn-sm btn-primary" @click="save" :disabled="loading||saving"><span v-if="saving" class="spinner-border spinner-border-sm me-2"></span><i v-else class="bi bi-save me-1"></i>{{ isEdit?t('controllerEditor.k39'):t('controllerEditor.k40') }}</button>
+        <button v-else class="btn btn-sm btn-primary" @click="save" :disabled="loading||saving||(!isMciType && meta.fileTransfer && !filePathValid)"><span v-if="saving" class="spinner-border spinner-border-sm me-2"></span><i v-else class="bi bi-save me-1"></i>{{ isEdit?t('controllerEditor.k39'):t('controllerEditor.k40') }}</button>
       </div>
     </div>
   </div>

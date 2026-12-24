@@ -1,5 +1,6 @@
 <script setup>
 import { consoleApiFetch, sameOriginApiUrl } from '../utils/apiUrl.js';
+import { maskFileLinks } from '../utils/apiCollections.js';
 import { activeRequirements, appendBodyKeys, editorRow, parameterHints, readBodyObject, requestFieldIssues, responseFields } from '../utils/apiParameterHints.js';
 import http from '../api/http';
 /* ⚠ 이 안의 <button> 에는 반드시 type="button" 을 준다.
@@ -406,13 +407,13 @@ async function execute(task, request, result) {
     });
     const bytes = await res.arrayBuffer();
     if (signal.aborted || task !== active) throw new Error('aborted');
-    const text = new TextDecoder().decode(bytes);
+    const text = maskFileLinks(new TextDecoder().decode(bytes));
     clearResponse();
     responseSize.value = result.sizeBytes = bytes.byteLength;
     responseStatus.value = result.status = res.status;
     responseStatusText.value = result.statusText = res.statusText;
     responseTransport.value = result.transport = res.transport || '';
-    responseHeaders.value = Object.fromEntries(res.headers);
+    responseHeaders.value = Object.fromEntries([...res.headers].map(([key,value])=>[key,maskFileLinks(value)]));
     responseText.value = responsePretty.value = text;
     if (res.headers.get('content-type')?.toLowerCase().includes('json')) {
       try { responsePretty.value = JSON.stringify(JSON.parse(text), null, 2); }
