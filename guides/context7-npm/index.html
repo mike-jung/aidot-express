@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What Context7 Returned for a Five-Command npm Setup | aidot-express</title>
+<meta name="description" content="We checked the first npm setup snippet from Context7 in English and Korean, then tried four searches without naming the project.">
+<link rel="canonical" href="https://mike-jung.github.io/aidot-express/guides/context7-npm/">
+<meta property="og:type" content="article">
+<meta property="og:title" content="What Context7 Returned for a Five-Command npm Setup">
+<meta property="og:description" content="We checked the first npm setup snippet from Context7 in English and Korean, then tried four searches without naming the project.">
+<meta property="og:url" content="https://mike-jung.github.io/aidot-express/guides/context7-npm/">
+<meta name="theme-color" content="#102849">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "What Context7 Returned for a Five-Command npm Setup",
+  "description": "We checked the first npm setup snippet from Context7 in English and Korean, then tried four searches without naming the project.",
+  "inLanguage": "en",
+  "mainEntityOfPage": "https://mike-jung.github.io/aidot-express/guides/context7-npm/",
+  "author": {
+    "@type": "Organization",
+    "name": "Aidot Link Co., Ltd.",
+    "url": "https://mike-jung.github.io/aidot-express/"
+  },
+  "keywords": "Context7, npm, Node.js, Documentation",
+  "about": {
+    "@type": "SoftwareSourceCode",
+    "name": "aidot-express",
+    "codeRepository": "https://github.com/mike-jung/aidot-express",
+    "programmingLanguage": "JavaScript"
+  }
+}
+</script>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#122f50;--body:#344f6a;--blue:#0759c4;--line:#d6e2ee;--green:#076951}
+body{margin:0;color:var(--ink);background:#f8fafc;font:17px/1.73 system-ui, sans-serif;overflow-wrap:anywhere}
+a{color:var(--blue);text-underline-offset:4px}
+a:focus-visible{outline:3px solid #de8107;outline-offset:4px}
+header,footer,nav{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+header,footer{width:min(94%,1000px);margin:auto;justify-content:space-between;padding:22px 0;font-size:14px}
+header{border-bottom:1px solid var(--line)}
+.brand{font-size:21px;font-weight:790;color:var(--ink);letter-spacing:-.6px;text-decoration:none}
+.brand span{color:var(--blue)}
+nav a{font-weight:640;text-decoration:none}
+nav a:hover{text-decoration:underline}
+main{width:min(92%,858px);margin:34px auto 46px;padding:clamp(18px,5vw,58px);border:1px solid var(--line);border-radius:16px;background:white}
+.label{color:var(--green);font:700 12px/1.6 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em}
+h1,h2{line-height:1.14;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,52px);letter-spacing:-.048em;margin:16px 0 25px}
+h2{font-size:clamp(24px,3vw,32px);letter-spacing:-.033em;margin:1.65em 0 .6em}
+p{color:var(--body);margin:0 0 1.1em}
+article>p:first-of-type{font-size:1.17em;color:var(--ink)}
+article>p:nth-of-type(2){font-size:.91em;padding-left:1em;border-left:3px solid var(--green)}
+code,pre{font: .91em/1.65 ui-monospace,Consolas,monospace}
+code{padding:.1em .22em;background:#eff4fa;color:#174c83;border-radius:4px}
+pre{border-radius:12px;background:#102849;color:#f2f8ff;padding:1.35em;overflow:auto;margin:1.4em 0;tab-size:2}
+pre code{font-size:1em;color:inherit;background:transparent;padding:0}
+blockquote{background:#edf7f4;border-radius:9px;padding:17px 20px;margin:1.25em 0}
+blockquote p{margin:0;color:#0a5246}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:15px;line-height:1.5;margin:1.65em 0}
+th,td{padding:12px 10px;vertical-align:top;border-bottom:1px solid var(--line)}
+th{background:#edf4fa}
+td:first-child,td:last-child{font-weight:630}
+footer{border-top:1px solid var(--line);color:var(--body)}
+@media(max-width:620px){body{font-size:16px}header,footer{width:90%;padding:14px 0;gap:10px}nav{gap:12px}main{width:100%;max-width:100%;padding:28px 5%;margin:10px auto;border:0;border-radius:0}table{font-size:13px}td,th{padding:9px 5px}pre{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}}
+@media print{header,footer{display:none}main{padding:0;border:0}body{background:white}pre{white-space:pre-wrap;color:black;background:#f2f4f6}h2{break-after:avoid}tr{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header>
+<a class="brand" href="https://mike-jung.github.io/aidot-express/">aidot<span>-express</span></a>
+<nav aria-label="Project links"><a href="https://github.com/mike-jung/aidot-express/blob/main/docs/INSTALL_WITH_NPM.md">Install guide</a><a href="https://github.com/mike-jung/aidot-express">GitHub</a></nav>
+</header>
+<main>
+<div class="label">Engineering notes &nbsp; / &nbsp; Documentation</div>
+<article>
+<h1>What Context7 Returned for a Five-Command npm Setup</h1>
+<p>If the first command you see is <code>npm ci</code>, where does the lockfile come from? That's an easy question when you've already cloned the repository. It's a real problem when you're staring at an empty folder.</p>
+<p>We maintain <a href="https://github.com/mike-jung/aidot-express">aidot-express</a>, a Node.js web server with built-in AI Studio. We used AI to draft this report. The observations cover one public Context7 library on December 25, 2026. All times below are UTC.</p>
+<h2 id="where-the-first-two-commands-went">Where the first two commands went</h2>
+<p>Our setup has five steps. The initializer uses Git to clone public <code>main</code> into a new folder. You enter that folder, install the server and admin console dependencies separately, then start the server with SQLite. Here's the <a href="https://github.com/mike-jung/aidot-express/blob/main/docs/INSTALL_WITH_NPM.md">sequence from the install guide</a>.</p>
+<pre class="sh"><code>npm create aidot-express@latest my-project
+cd my-project
+npm ci
+npm --prefix admin-client ci
+npm start -- --database sqlite</code></pre>
+<p>During the documentation update, the project notes recorded a mismatch. The library rules listed all five steps while the first code example still began with <code>npm ci</code>. A search across the whole response would have counted the two missing lines as present. The early notes survive, but we don't have the original response to replay.</p>
+<p>The <a href="https://github.com/mike-jung/aidot-express/blob/main/docs/USAGE_FAQ.md">FAQ</a> now keeps the commands together. We also updated the README, install guide and <a href="https://github.com/mike-jung/aidot-express/blob/main/context7.json">Context7 rules</a>. Several things changed together, so this comparison can't tell us which edit mattered.</p>
+<h2 id="what-we-could-check-again">What we could check again</h2>
+<p>The <a href="https://context7.com/mike-jung/aidot-express">library</a> reported <code>finalized</code> with a last update at 00:30:31. At 01:48 we asked for the same task in English and Korean, specifying <code>/mike-jung/aidot-express</code> both times. Here’s the English question.</p>
+<blockquote>
+<p>How do I install aidot-express with npm in my-project and start the local SQLite server for the first time?</p>
+</blockquote>
+<p>Both first code samples came from the FAQ. Both matched all five lines in order. The text responses also covered the local login page and the shorter command for future starts, <code>npm start</code>.</p>
+<p>Would the library come up if you didn't know its name? At 01:53 we tried four searches with the project name left out. Each search supplied a library name and a task to <code>GET /api/v2/libs/search</code>. We checked up to five candidates per response.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Library name</th>
+<th>Task, shortened</th>
+<th>Position among the first five candidates</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Express</td>
+<td>Local AI with Ollama and Spring-like injection</td>
+<td>First of three returned</td>
+</tr>
+<tr class="even">
+<td>Ollama</td>
+<td>A local REST API on a CPU-only machine</td>
+<td>Absent</td>
+</tr>
+<tr class="odd">
+<td>Node.js</td>
+<td>Dependency injection and local AI without a GPU</td>
+<td>Absent</td>
+</tr>
+<tr class="even">
+<td>Express</td>
+<td>Reload a route without restarting the server</td>
+<td>Fourth of five returned</td>
+</tr>
+</tbody>
+</table>
+<p>Those four searches are a small sample. The exact-ID check asks whether the instructions are usable once someone has picked the library. The other check asks how they might find it. Neither measures what a coding assistant ultimately tells a developer.</p>
+<h2 id="a-check-you-can-run-on-a-saved-response">A check you can run on a saved response</h2>
+<p>For the exact-ID check, the <a href="https://context7.com/docs/api-guide">Context7 API</a> endpoint was <code>GET /api/v2/context</code>. The parameters were <code>libraryId</code>, <code>query</code> and <code>type=json</code>. Follow the provider's current authentication requirements for a fresh request. Save the JSON response as <code>context.json</code> next to <code>verify.mjs</code>, put the code below in that script and run <code>node verify.mjs</code> from the same directory.</p>
+<pre class="js"><code>import { readFileSync } from &#39;node:fs&#39;
+import assert from &#39;node:assert/strict&#39;
+
+const data = JSON.parse(readFileSync(&#39;context.json&#39;, &#39;utf8&#39;))
+const code = data.codeSnippets?.[0]?.codeList?.[0]?.code
+assert.equal(typeof code, &#39;string&#39;, &#39;Missing first code sample&#39;)
+const lines = code.trim().split(/\r?\n/).map(line =&gt; line.trim())
+assert.deepEqual(lines, [
+  &#39;npm create aidot-express@latest my-project&#39;,
+  &#39;cd my-project&#39;,
+  &#39;npm ci&#39;,
+  &#39;npm --prefix admin-client ci&#39;,
+  &#39;npm start -- --database sqlite&#39;
+])
+console.log(&#39;First snippet matches the five setup commands.&#39;)</code></pre>
+<p>The check reads text without running any retrieved command. An extra comment or a different folder name will send a perfectly reasonable example back for review. That's fine for this test. We wanted to know exactly what someone would copy from the first block.</p>
+</article>
+</main>
+<footer><span>aidot-express &nbsp; / &nbsp; Public edition</span><a href="https://mike-jung.github.io/aidot-express/">Project home</a></footer>
+</body>
+</html>
